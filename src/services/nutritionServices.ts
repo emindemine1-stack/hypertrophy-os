@@ -43,9 +43,16 @@ export async function lookupBarcodeOpenFoodFacts(
   const barcode = barcodeRaw.replace(/\D/g, '').trim()
   if (!barcode) return { status: 'not_found', message: 'Kein gültiger EAN/UPC-Code.' }
 
-  // 1) Local Cache-First Lookup (zero API calls)
+  // 1) Local Cache-First Lookup (re-fetch once if a cached energy/cola/coffee item predated caffeine tracking)
   const cached = localCache.find((f) => f.barcode === barcode)
-  if (cached) {
+  const cachedNeedsCaffeineRefresh =
+    cached &&
+    cached.id.startsWith('off_') &&
+    (cached.nutrients_per_100g.caffeine_mg ?? 0) === 0 &&
+    /monster|red\s*bull|redbull|rockstar|effect|gönrgy|goenrgy|energy|cola|mate|coffee|kaffee|espresso/i.test(
+      `${cached.name} ${cached.brand ?? ''}`
+    )
+  if (cached && !cachedNeedsCaffeineRefresh) {
     return {
       status: 'cache_hit',
       item: cached,
@@ -78,6 +85,10 @@ export async function lookupBarcodeOpenFoodFacts(
           product_name?: string
           brands?: string
           serving_quantity?: number | string
+          quantity?: string
+          ingredients_text_de?: string
+          ingredients_text?: string
+          categories_tags?: string[]
           nutriments?: Record<string, number | string>
         }
       }
@@ -87,7 +98,8 @@ export async function lookupBarcodeOpenFoodFacts(
   }
 
   try {
-    const fields = 'product_name,product_name_de,brands,nutriments,serving_quantity'
+    const fields =
+      'product_name,product_name_de,brands,nutriments,serving_quantity,quantity,ingredients_text,ingredients_text_de,categories_tags'
     const json =
       (await fetchOffJson(
         `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=${fields}`
@@ -112,11 +124,75 @@ export async function lookupBarcodeOpenFoodFacts(
       num('energy-kcal_100g') || (num('energy-kj_100g') ? num('energy-kj_100g') / 4.184 : 0)
     )
     const sodiumMg = Math.round((num('sodium_100g') || num('salt_100g') * 0.4) * 1000)
+
+    // Parse serving or package size (e.g. "500 ml" on Monster Energy cans)
     const servingNum = Number(p.serving_quantity)
-    const defaultGrams =
+    let defaultGrams =
       Number.isFinite(servingNum) && servingNum >= 5 && servingNum <= 1000
         ? Math.round(servingNum)
         : 100
+    if (defaultGrams === 100 && typeof p.quantity === 'string') {
+      const qMatch = p.quantity.match(/(\d+(?:[.,]\d+)?)\s*(ml|g)\b/i)
+      if (qMatch) {
+        const qVal = Math.round(Number(qMatch[1].replace(',', '.')))
+        if (Number.isFinite(qVal) && qVal >= 30 && qVal <= 1000) {
+          defaultGrams = qVal
+        }
+      }
+    }
+
+    // 3-tier caffeine detection per 100g/100ml:
+    // (1) Explicit OFF nutriments (handles both g and mg unit quirks)
+    let caffeineMg100 = 0
+    const rawCaf100 = num('caffeine_100g')
+    const rawCafVal = num('caffeine_value')
+    const rawCafUnit = String(n['caffeine_unit'] ?? '').toLowerCase()
+    if (rawCaf100 > 0) {
+      caffeineMg100 =
+        rawCafUnit === 'mg' && rawCaf100 >= 1
+          ? Math.round(rawCaf100)
+          : rawCaf100 < 1
+            ? Math.round(rawCaf100 * 1000)
+            : Math.round(rawCaf100)
+    } else if (rawCafVal > 0) {
+      caffeineMg100 = rawCafUnit === 'g' || rawCafVal < 1 ? Math.round(rawCafVal * 1000) : Math.round(rawCafVal)
+    }
+
+    const searchBlob = `${p.product_name_de ?? ''} ${p.product_name ?? ''} ${p.brands ?? ''} ${(p.categories_tags ?? []).join(' ')}`.toLowerCase()
+    const ingredientsBlob = `${p.ingredients_text_de ?? ''} ${p.ingredients_text ?? ''}`
+    const isDecaf = /koffeinfrei|entkoffeiniert|decaf|caffeine[\s-]?free|ohne koffein/i.test(
+      `${searchBlob} ${ingredientsBlob}`
+    )
+
+    // (2) EU mandatory label text inside ingredients (e.g. "32 mg / 100 ml")
+    if (caffeineMg100 === 0 && !isDecaf && ingredientsBlob) {
+      const m = ingredientsBlob.match(/(\d+(?:[.,]\d+)?)\s*mg\s*(?:\/|pro|per)\s*100\s*(?:ml|g)/i)
+      if (m) {
+        const parsed = Math.round(Number(m[1].replace(',', '.')))
+        if (Number.isFinite(parsed) && parsed > 0 && parsed <= 500) {
+          caffeineMg100 = parsed
+        }
+      }
+    }
+
+    // (3) Smart category/brand fallback for EU energy drinks, mate, cola & iced coffee
+    if (caffeineMg100 === 0 && !isDecaf) {
+      if (
+        /en:energy-drinks|monster|red\s*bull|redbull|rockstar|effect|gönrgy|goenrgy|reign|celsius|28\s*black|relentless|energy\s*drink|energydrink/.test(
+          searchBlob
+        )
+      ) {
+        caffeineMg100 = 32
+      } else if (/fritz[\s-]?kola|afri[\s-]?cola/.test(searchBlob)) {
+        caffeineMg100 = 25
+      } else if (/club[\s-]?mate|mio\s*mio|mate/.test(searchBlob)) {
+        caffeineMg100 = 20
+      } else if (/en:colas|coca[\s-]?cola|pepsi|spezi|mezzo\s*mix|cola/.test(searchBlob)) {
+        caffeineMg100 = 10
+      } else if (/en:coffee-drinks|eiskaffee|iced\s*coffee|cold\s*brew|caff[eè]\s*latte|espresso/.test(searchBlob)) {
+        caffeineMg100 = 35
+      }
+    }
 
     const item: FoodItem = {
       id: `off_${barcode}`,
@@ -139,7 +215,7 @@ export async function lookupBarcodeOpenFoodFacts(
         vitamin_d_ug: Number((num('vitamin-d_100g') * 1_000_000).toFixed(1)),
         vitamin_b12_ug: Number((num('vitamin-b12_100g') * 1_000_000).toFixed(2)),
         vitamin_c_mg: Number((num('vitamin-c_100g') * 1000).toFixed(1)),
-        caffeine_mg: Math.round(num('caffeine_100g') * 1000),
+        caffeine_mg: caffeineMg100,
         data_source: 'branded',
         source_label: 'Open Food Facts',
       },

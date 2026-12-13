@@ -215,6 +215,12 @@ export function FoodReviewModal({
                     <div className="font-bold text-[#FFFFFF]">{nutrients.kcal} kcal</div>
                     <div className="text-[11px] text-[#8E8E8E]">
                       P {nutrients.protein_g} · C {nutrients.carbs_g} · F {nutrients.fat_g}
+                      {(nutrients.caffeine_mg ?? 0) > 0 && (
+                        <span className="text-[#FFFFFF]">
+                          {' '}
+                          · {nutrients.caffeine_mg}mg {tr('Koffein', 'caf')}
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>
