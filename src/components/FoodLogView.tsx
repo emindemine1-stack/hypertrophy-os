@@ -16,7 +16,7 @@ import {
   Trash2,
   Zap,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import { getTodayIso, MICRONUTRIENT_TARGETS } from '../data/nutritionSeed'
 import { useLanguage } from '../i18n/LanguageContext'
 import { translateMicroLabel } from '../i18n/translations'
@@ -42,6 +42,10 @@ import { calculateMacros } from '../utils/hypertrophyEngine'
 import { scaleNutrients, sumDailyNutrients } from '../utils/nutritionEngine'
 import { FoodReviewModal } from './FoodReviewModal'
 import { WeightTrendChart } from './WeightTrendChart'
+
+const CameraBarcodeScannerModal = lazy(() =>
+  import('./CameraBarcodeScannerModal').then((m) => ({ default: m.CameraBarcodeScannerModal }))
+)
 
 interface FoodLogViewProps {
   nutrition: NutritionState
@@ -95,6 +99,7 @@ export function FoodLogView({
   const [nlpText, setNlpText] = useState('')
   const [listening, setListening] = useState(false)
 
+  const [scannerOpen, setScannerOpen] = useState(false)
   const [barcodeInput, setBarcodeInput] = useState('')
   const [barcodeBusy, setBarcodeBusy] = useState(false)
   const [barcodeNote, setBarcodeNote] = useState<string | null>(null)
@@ -490,7 +495,17 @@ export function FoodLogView({
 
           {inputMode === 'barcode' && (
             <div className="space-y-2.5">
-              <div className="flex items-center gap-1.5">
+              <button
+                id="food-camera-scan-btn"
+                type="button"
+                onClick={() => setScannerOpen(true)}
+                className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold flex items-center justify-center gap-2"
+              >
+                <ScanBarcode className="w-4 h-4" />
+                <span>{tr('Kamera-Scanner starten', 'Open camera scanner')}</span>
+              </button>
+
+              <div className="flex items-center gap-1.5 min-w-0">
                 <input
                   id="food-barcode-input"
                   type="text"
@@ -501,8 +516,8 @@ export function FoodLogView({
                     if (e.key === 'Enter') void handleBarcodeLookup()
                   }}
                   placeholder={tr(
-                    'EAN / UPC eingeben (z. B. 4008400404127)',
-                    'Enter EAN / UPC (e.g. 4008400404127)'
+                    'Oder EAN / UPC manuell eingeben…',
+                    'Or enter EAN / UPC manually…'
                   )}
                   className="flex-1 min-w-0 w-full h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-xs text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
                 />
@@ -511,9 +526,9 @@ export function FoodLogView({
                   type="button"
                   disabled={barcodeBusy || !barcodeInput.trim()}
                   onClick={() => void handleBarcodeLookup()}
-                  className="touch-btn h-11 px-4 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold shrink-0"
+                  className="touch-btn h-10 px-4 rounded-full bg-[#1C1C1C] border border-white/[0.16] disabled:opacity-35 text-[#FFFFFF] text-xs font-semibold shrink-0"
                 >
-                  {barcodeBusy ? '…' : tr('Suchen', 'Scan')}
+                  {barcodeBusy ? '…' : tr('Suchen', 'Lookup')}
                 </button>
               </div>
 
@@ -1188,6 +1203,25 @@ export function FoodLogView({
           </section>
         )}
       </div>
+
+      {scannerOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-50 bg-[#000000]/95 flex items-center justify-center text-xs text-[#CCCCCC]">
+              {tr('Scanner wird geladen…', 'Loading scanner…')}
+            </div>
+          }
+        >
+          <CameraBarcodeScannerModal
+            onDetected={(code) => {
+              setScannerOpen(false)
+              onNotify(`${tr('Barcode erkannt', 'Barcode scanned')} · ${code}`)
+              void handleBarcodeLookup(code)
+            }}
+            onClose={() => setScannerOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {reviewState && (
         <FoodReviewModal

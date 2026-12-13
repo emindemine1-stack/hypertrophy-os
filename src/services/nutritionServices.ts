@@ -14,8 +14,6 @@ import type {
 // 5. Hybrid AI Photo Analyzer with Editable Confidence & Sauce Alternatives
 // ============================================================================
 
-const OFF_USER_AGENT = 'HypertrophyOS/1.0 (dev@hypertrophy-os.local)'
-
 // Token-Bucket Rate Limiter (OFF limits: 15 req/min Product Read, 10 req/min Search)
 const rateBuckets = {
   offRead: [] as number[],
@@ -63,69 +61,89 @@ export async function lookupBarcodeOpenFoodFacts(
     }
   }
 
-  // 3) Live Open Food Facts API v3 Lookup with mandatory User-Agent metadata
+  // 3) Live Open Food Facts API Lookup (CORS-safe for iOS Safari: no forbidden User-Agent header)
+  const fetchOffJson = async (url: string) => {
+    const controller = new AbortController()
+    const timer = window.setTimeout(() => controller.abort(), 7000)
+    try {
+      const res = await fetch(url, {
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      })
+      if (!res.ok) return null
+      return (await res.json()) as {
+        status?: number | string
+        product?: {
+          product_name_de?: string
+          product_name?: string
+          brands?: string
+          serving_quantity?: number | string
+          nutriments?: Record<string, number | string>
+        }
+      }
+    } finally {
+      window.clearTimeout(timer)
+    }
+  }
+
   try {
-    const res = await fetch(
-      `https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(barcode)}.json`,
-      {
-        headers: {
-          Accept: 'application/json',
-          'User-Agent': OFF_USER_AGENT,
-        },
-      }
-    )
-    if (!res.ok) {
-      return {
-        status: 'not_found',
-        message: 'Barcode nicht in Open Food Facts gefunden — Label-OCR-Fallback bereit.',
-      }
-    }
-    const json = (await res.json()) as {
-      status?: string
-      product?: {
-        product_name_de?: string
-        product_name?: string
-        brands?: string
-        nutriments?: Record<string, number>
-      }
-    }
-    const p = json.product
+    const fields = 'product_name,product_name_de,brands,nutriments,serving_quantity'
+    const json =
+      (await fetchOffJson(
+        `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=${fields}`
+      )) ??
+      (await fetchOffJson(
+        `https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(barcode)}.json`
+      ))
+
+    const p = json?.product
     if (!p || !p.nutriments) {
       return {
         status: 'not_found',
-        message: 'Produkt nicht gefunden — Nährwerttabelle fotografieren (OCR).',
+        message: 'Produkt nicht in Open Food Facts gefunden — Label-OCR-Fallback bereit.',
       }
     }
     const n = p.nutriments
-    const kcal = Math.round(n['energy-kcal_100g'] ?? (n['energy-kj_100g'] ?? 0) / 4.184)
-    const sodiumMg = Math.round((n['sodium_100g'] ?? (n['salt_100g'] ?? 0) * 0.4) * 1000)
+    const num = (key: string) => {
+      const val = Number(n[key])
+      return Number.isFinite(val) ? val : 0
+    }
+    const kcal = Math.round(
+      num('energy-kcal_100g') || (num('energy-kj_100g') ? num('energy-kj_100g') / 4.184 : 0)
+    )
+    const sodiumMg = Math.round((num('sodium_100g') || num('salt_100g') * 0.4) * 1000)
+    const servingNum = Number(p.serving_quantity)
+    const defaultGrams =
+      Number.isFinite(servingNum) && servingNum >= 5 && servingNum <= 1000
+        ? Math.round(servingNum)
+        : 100
 
     const item: FoodItem = {
       id: `off_${barcode}`,
       name: p.product_name_de || p.product_name || `Produkt ${barcode}`,
       brand: p.brands || undefined,
       barcode,
-      default_grams: 100,
+      default_grams: defaultGrams,
       cached_at: Date.now(),
       nutrients_per_100g: {
         kcal,
-        protein_g: Number(n['proteins_100g'] ?? 0),
-        carbs_g: Number(n['carbohydrates_100g'] ?? 0),
-        fat_g: Number(n['fat_100g'] ?? 0),
-        fiber_g: Number(n['fiber_100g'] ?? 0),
+        protein_g: Number(num('proteins_100g').toFixed(1)),
+        carbs_g: Number(num('carbohydrates_100g').toFixed(1)),
+        fat_g: Number(num('fat_100g').toFixed(1)),
+        fiber_g: Number(num('fiber_100g').toFixed(1)),
         sodium_mg: sodiumMg,
-        potassium_mg: Math.round((n['potassium_100g'] ?? 0) * 1000),
-        magnesium_mg: Math.round((n['magnesium_100g'] ?? 0) * 1000),
-        iron_mg: Number(((n['iron_100g'] ?? 0) * 1000).toFixed(1)),
-        zinc_mg: Number(((n['zinc_100g'] ?? 0) * 1000).toFixed(1)),
-        vitamin_d_ug: Number(((n['vitamin-d_100g'] ?? 0) * 1_000_000).toFixed(1)),
-        vitamin_b12_ug: Number(((n['vitamin-b12_100g'] ?? 0) * 1_000_000).toFixed(2)),
-        vitamin_c_mg: Number(((n['vitamin-c_100g'] ?? 0) * 1000).toFixed(1)),
+        potassium_mg: Math.round(num('potassium_100g') * 1000),
+        magnesium_mg: Math.round(num('magnesium_100g') * 1000),
+        iron_mg: Number((num('iron_100g') * 1000).toFixed(1)),
+        zinc_mg: Number((num('zinc_100g') * 1000).toFixed(1)),
+        vitamin_d_ug: Number((num('vitamin-d_100g') * 1_000_000).toFixed(1)),
+        vitamin_b12_ug: Number((num('vitamin-b12_100g') * 1_000_000).toFixed(2)),
+        vitamin_c_mg: Number((num('vitamin-c_100g') * 1000).toFixed(1)),
         data_source: 'branded',
-        source_label: 'Open Food Facts v3',
+        source_label: 'Open Food Facts',
       },
     }
-    return { status: 'api_hit', item, message: 'Live von Open Food Facts v3 geladen & gecacht.' }
+    return { status: 'api_hit', item, message: 'Live von Open Food Facts geladen & gecacht.' }
   } catch {
     return {
       status: 'not_found',
