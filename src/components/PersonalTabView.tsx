@@ -70,7 +70,7 @@ export function PersonalTabView({
     latestWeight ? String(latestWeight.scale_weight_kg) : '78.0'
   )
 
-  const [bfDays, setBfDays] = useState(21)
+  const [bfDays, setBfDays] = useState('21')
   const [bfStartKg, setBfStartKg] = useState(
     latestWeight ? String(Math.round((latestWeight.scale_weight_kg + 1) * 10) / 10) : '79.0'
   )
@@ -522,20 +522,21 @@ export function PersonalTabView({
                         <label className="text-[11px] text-[#8E8E8E] space-y-1">
                           <span>{tr('Tage (14–30)', 'Days (14–30)')}</span>
                           <input
-                            type="number"
-                            min={14}
-                            max={30}
+                            type="text"
+                            inputMode="numeric"
                             value={bfDays}
-                            onChange={(e) => setBfDays(Number(e.target.value) || 21)}
+                            placeholder="21"
+                            onChange={(e) => setBfDays(e.target.value.replace(/[^0-9]/g, '').slice(0, 2))}
                             className="w-full h-9 px-3 rounded-xl bg-[#000000] border border-white/[0.14] font-tech text-xs text-[#FFFFFF]"
                           />
                         </label>
                         <label className="text-[11px] text-[#8E8E8E] space-y-1">
                           <span>{tr('Ø kcal/Tag', 'Avg kcal/day')}</span>
                           <input
-                            type="number"
+                            type="text"
+                            inputMode="numeric"
                             value={bfAvgKcal}
-                            onChange={(e) => setBfAvgKcal(e.target.value)}
+                            onChange={(e) => setBfAvgKcal(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
                             className="w-full h-9 px-3 rounded-xl bg-[#000000] border border-white/[0.14] font-tech text-xs text-[#FFFFFF]"
                           />
                         </label>
@@ -563,10 +564,11 @@ export function PersonalTabView({
                       <button
                         type="button"
                         onClick={() => {
+                          const d = Number(bfDays) || 21
                           const s = Number(bfStartKg.replace(',', '.')) || 79
                           const e = Number(bfEndKg.replace(',', '.')) || 78
                           const k = Number(bfAvgKcal) || 2300
-                          onApplyHabitsBackfill(Math.max(14, Math.min(30, bfDays)), s, e, k)
+                          onApplyHabitsBackfill(Math.max(14, Math.min(30, d)), s, e, k)
                           setBackfillOpen(false)
                         }}
                         className="touch-btn w-full h-9 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold"

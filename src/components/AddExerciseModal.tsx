@@ -54,12 +54,18 @@ export function AddExerciseModal({
   const [mode, setMode] = useState<'custom' | 'library'>('custom')
   const [query, setQuery] = useState('')
   const [sets, setSets] = useState(3)
-  const [repsMin, setRepsMin] = useState(8)
-  const [repsMax, setRepsMax] = useState(12)
+  const [repsMinText, setRepsMinText] = useState('8')
+  const [repsMaxText, setRepsMaxText] = useState('12')
   const [restSec, setRestSec] = useState(120)
 
   const [customName, setCustomName] = useState('')
   const [customMuscle, setCustomMuscle] = useState<MuscleGroup>('Brust')
+
+  const getParsedReps = () => {
+    const rMin = Math.max(1, Number(repsMinText) || 8)
+    const rMax = Math.max(rMin, Number(repsMaxText) || rMin)
+    return { rMin, rMax }
+  }
 
   const filtered = exercises.filter((ex) => {
     const q = query.trim().toLowerCase()
@@ -74,6 +80,7 @@ export function AddExerciseModal({
   const handleCreate = () => {
     const trimmed = customName.trim()
     if (!trimmed) return
+    const { rMin, rMax } = getParsedReps()
     const newEx: Exercise = {
       id: `ex_custom_${Date.now().toString(36)}`,
       name: trimmed,
@@ -88,7 +95,7 @@ export function AddExerciseModal({
       video_timestamp_sec: 0,
       substitutions: [],
     }
-    onCreateCustom(newEx, sets, repsMin, repsMax, restSec)
+    onCreateCustom(newEx, sets, rMin, rMax, restSec)
     onClose()
   }
 
@@ -222,22 +229,20 @@ export function AddExerciseModal({
                     type="text"
                     inputMode="numeric"
                     aria-label={tr('Minimale Wiederholungen', 'Minimum reps')}
-                    value={repsMin}
-                    onChange={(e) =>
-                      setRepsMin(Math.max(1, Number(e.target.value.replace(/[^0-9]/g, '')) || 6))
-                    }
-                    className="w-8 bg-[#000000] rounded-lg text-center py-0.5 text-xs text-[#FFFFFF]"
+                    value={repsMinText}
+                    placeholder="8"
+                    onChange={(e) => setRepsMinText(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+                    className="w-9 bg-[#000000] rounded-lg text-center py-0.5 text-xs text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none focus:ring-1 focus:ring-white/40"
                   />
                   <span>–</span>
                   <input
                     type="text"
                     inputMode="numeric"
                     aria-label={tr('Maximale Wiederholungen', 'Maximum reps')}
-                    value={repsMax}
-                    onChange={(e) =>
-                      setRepsMax(Math.max(1, Number(e.target.value.replace(/[^0-9]/g, '')) || 10))
-                    }
-                    className="w-8 bg-[#000000] rounded-lg text-center py-0.5 text-xs text-[#FFFFFF]"
+                    value={repsMaxText}
+                    placeholder="12"
+                    onChange={(e) => setRepsMaxText(e.target.value.replace(/[^0-9]/g, '').slice(0, 3))}
+                    className="w-9 bg-[#000000] rounded-lg text-center py-0.5 text-xs text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none focus:ring-1 focus:ring-white/40"
                   />
                 </div>
               </div>
@@ -272,7 +277,8 @@ export function AddExerciseModal({
                   key={ex.id}
                   type="button"
                   onClick={() => {
-                    onSelectExisting(ex.id, sets, repsMin, repsMax, restSec)
+                    const { rMin, rMax } = getParsedReps()
+                    onSelectExisting(ex.id, sets, rMin, rMax, restSec)
                     onClose()
                   }}
                   className="touch-btn w-full p-3 rounded-2xl bg-[#161616] hover:bg-[#1E1E1E] border border-white/[0.1] flex items-center justify-between gap-2 text-left"

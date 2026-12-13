@@ -185,15 +185,17 @@ export function FoodReviewModal({
                     </button>
                     <div className="flex-1 flex items-center justify-center">
                       <input
-                        type="number"
+                        type="text"
                         inputMode="numeric"
-                        value={draft.grams}
+                        value={draft.grams === 0 ? '' : String(draft.grams)}
+                        placeholder="0"
                         onChange={(e) => {
-                          const v = Math.max(0, Number(e.target.value) || 0)
+                          const raw = e.target.value.replace(/[^0-9]/g, '').slice(0, 4)
+                          const v = raw === '' ? 0 : Number(raw)
                           updateDraft(draft.draft_id, (d) => ({ ...d, grams: v }))
                         }}
                         aria-label="Gramm"
-                        className="w-12 bg-transparent text-center font-tech text-xs font-bold text-[#FFFFFF] focus:outline-none"
+                        className="w-12 bg-transparent text-center font-tech text-xs font-bold text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none"
                       />
                       <span className="font-tech text-[10px] text-[#7D7D7D]">g</span>
                     </div>
