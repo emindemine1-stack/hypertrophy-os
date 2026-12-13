@@ -12,6 +12,8 @@ import {
   Trash2,
 } from 'lucide-react'
 import { useState } from 'react'
+import { useLanguage } from '../i18n/LanguageContext'
+import { translateMuscle } from '../i18n/translations'
 import type {
   Exercise,
   ExerciseLog,
@@ -35,7 +37,6 @@ interface WorkoutViewProps {
   activeWorkout: WorkoutLog | null
   workoutHistory: WorkoutLog[]
   elapsedSec: number
-  // Split & Day Management
   onCreateDay: (name: string) => void
   onRenameDay: (dayId: string, name: string) => void
   onMoveDay: (dayId: string, direction: 'up' | 'down') => void
@@ -67,7 +68,6 @@ interface WorkoutViewProps {
     direction: 'up' | 'down'
   ) => void
   onDeleteDayExercise: (dayId: string, templateExerciseId: string) => void
-  // Active Workout Actions
   onStartWorkout: (dayId: string) => void
   onFinishWorkout: () => void
   onDiscardWorkout: () => void
@@ -107,6 +107,7 @@ interface WorkoutViewProps {
 }
 
 export function WorkoutView(props: WorkoutViewProps) {
+  const { lang, tr, locale } = useLanguage()
   const {
     workouts,
     exercises,
@@ -159,7 +160,7 @@ export function WorkoutView(props: WorkoutViewProps) {
   }
 
   // =========================================================================
-  // VIEW A: AKTIVES WORKOUT (RADIKAL ENTSCHLACKT, EINHAND-KOMPAKT)
+  // VIEW A: ACTIVE WORKOUT
   // =========================================================================
   if (showActiveScreen && activeWorkout) {
     const counts = countSessionWorkingSets(activeWorkout)
@@ -167,14 +168,13 @@ export function WorkoutView(props: WorkoutViewProps) {
 
     return (
       <div className="pb-32">
-        {/* iOS Safe-Area Sticky Header */}
         <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <button
                 type="button"
                 onClick={() => setViewingDaysWhileActive(true)}
-                aria-label="Zu Trainingstagen"
+                aria-label={tr('Zu Trainingstagen', 'Back to training days')}
                 className="touch-btn w-9 h-9 rounded-full bg-[#161616] border border-white/[0.12] flex items-center justify-center text-[#FFFFFF] shrink-0"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -190,7 +190,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                   </span>
                   <span>·</span>
                   <span className="font-tech">
-                    {counts.completed}/{counts.total} Sätze
+                    {counts.completed}/{counts.total} {tr('Sätze', 'sets')}
                   </span>
                 </div>
               </div>
@@ -202,11 +202,10 @@ export function WorkoutView(props: WorkoutViewProps) {
               className="touch-btn h-9 px-3 rounded-full bg-[#181818] border border-white/[0.14] text-xs font-semibold text-[#FFFFFF] flex items-center gap-1 shrink-0"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Übung</span>
+              <span>{tr('Übung', 'Exercise')}</span>
             </button>
           </div>
 
-          {/* Slim progress bar */}
           <div className="mt-2.5 h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
             <div
               className="h-full bg-[#FFFFFF] transition-all duration-300"
@@ -219,7 +218,7 @@ export function WorkoutView(props: WorkoutViewProps) {
           {activeWorkout.exercises.length === 0 ? (
             <div className="n-card p-6 text-center space-y-3">
               <p className="text-sm text-[#9E9E9E]">
-                Noch keine Übungen in diesem Workout.
+                {tr('Noch keine Übungen in diesem Workout.', 'No exercises in this workout yet.')}
               </p>
               <button
                 type="button"
@@ -227,7 +226,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                 className="touch-btn h-11 px-5 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold inline-flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
-                <span>Übung hinzufügen</span>
+                <span>{tr('Übung hinzufügen', 'Add exercise')}</span>
               </button>
             </div>
           ) : (
@@ -249,7 +248,6 @@ export function WorkoutView(props: WorkoutViewProps) {
             ))
           )}
 
-          {/* Add Exercise & Finish Workout Footer */}
           <div className="pt-2 space-y-2.5">
             <button
               type="button"
@@ -257,7 +255,7 @@ export function WorkoutView(props: WorkoutViewProps) {
               className="touch-btn w-full h-11 rounded-full bg-[#151515] border border-white/[0.14] text-sm font-semibold text-[#FFFFFF] flex items-center justify-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              <span>Übung hinzufügen</span>
+              <span>{tr('Übung hinzufügen', 'Add exercise')}</span>
             </button>
 
             {!confirmFinish ? (
@@ -267,12 +265,15 @@ export function WorkoutView(props: WorkoutViewProps) {
                 className="touch-btn w-full h-12 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold flex items-center justify-center gap-2"
               >
                 <Check className="w-4 h-4 stroke-[2.5]" />
-                <span>Workout beenden</span>
+                <span>{tr('Workout beenden', 'Finish workout')}</span>
               </button>
             ) : (
               <div className="n-card p-3.5 space-y-2.5 animate-pop">
                 <p className="text-xs text-[#CCCCCC] text-center">
-                  Workout speichern ({counts.completed} von {counts.total} Sätzen abgehakt)?
+                  {tr(
+                    `Workout speichern (${counts.completed} von ${counts.total} Sätzen abgehakt)?`,
+                    `Save workout (${counts.completed} of ${counts.total} sets completed)?`
+                  )}
                 </p>
                 <div className="grid grid-cols-3 gap-1.5">
                   <button
@@ -280,7 +281,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                     onClick={() => setConfirmFinish(false)}
                     className="touch-btn h-10 rounded-full bg-[#1C1C1C] text-xs font-semibold text-[#CCCCCC]"
                   >
-                    Weiter
+                    {tr('Weiter', 'Resume')}
                   </button>
                   <button
                     type="button"
@@ -291,7 +292,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                     }}
                     className="touch-btn h-10 rounded-full bg-[#1C1C1C] border border-white/[0.12] text-xs font-semibold text-[#9E9E9E]"
                   >
-                    Verwerfen
+                    {tr('Verwerfen', 'Discard')}
                   </button>
                   <button
                     type="button"
@@ -302,7 +303,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                     }}
                     className="touch-btn h-10 rounded-full bg-[#FFFFFF] text-xs font-bold text-[#000000]"
                   >
-                    Speichern
+                    {tr('Speichern', 'Save')}
                   </button>
                 </div>
               </div>
@@ -310,10 +311,9 @@ export function WorkoutView(props: WorkoutViewProps) {
           </div>
         </div>
 
-        {/* Add Exercise to Active Workout Modal */}
         {addToActiveOpen && (
           <AddExerciseModal
-            title="Übung zum Workout hinzufügen"
+            title={tr('Übung zum Workout hinzufügen', 'Add exercise to workout')}
             exercises={exercises}
             onSelectExisting={(exId, sets, rMin, rMax, rest) =>
               onAddExerciseToActive(exId, sets, rMin, rMax, rest)
@@ -325,10 +325,9 @@ export function WorkoutView(props: WorkoutViewProps) {
           />
         )}
 
-        {/* Swap Exercise Modal */}
         {swapExLogId && (
           <AddExerciseModal
-            title="Übung tauschen"
+            title={tr('Übung tauschen', 'Swap exercise')}
             showTargets={false}
             exercises={exercises}
             onSelectExisting={(exId) => onSwapActiveExercise(swapExLogId, exId)}
@@ -341,16 +340,17 @@ export function WorkoutView(props: WorkoutViewProps) {
   }
 
   // =========================================================================
-  // VIEW B: WORKOUT-STARTSEITE (EIGENE SPLITS & TRAININGSTAGE MANUELL)
+  // VIEW B: WORKOUT START PAGE (MANUAL SPLITS & DAYS)
   // =========================================================================
   return (
     <div className="pb-28">
-      {/* iOS Safe-Area Sticky Header */}
       <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-[#FFFFFF]">Workout</h1>
-            <p className="text-xs text-[#8E8E8E]">Eigene Splits & Trainingstage</p>
+            <p className="text-xs text-[#8E8E8E]">
+              {tr('Eigene Splits & Trainingstage', 'Custom splits & training days')}
+            </p>
           </div>
           <button
             type="button"
@@ -358,13 +358,12 @@ export function WorkoutView(props: WorkoutViewProps) {
             className="touch-btn h-9 px-3.5 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold flex items-center gap-1"
           >
             <Plus className="w-4 h-4" />
-            <span>Trainingstag</span>
+            <span>{tr('Trainingstag', 'Add day')}</span>
           </button>
         </div>
       </header>
 
       <div className="px-3.5 pt-4 space-y-3.5">
-        {/* Resume Active Workout Banner if paused in background */}
         {activeWorkout && (
           <button
             type="button"
@@ -374,22 +373,23 @@ export function WorkoutView(props: WorkoutViewProps) {
             <div className="min-w-0">
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#D71921]">
                 <span className="w-2 h-2 rounded-full bg-[#D71921] n-pulse" />
-                <span>Laufendes Workout</span>
+                <span>{tr('Laufendes Workout', 'Active workout')}</span>
               </div>
               <div className="text-sm font-bold text-[#FFFFFF] truncate mt-0.5">
                 {activeWorkout.workout_name} · {formatClock(elapsedSec)}
               </div>
             </div>
             <span className="px-3 py-1.5 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold shrink-0">
-              Fortsetzen
+              {tr('Fortsetzen', 'Resume')}
             </span>
           </button>
         )}
 
-        {/* Create New Training Day Form */}
         {creatingDay && (
           <div className="n-card p-4 space-y-3 animate-pop">
-            <div className="text-sm font-bold text-[#FFFFFF]">Neuer Trainingstag</div>
+            <div className="text-sm font-bold text-[#FFFFFF]">
+              {tr('Neuer Trainingstag', 'New training day')}
+            </div>
             <div className="flex items-center gap-2">
               <input
                 type="text"
@@ -398,7 +398,10 @@ export function WorkoutView(props: WorkoutViewProps) {
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') handleCreateDaySubmit()
                 }}
-                placeholder="z. B. Push, Pull, Beine, Oberkörper…"
+                placeholder={tr(
+                  'z. B. Push, Pull, Beine, Oberkörper…',
+                  'e.g. Push, Pull, Legs, Upper…'
+                )}
                 autoFocus
                 className="flex-1 h-11 px-4 rounded-2xl bg-[#000000] border border-white/[0.16] text-sm text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
               />
@@ -408,23 +411,26 @@ export function WorkoutView(props: WorkoutViewProps) {
                 onClick={handleCreateDaySubmit}
                 className="touch-btn h-11 px-4 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold shrink-0"
               >
-                Anlegen
+                {tr('Anlegen', 'Create')}
               </button>
             </div>
           </div>
         )}
 
-        {/* Empty State */}
         {workouts.length === 0 ? (
           <div className="n-card p-6 text-center space-y-4">
             <div className="w-12 h-12 mx-auto rounded-full bg-[#1A1A1A] border border-white/[0.1] flex items-center justify-center text-[#FFFFFF]">
               <Dumbbell className="w-5 h-5" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-base font-bold text-[#FFFFFF]">Noch keine Trainingstage</h2>
+              <h2 className="text-base font-bold text-[#FFFFFF]">
+                {tr('Noch keine Trainingstage', 'No training days yet')}
+              </h2>
               <p className="text-xs text-[#8E8E8E] leading-relaxed">
-                Lege deinen eigenen Split manuell an — z. B. Push, Pull, Beine oder beliebige
-                eigene Tage — und füge deine Übungen hinzu.
+                {tr(
+                  'Lege deinen eigenen Split manuell an — z. B. Push, Pull, Beine oder beliebige eigene Tage — und füge deine Übungen hinzu.',
+                  'Create your own split manually — e.g. Push, Pull, Legs or any custom days — and add your exercises.'
+                )}
               </p>
             </div>
             <button
@@ -433,7 +439,7 @@ export function WorkoutView(props: WorkoutViewProps) {
               className="touch-btn h-11 px-5 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold inline-flex items-center gap-1.5"
             >
               <Plus className="w-4 h-4" />
-              <span>Ersten Trainingstag anlegen</span>
+              <span>{tr('Ersten Trainingstag anlegen', 'Create first training day')}</span>
             </button>
           </div>
         ) : (
@@ -444,7 +450,6 @@ export function WorkoutView(props: WorkoutViewProps) {
 
               return (
                 <section key={day.id} className="n-card p-4 space-y-3">
-                  {/* Day Header */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0 flex-1">
                       {isEditing ? (
@@ -452,22 +457,25 @@ export function WorkoutView(props: WorkoutViewProps) {
                           type="text"
                           value={day.name}
                           onChange={(e) => onRenameDay(day.id, e.target.value)}
-                          aria-label="Trainingstag umbenennen"
+                          aria-label={tr('Trainingstag umbenennen', 'Rename training day')}
                           className="w-full h-9 px-3 rounded-xl bg-[#000000] border border-white/[0.2] text-sm font-bold text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
                         />
                       ) : (
                         <h2 className="text-base font-bold text-[#FFFFFF] truncate">{day.name}</h2>
                       )}
                       <div className="text-xs text-[#8E8E8E] mt-0.5">
-                        {day.exercises.length} {day.exercises.length === 1 ? 'Übung' : 'Übungen'} ·{' '}
-                        {totalSets} Sätze
+                        {day.exercises.length}{' '}
+                        {day.exercises.length === 1
+                          ? tr('Übung', 'exercise')
+                          : tr('Übungen', 'exercises')}{' '}
+                        · {totalSets} {tr('Sätze', 'sets')}
                       </div>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
                       <button
                         type="button"
-                        aria-label="Bearbeiten"
+                        aria-label={tr('Bearbeiten', 'Edit')}
                         onClick={() => setEditingDayId(isEditing ? null : day.id)}
                         className={`touch-btn h-9 px-3 rounded-full text-xs font-semibold flex items-center gap-1 border ${
                           isEditing
@@ -476,7 +484,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                         }`}
                       >
                         <Pencil className="w-3.5 h-3.5" />
-                        <span>{isEditing ? 'Fertig' : 'Bearbeiten'}</span>
+                        <span>{isEditing ? tr('Fertig', 'Done') : tr('Bearbeiten', 'Edit')}</span>
                       </button>
 
                       {!isEditing && (
@@ -495,7 +503,6 @@ export function WorkoutView(props: WorkoutViewProps) {
                     </div>
                   </div>
 
-                  {/* Compact Exercise Preview (Collapsed) */}
                   {!isEditing && day.exercises.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
                       {day.exercises.map((te) => {
@@ -505,8 +512,8 @@ export function WorkoutView(props: WorkoutViewProps) {
                             key={te.id}
                             className="px-2.5 py-1 rounded-full bg-[#171717] border border-white/[0.08] text-[11px] text-[#CCCCCC]"
                           >
-                            {ex?.name ?? 'Übung'} · {te.working_sets}×{te.target_reps_min}–
-                            {te.target_reps_max}
+                            {ex?.name ?? tr('Übung', 'Exercise')} · {te.working_sets}×
+                            {te.target_reps_min}–{te.target_reps_max}
                           </span>
                         )
                       })}
@@ -520,21 +527,19 @@ export function WorkoutView(props: WorkoutViewProps) {
                       className="touch-btn w-full h-9 rounded-full bg-[#171717] border border-dashed border-white/[0.16] text-xs font-medium text-[#9E9E9E] flex items-center justify-center gap-1"
                     >
                       <Plus className="w-3.5 h-3.5" />
-                      <span>Übungen hinzufügen</span>
+                      <span>{tr('Übungen hinzufügen', 'Add exercises')}</span>
                     </button>
                   )}
 
-                  {/* Full Day Editor (Sort, Delete, Manage Exercises) */}
                   {isEditing && (
                     <div className="space-y-3 pt-2 n-divider animate-pop">
-                      {/* Day Sort & Delete Controls */}
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-1.5">
                           <button
                             type="button"
                             disabled={idx === 0}
                             onClick={() => onMoveDay(day.id, 'up')}
-                            aria-label="Nach oben"
+                            aria-label={tr('Nach oben', 'Move up')}
                             className="touch-btn w-8 h-8 rounded-full bg-[#1B1B1B] border border-white/[0.1] disabled:opacity-30 flex items-center justify-center text-[#FFFFFF]"
                           >
                             <ArrowUp className="w-3.5 h-3.5" />
@@ -543,7 +548,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                             type="button"
                             disabled={idx === workouts.length - 1}
                             onClick={() => onMoveDay(day.id, 'down')}
-                            aria-label="Nach unten"
+                            aria-label={tr('Nach unten', 'Move down')}
                             className="touch-btn w-8 h-8 rounded-full bg-[#1B1B1B] border border-white/[0.1] disabled:opacity-30 flex items-center justify-center text-[#FFFFFF]"
                           >
                             <ArrowDown className="w-3.5 h-3.5" />
@@ -559,11 +564,10 @@ export function WorkoutView(props: WorkoutViewProps) {
                           className="touch-btn h-8 px-3 rounded-full bg-[#1A0D0E] border border-[#D71921]/40 text-xs font-semibold text-[#D71921] flex items-center gap-1"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
-                          <span>Tag löschen</span>
+                          <span>{tr('Tag löschen', 'Delete day')}</span>
                         </button>
                       </div>
 
-                      {/* Exercise List inside Editor */}
                       <div className="space-y-2">
                         {day.exercises.map((te, eIdx) => {
                           const ex = exerciseMap.get(te.exercise_id)
@@ -573,10 +577,12 @@ export function WorkoutView(props: WorkoutViewProps) {
                               <div className="flex items-center justify-between gap-2">
                                 <div className="min-w-0">
                                   <div className="text-sm font-semibold text-[#FFFFFF] truncate">
-                                    {ex?.name ?? 'Übung'}
+                                    {ex?.name ?? tr('Übung', 'Exercise')}
                                   </div>
                                   <div className="text-[11px] text-[#8E8E8E]">
-                                    {ex?.primary_muscle ?? 'Allgemein'}
+                                    {ex
+                                      ? translateMuscle(ex.primary_muscle, lang)
+                                      : tr('Allgemein', 'General')}
                                   </div>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
@@ -584,7 +590,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                                     type="button"
                                     disabled={eIdx === 0}
                                     onClick={() => onMoveDayExercise(day.id, te.id, 'up')}
-                                    aria-label="Übung nach oben"
+                                    aria-label={tr('Übung nach oben', 'Move exercise up')}
                                     className="touch-btn w-7 h-7 rounded-full bg-[#222222] disabled:opacity-30 flex items-center justify-center text-[#CCCCCC]"
                                   >
                                     <ArrowUp className="w-3 h-3" />
@@ -593,7 +599,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                                     type="button"
                                     disabled={eIdx === day.exercises.length - 1}
                                     onClick={() => onMoveDayExercise(day.id, te.id, 'down')}
-                                    aria-label="Übung nach unten"
+                                    aria-label={tr('Übung nach unten', 'Move exercise down')}
                                     className="touch-btn w-7 h-7 rounded-full bg-[#222222] disabled:opacity-30 flex items-center justify-center text-[#CCCCCC]"
                                   >
                                     <ArrowDown className="w-3 h-3" />
@@ -601,7 +607,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                                   <button
                                     type="button"
                                     onClick={() => onDeleteDayExercise(day.id, te.id)}
-                                    aria-label="Übung entfernen"
+                                    aria-label={tr('Übung entfernen', 'Remove exercise')}
                                     className="touch-btn w-7 h-7 rounded-full bg-[#222222] flex items-center justify-center text-[#8E8E8E] hover:text-[#FFFFFF]"
                                   >
                                     <Trash2 className="w-3 h-3" />
@@ -609,7 +615,6 @@ export function WorkoutView(props: WorkoutViewProps) {
                                 </div>
                               </div>
 
-                              {/* Inline Targets: Sätze, Ziel-Wdh, Pause */}
                               <div className="grid grid-cols-3 gap-1.5 text-center font-tech text-[11px]">
                                 <div className="rounded-xl bg-[#0D0D0D] px-2 py-1.5 flex items-center justify-between">
                                   <button
@@ -624,7 +629,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                                     −
                                   </button>
                                   <span className="font-bold text-[#FFFFFF]">
-                                    {te.working_sets} S
+                                    {te.working_sets} {tr('S', 'S')}
                                   </span>
                                   <button
                                     type="button"
@@ -706,7 +711,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                         className="touch-btn w-full h-10 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold flex items-center justify-center gap-1.5"
                       >
                         <Plus className="w-4 h-4" />
-                        <span>Übung hinzufügen</span>
+                        <span>{tr('Übung hinzufügen', 'Add exercise')}</span>
                       </button>
                     </div>
                   )}
@@ -716,15 +721,16 @@ export function WorkoutView(props: WorkoutViewProps) {
           </div>
         )}
 
-        {/* Recent Completed Workouts */}
         {workoutHistory.length > 0 && (
           <section className="pt-2 space-y-2">
-            <h3 className="text-xs font-semibold text-[#8E8E8E] px-1">Letzte Workouts</h3>
+            <h3 className="text-xs font-semibold text-[#8E8E8E] px-1">
+              {tr('Letzte Workouts', 'Recent workouts')}
+            </h3>
             <div className="space-y-1.5">
               {workoutHistory.slice(0, 4).map((log) => {
                 const c = countSessionWorkingSets(log)
                 const dateStr = new Date(log.finished_at ?? log.started_at).toLocaleDateString(
-                  'de-DE',
+                  locale,
                   { day: '2-digit', month: '2-digit' }
                 )
                 return (
@@ -736,7 +742,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                       {log.workout_name}
                     </span>
                     <span className="font-tech text-[#8E8E8E] shrink-0">
-                      {dateStr} · {c.completed} Sätze
+                      {dateStr} · {c.completed} {tr('Sätze', 'sets')}
                     </span>
                   </div>
                 )
@@ -746,10 +752,9 @@ export function WorkoutView(props: WorkoutViewProps) {
         )}
       </div>
 
-      {/* Add Exercise to Day Modal */}
       {addModalDayId && (
         <AddExerciseModal
-          title="Übung zum Tag hinzufügen"
+          title={tr('Übung zum Tag hinzufügen', 'Add exercise to day')}
           exercises={exercises}
           onSelectExisting={(exId, sets, rMin, rMax, rest) =>
             onAddExerciseToDay(addModalDayId, exId, sets, rMin, rMax, rest)
@@ -763,11 +768,6 @@ export function WorkoutView(props: WorkoutViewProps) {
     </div>
   )
 }
-
-// ============================================================================
-// ULTRA-COMPACT ONE-HANDED EXERCISE CARD (ACTIVE WORKOUT)
-// Strictly: Name, Optional Note, Swap Button, Single-Row Sets, + Satz
-// ============================================================================
 
 interface CompactExerciseCardProps {
   exLog: ExerciseLog
@@ -806,19 +806,20 @@ function CompactExerciseCard({
   onOpenSwap,
   onRemoveExercise,
 }: CompactExerciseCardProps) {
+  const { lang, tr } = useLanguage()
   const workingSets = exLog.sets.filter((s) => s.set_type === 'working')
 
   return (
     <section className="n-card p-3 space-y-2.5">
-      {/* Exercise Title + Swap Button */}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <h2 className="text-base font-bold text-[#FFFFFF] leading-tight truncate">
-            {exercise?.name ?? 'Übung'}
+            {exercise?.name ?? tr('Übung', 'Exercise')}
           </h2>
           <div className="text-[11px] text-[#8E8E8E] mt-0.5">
-            {exercise?.primary_muscle ?? 'Muskel'} · Ziel {exLog.target_reps_min}–
-            {exLog.target_reps_max} Wdh · {exLog.rest_sec}s Pause
+            {exercise ? translateMuscle(exercise.primary_muscle, lang) : tr('Muskel', 'Muscle')} ·{' '}
+            {tr('Ziel', 'Target')} {exLog.target_reps_min}–{exLog.target_reps_max}{' '}
+            {tr('Wdh', 'reps')} · {exLog.rest_sec}s {tr('Pause', 'rest')}
           </div>
         </div>
 
@@ -829,11 +830,11 @@ function CompactExerciseCard({
             className="touch-btn h-8 px-2.5 rounded-full bg-[#1A1A1A] border border-white/[0.12] text-[11px] font-semibold text-[#CCCCCC] flex items-center gap-1"
           >
             <RefreshCw className="w-3 h-3" />
-            <span>Übung tauschen</span>
+            <span>{tr('Übung tauschen', 'Swap')}</span>
           </button>
           <button
             type="button"
-            aria-label="Übung entfernen"
+            aria-label={tr('Übung entfernen', 'Remove exercise')}
             onClick={onRemoveExercise}
             className="touch-btn w-8 h-8 rounded-full bg-[#1A1A1A] flex items-center justify-center text-[#7D7D7D] hover:text-[#FFFFFF]"
           >
@@ -842,25 +843,22 @@ function CompactExerciseCard({
         </div>
       </div>
 
-      {/* Optional Compact Note Field */}
       <input
         type="text"
         value={exLog.note ?? ''}
         onChange={(e) => onUpdateNote(e.target.value)}
-        placeholder="Kurze Notiz (optional)…"
+        placeholder={tr('Kurze Notiz (optional)…', 'Short note (optional)…')}
         className="w-full h-9 px-3 rounded-xl bg-[#0A0A0A] border border-white/[0.08] text-xs text-[#CCCCCC] placeholder:text-[#555555] focus:outline-none focus:border-white/[0.25]"
       />
 
-      {/* Compact Single-Row Table Header */}
       <div className="grid grid-cols-[20px_50px_1fr_1fr_36px] items-center gap-1.5 px-1 text-[10px] font-semibold text-[#7D7D7D] uppercase">
         <span className="text-center">#</span>
-        <span className="truncate">Letztes</span>
+        <span className="truncate">{tr('Letztes', 'Last')}</span>
         <span className="text-center">KG</span>
-        <span className="text-center">WDH</span>
+        <span className="text-center">{tr('WDH', 'REPS')}</span>
         <span className="text-center">✓</span>
       </div>
 
-      {/* Single-Row Working Sets */}
       <div className="space-y-1.5">
         {workingSets.map((set, idx) => {
           const prev = getPreviousWorkingSet(workoutHistory, exLog.exercise_id, idx + 1)
@@ -881,12 +879,10 @@ function CompactExerciseCard({
                   : 'bg-[#0B0B0B] border border-white/[0.07]'
               }`}
             >
-              {/* Satz-Nr */}
               <span className="font-tech text-xs font-bold text-center text-[#9E9E9E]">
                 {idx + 1}
               </span>
 
-              {/* Letztes Mal */}
               <button
                 type="button"
                 disabled={!prev}
@@ -905,17 +901,16 @@ function CompactExerciseCard({
                     onUpdateSetField(exLog.id, set.id, 'reps', prev.reps)
                   }
                 }}
-                title="Letzten Wert übernehmen"
+                title={tr('Letzten Wert übernehmen', 'Copy last values')}
                 className="font-tech text-[11px] text-[#7D7D7D] truncate text-left disabled:cursor-default"
               >
                 {prevLabel}
               </button>
 
-              {/* KG Input mit -/+ */}
               <div className="flex items-center h-9 rounded-full bg-[#151515] border border-white/[0.1] px-0.5">
                 <button
                   type="button"
-                  aria-label="Gewicht verringern"
+                  aria-label={tr('Gewicht verringern', 'Decrease weight')}
                   onClick={() => onStepSetField(exLog.id, set.id, 'weight', -2.5)}
                   className="touch-btn w-6 h-7 rounded-full bg-[#222222] text-xs font-bold text-[#FFFFFF] flex items-center justify-center shrink-0"
                 >
@@ -924,7 +919,7 @@ function CompactExerciseCard({
                 <input
                   type="text"
                   inputMode="decimal"
-                  aria-label={`Satz ${idx + 1} Gewicht in kg`}
+                  aria-label={`${tr('Satz', 'Set')} ${idx + 1} kg`}
                   value={set.weight}
                   placeholder="0"
                   onChange={(e) => onUpdateSetField(exLog.id, set.id, 'weight', e.target.value)}
@@ -932,7 +927,7 @@ function CompactExerciseCard({
                 />
                 <button
                   type="button"
-                  aria-label="Gewicht erhöhen"
+                  aria-label={tr('Gewicht erhöhen', 'Increase weight')}
                   onClick={() => onStepSetField(exLog.id, set.id, 'weight', 2.5)}
                   className="touch-btn w-6 h-7 rounded-full bg-[#222222] text-xs font-bold text-[#FFFFFF] flex items-center justify-center shrink-0"
                 >
@@ -940,11 +935,10 @@ function CompactExerciseCard({
                 </button>
               </div>
 
-              {/* WDH Input mit -/+ (NEVER STR!) */}
               <div className="flex items-center h-9 rounded-full bg-[#151515] border border-white/[0.1] px-0.5">
                 <button
                   type="button"
-                  aria-label="Wiederholungen verringern"
+                  aria-label={tr('Wiederholungen verringern', 'Decrease reps')}
                   onClick={() => onStepSetField(exLog.id, set.id, 'reps', -1)}
                   className="touch-btn w-6 h-7 rounded-full bg-[#222222] text-xs font-bold text-[#FFFFFF] flex items-center justify-center shrink-0"
                 >
@@ -953,7 +947,7 @@ function CompactExerciseCard({
                 <input
                   type="text"
                   inputMode="numeric"
-                  aria-label={`Satz ${idx + 1} Wiederholungen`}
+                  aria-label={`${tr('Satz', 'Set')} ${idx + 1} ${tr('Wiederholungen', 'reps')}`}
                   value={set.reps}
                   placeholder="0"
                   onChange={(e) => onUpdateSetField(exLog.id, set.id, 'reps', e.target.value)}
@@ -961,7 +955,7 @@ function CompactExerciseCard({
                 />
                 <button
                   type="button"
-                  aria-label="Wiederholungen erhöhen"
+                  aria-label={tr('Wiederholungen erhöhen', 'Increase reps')}
                   onClick={() => onStepSetField(exLog.id, set.id, 'reps', 1)}
                   className="touch-btn w-6 h-7 rounded-full bg-[#222222] text-xs font-bold text-[#FFFFFF] flex items-center justify-center shrink-0"
                 >
@@ -969,10 +963,9 @@ function CompactExerciseCard({
                 </button>
               </div>
 
-              {/* Abhaken-Button */}
               <button
                 type="button"
-                aria-label={`Satz ${idx + 1} abhaken`}
+                aria-label={`${tr('Satz', 'Set')} ${idx + 1} ${tr('abhaken', 'complete')}`}
                 onClick={() => onToggleSetComplete(exLog.id, set.id)}
                 className={`touch-btn w-9 h-9 rounded-full flex items-center justify-center border ${
                   set.completed
@@ -987,7 +980,6 @@ function CompactExerciseCard({
         })}
       </div>
 
-      {/* + Satz hinzufügen (+ subtle remove last set if > 1) */}
       <div className="flex items-center gap-2 pt-0.5">
         <button
           type="button"
@@ -995,16 +987,16 @@ function CompactExerciseCard({
           className="touch-btn flex-1 h-9 rounded-full bg-[#171717] border border-white/[0.1] text-xs font-semibold text-[#CCCCCC] flex items-center justify-center gap-1"
         >
           <Plus className="w-3.5 h-3.5" />
-          <span>Satz hinzufügen</span>
+          <span>{tr('Satz hinzufügen', 'Add set')}</span>
         </button>
         {workingSets.length > 1 && (
           <button
             type="button"
-            aria-label="Letzten Satz entfernen"
+            aria-label={tr('Letzten Satz entfernen', 'Remove last set')}
             onClick={() => onRemoveSet(workingSets[workingSets.length - 1].id)}
             className="touch-btn h-9 px-3 rounded-full bg-[#171717] border border-white/[0.08] text-xs text-[#7D7D7D]"
           >
-            − Satz
+            − {tr('Satz', 'Set')}
           </button>
         )}
       </div>

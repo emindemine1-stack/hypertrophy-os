@@ -1,5 +1,7 @@
 import { Plus, Search, X } from 'lucide-react'
 import { useState } from 'react'
+import { useLanguage } from '../i18n/LanguageContext'
+import { translateMuscle } from '../i18n/translations'
 import type { Exercise, MuscleGroup } from '../types/hypertrophy'
 
 const ALL_MUSCLES: MuscleGroup[] = [
@@ -39,13 +41,14 @@ interface AddExerciseModalProps {
 }
 
 export function AddExerciseModal({
-  title = 'Übung hinzufügen',
+  title,
   showTargets = true,
   exercises,
   onSelectExisting,
   onCreateCustom,
   onClose,
 }: AddExerciseModalProps) {
+  const { lang, tr } = useLanguage()
   const [mode, setMode] = useState<'custom' | 'library'>('custom')
   const [query, setQuery] = useState('')
   const [sets, setSets] = useState(3)
@@ -60,7 +63,9 @@ export function AddExerciseModal({
     const q = query.trim().toLowerCase()
     if (!q) return true
     return (
-      ex.name.toLowerCase().includes(q) || ex.primary_muscle.toLowerCase().includes(q)
+      ex.name.toLowerCase().includes(q) ||
+      ex.primary_muscle.toLowerCase().includes(q) ||
+      translateMuscle(ex.primary_muscle, lang).toLowerCase().includes(q)
     )
   })
 
@@ -97,10 +102,12 @@ export function AddExerciseModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#FFFFFF]">{title}</h2>
+          <h2 className="text-base font-bold text-[#FFFFFF]">
+            {title ?? tr('Übung hinzufügen', 'Add exercise')}
+          </h2>
           <button
             type="button"
-            aria-label="Schließen"
+            aria-label={tr('Schließen', 'Close')}
             onClick={onClose}
             className="touch-btn w-8 h-8 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#CCCCCC]"
           >
@@ -108,7 +115,6 @@ export function AddExerciseModal({
           </button>
         </div>
 
-        {/* Mode Switch: Manual first, Library optional */}
         <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.12]">
           <button
             type="button"
@@ -117,7 +123,7 @@ export function AddExerciseModal({
               mode === 'custom' ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#9E9E9E]'
             }`}
           >
-            Manuell anlegen
+            {tr('Manuell anlegen', 'Create custom')}
           </button>
           <button
             type="button"
@@ -126,15 +132,14 @@ export function AddExerciseModal({
               mode === 'library' ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#9E9E9E]'
             }`}
           >
-            Bibliothek
+            {tr('Bibliothek', 'Library')}
           </button>
         </div>
 
-        {/* Target Sets, Reps, Rest */}
         {showTargets && (
           <div className="grid grid-cols-3 gap-2 text-center">
             <div className="n-card-soft p-2 space-y-1">
-              <div className="text-[10px] font-medium text-[#8E8E8E]">Sätze</div>
+              <div className="text-[10px] font-medium text-[#8E8E8E]">{tr('Sätze', 'Sets')}</div>
               <div className="flex items-center justify-between">
                 <button
                   type="button"
@@ -155,12 +160,14 @@ export function AddExerciseModal({
             </div>
 
             <div className="n-card-soft p-2 space-y-1">
-              <div className="text-[10px] font-medium text-[#8E8E8E]">Ziel-Wdh</div>
+              <div className="text-[10px] font-medium text-[#8E8E8E]">
+                {tr('Ziel-Wdh', 'Target reps')}
+              </div>
               <div className="flex items-center justify-center gap-1 font-tech text-xs font-bold">
                 <input
                   type="text"
                   inputMode="numeric"
-                  aria-label="Minimale Wiederholungen"
+                  aria-label={tr('Minimale Wiederholungen', 'Minimum reps')}
                   value={repsMin}
                   onChange={(e) =>
                     setRepsMin(Math.max(1, Number(e.target.value.replace(/[^0-9]/g, '')) || 6))
@@ -171,7 +178,7 @@ export function AddExerciseModal({
                 <input
                   type="text"
                   inputMode="numeric"
-                  aria-label="Maximale Wiederholungen"
+                  aria-label={tr('Maximale Wiederholungen', 'Maximum reps')}
                   value={repsMax}
                   onChange={(e) =>
                     setRepsMax(Math.max(1, Number(e.target.value.replace(/[^0-9]/g, '')) || 10))
@@ -182,7 +189,7 @@ export function AddExerciseModal({
             </div>
 
             <div className="n-card-soft p-2 space-y-1">
-              <div className="text-[10px] font-medium text-[#8E8E8E]">Pause</div>
+              <div className="text-[10px] font-medium text-[#8E8E8E]">{tr('Pause', 'Rest')}</div>
               <div className="flex items-center justify-between">
                 <button
                   type="button"
@@ -213,7 +220,10 @@ export function AddExerciseModal({
               onKeyDown={(e) => {
                 if (e.key === 'Enter') handleCreate()
               }}
-              placeholder="Übungsname (z. B. Bankdrücken, Latzug)"
+              placeholder={tr(
+                'Übungsname (z. B. Bankdrücken, Latzug)',
+                'Exercise name (e.g. Bench Press, Lat Pulldown)'
+              )}
               autoFocus
               className="w-full h-11 px-4 rounded-2xl bg-[#000000] border border-white/[0.15] text-sm text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
             />
@@ -224,7 +234,7 @@ export function AddExerciseModal({
             >
               {ALL_MUSCLES.map((m) => (
                 <option key={m} value={m}>
-                  Muskelgruppe: {m}
+                  {tr('Muskelgruppe', 'Muscle group')}: {translateMuscle(m, lang)}
                 </option>
               ))}
             </select>
@@ -234,7 +244,7 @@ export function AddExerciseModal({
               disabled={!customName.trim()}
               className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold disabled:opacity-35"
             >
-              Hinzufügen
+              {tr('Hinzufügen', 'Add')}
             </button>
           </div>
         ) : (
@@ -245,7 +255,7 @@ export function AddExerciseModal({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Übung oder Muskel suchen…"
+                placeholder={tr('Übung oder Muskel suchen…', 'Search exercise or muscle…')}
                 className="w-full h-10 pl-10 pr-4 rounded-full bg-[#000000] border border-white/[0.15] text-sm text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
               />
             </div>
@@ -264,7 +274,8 @@ export function AddExerciseModal({
                   <div className="min-w-0">
                     <div className="text-sm font-semibold text-[#FFFFFF] truncate">{ex.name}</div>
                     <div className="text-xs text-[#8E8E8E] mt-0.5">
-                      {ex.primary_muscle} · {ex.default_rest_sec}s Pause
+                      {translateMuscle(ex.primary_muscle, lang)} · {ex.default_rest_sec}s{' '}
+                      {tr('Pause', 'rest')}
                     </div>
                   </div>
                   <Plus className="w-4 h-4 text-[#FFFFFF] shrink-0" />

@@ -1,5 +1,6 @@
 import { Check, Minus, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
+import { useLanguage } from '../i18n/LanguageContext'
 import type { MealSlot, ReviewFoodDraft } from '../types/nutrition'
 import { scaleNutrients } from '../utils/nutritionEngine'
 
@@ -11,13 +12,6 @@ interface FoodReviewModalProps {
   onConfirm: (drafts: ReviewFoodDraft[], mealSlot: MealSlot) => void
   onClose: () => void
 }
-
-const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
-  { id: 'fruehstueck', label: 'Frühstück' },
-  { id: 'mittag', label: 'Mittag' },
-  { id: 'abend', label: 'Abend' },
-  { id: 'snack', label: 'Snack' },
-]
 
 const SOURCE_LABELS: Record<string, string> = {
   analytical: 'USDA ANALYTICAL',
@@ -34,8 +28,16 @@ export function FoodReviewModal({
   onConfirm,
   onClose,
 }: FoodReviewModalProps) {
+  const { tr } = useLanguage()
   const [drafts, setDrafts] = useState<ReviewFoodDraft[]>(initialDrafts)
   const [mealSlot, setMealSlot] = useState<MealSlot>(defaultMealSlot)
+
+  const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
+    { id: 'fruehstueck', label: tr('Frühstück', 'Breakfast') },
+    { id: 'mittag', label: tr('Mittag', 'Lunch') },
+    { id: 'abend', label: tr('Abend', 'Dinner') },
+    { id: 'snack', label: tr('Snack', 'Snack') },
+  ]
 
   const updateDraft = (draftId: string, updater: (d: ReviewFoodDraft) => ReviewFoodDraft) => {
     setDrafts((prev) => prev.map((d) => (d.draft_id === draftId ? updater(d) : d)))

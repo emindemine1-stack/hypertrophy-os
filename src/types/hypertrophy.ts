@@ -208,10 +208,13 @@ export interface MacroProfile {
 import type { NutritionState } from './nutrition'
 import type { UserProfile } from './personal'
 
+export type AppLanguage = 'de' | 'en'
+
 // --- 4. ROOT PERSISTED STATE ---
 
 export interface HypertrophyStoreState {
   version: number
+  language?: AppLanguage
   onboarding_completed?: boolean
   program: Program
   exercises: Exercise[]

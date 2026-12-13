@@ -21,7 +21,10 @@ import {
   parseImportedBackupJson,
   savePersistedState,
 } from './db/indexedDb'
+import { LanguageContext } from './i18n/LanguageContext'
+import { pickText, readStoredLanguage, writeStoredLanguage } from './i18n/translations'
 import type {
+  AppLanguage,
   Exercise,
   HypertrophyStoreState,
   MacroProfile,
@@ -63,12 +66,37 @@ import {
 } from './utils/personalEngine'
 
 export function App() {
-  const [store, setStore] = useState<HypertrophyStoreState>(() => createTabulaRasaState())
+  const [store, setStore] = useState<HypertrophyStoreState>(() => ({
+    ...createTabulaRasaState(),
+    language: readStoredLanguage(),
+  }))
   const [hydrated, setHydrated] = useState(false)
   const [activeTab, setActiveTab] = useState<MainViewTab>('workout')
   const [nowTick, setNowTick] = useState(() => Date.now())
   const [restTimer, setRestTimer] = useState<ActiveRestState | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+
+  const lang: AppLanguage = store.language ?? 'de'
+  const tr = useCallback((de: string, en: string) => pickText(lang, de, en), [lang])
+
+  const setLang = useCallback((nextLang: AppLanguage) => {
+    writeStoredLanguage(nextLang)
+    setStore((prev) => ({ ...prev, language: nextLang }))
+  }, [])
+
+  useEffect(() => {
+    document.documentElement.lang = lang
+  }, [lang])
+
+  const langContextValue = useMemo(
+    () => ({
+      lang,
+      locale: (lang === 'en' ? 'en-US' : 'de-DE') as 'de-DE' | 'en-US',
+      setLang,
+      tr,
+    }),
+    [lang, setLang, tr]
+  )
 
   const showToast = useCallback((msg: string) => {
     setToast(msg)
@@ -82,8 +110,11 @@ export function App() {
       if (mounted && loaded && loaded.program) {
         const nutrition = loaded.nutrition ?? createInitialNutritionState()
         const userProfile = loaded.user_profile ?? createInitialUserProfile(nutrition.weight_logs)
+        const resolvedLang = loaded.language ?? readStoredLanguage()
+        writeStoredLanguage(resolvedLang)
         setStore({
           ...loaded,
+          language: resolvedLang,
           onboarding_completed: loaded.onboarding_completed ?? true,
           active_workout: loaded.active_workout ?? null,
           nutrition,
@@ -120,7 +151,7 @@ export function App() {
         if (remaining <= 0) {
           playDigitalBlip(true)
           vibrateDevice([220, 100, 220])
-          showToast(`Pause vorbei · ${prev.exerciseName}`)
+          showToast(`${tr('Pause vorbei', 'Rest complete')} · ${prev.exerciseName}`)
           return null
         }
         if (remaining === prev.remainingSeconds) return prev
@@ -128,7 +159,7 @@ export function App() {
       })
     }, 250)
     return () => window.clearInterval(id)
-  }, [isRestTicking, showToast])
+  }, [isRestTicking, showToast, tr])
 
   const exerciseMap = useMemo(
     () => new Map(store.exercises.map((e) => [e.id, e])),
@@ -144,12 +175,12 @@ export function App() {
   const handleCompleteOnboarding = useCallback(
     (payload: OnboardingPayload) => {
       const next = buildUserStateFromOnboarding(payload)
-      setStore(next)
+      setStore({ ...next, language: lang })
       setRestTimer(null)
       setActiveTab('workout')
-      showToast('Profil eingerichtet')
+      showToast(tr('Profil eingerichtet', 'Profile ready'))
     },
-    [showToast]
+    [showToast, lang, tr]
   )
 
   const handleImportBackup = useCallback(
@@ -1262,162 +1293,166 @@ export function App() {
 
   if (!store.onboarding_completed) {
     return (
-      <OnboardingSetupView
-        onComplete={handleCompleteOnboarding}
-        onImportBackup={handleImportBackup}
-      />
+      <LanguageContext.Provider value={langContextValue}>
+        <OnboardingSetupView
+          onComplete={handleCompleteOnboarding}
+          onImportBackup={handleImportBackup}
+        />
+      </LanguageContext.Provider>
     )
   }
 
   return (
-    <div className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center">
-      <div className="w-full max-w-md min-h-screen bg-[#000000] relative sm:border-x sm:border-white/[0.1]">
-        {/* Toast Feedback */}
-        {toast && (
-          <div className="fixed top-4 inset-x-0 z-50 flex justify-center px-4 pointer-events-none">
-            <div className="px-4 py-2 rounded-full bg-[#1C1C1C]/95 backdrop-blur-md border border-white/[0.18] text-xs font-semibold text-[#FFFFFF] shadow-2xl animate-pop">
-              {toast}
+    <LanguageContext.Provider value={langContextValue}>
+      <div className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center">
+        <div className="w-full max-w-md min-h-screen bg-[#000000] relative sm:border-x sm:border-white/[0.1]">
+          {/* Toast Feedback */}
+          {toast && (
+            <div className="fixed top-4 inset-x-0 z-50 flex justify-center px-4 pointer-events-none">
+              <div className="px-4 py-2 rounded-full bg-[#1C1C1C]/95 backdrop-blur-md border border-white/[0.18] text-xs font-semibold text-[#FFFFFF] shadow-2xl animate-pop">
+                {toast}
+              </div>
             </div>
-          </div>
-        )}
+          )}
 
-        {/* TAB 1: WORKOUT */}
-        {activeTab === 'workout' && (
-          <WorkoutView
-            workouts={store.program.workouts}
-            exercises={store.exercises}
-            activeWorkout={store.active_workout}
-            workoutHistory={store.workout_history}
-            elapsedSec={elapsedSec}
-            onCreateDay={handleCreateDay}
-            onRenameDay={handleRenameDay}
-            onMoveDay={handleMoveDay}
-            onDeleteDay={handleDeleteDay}
-            onAddExerciseToDay={handleAddExerciseToDay}
-            onCreateExerciseAndAddToDay={handleCreateExerciseAndAddToDay}
-            onUpdateDayExercise={handleUpdateDayExercise}
-            onMoveDayExercise={handleMoveDayExercise}
-            onDeleteDayExercise={handleDeleteDayExercise}
-            onStartWorkout={handleStartWorkout}
-            onFinishWorkout={handleFinishWorkout}
-            onDiscardWorkout={handleDiscardWorkout}
-            onUpdateSetField={handleUpdateSetField}
-            onStepSetField={handleStepSetField}
-            onToggleSetComplete={handleToggleSetComplete}
-            onAddSetToExercise={handleAddSetToExercise}
-            onRemoveSetFromExercise={handleRemoveSetFromExercise}
-            onUpdateExerciseNote={handleUpdateExerciseNote}
-            onSwapActiveExercise={handleSwapActiveExercise}
-            onCreateAndSwapActiveExercise={handleCreateAndSwapActiveExercise}
-            onAddExerciseToActive={(exId, sets, rMin, rMax, rest) =>
-              handleAddExerciseToActive(exId, sets, rMin, rMax, rest)
-            }
-            onCreateAndAddExerciseToActive={(ex, sets, rMin, rMax, rest) =>
-              handleAddExerciseToActive(ex.id, sets, rMin, rMax, rest, ex)
-            }
-            onRemoveExerciseFromActive={handleRemoveExerciseFromActive}
-          />
-        )}
+          {/* TAB 1: WORKOUT */}
+          {activeTab === 'workout' && (
+            <WorkoutView
+              workouts={store.program.workouts}
+              exercises={store.exercises}
+              activeWorkout={store.active_workout}
+              workoutHistory={store.workout_history}
+              elapsedSec={elapsedSec}
+              onCreateDay={handleCreateDay}
+              onRenameDay={handleRenameDay}
+              onMoveDay={handleMoveDay}
+              onDeleteDay={handleDeleteDay}
+              onAddExerciseToDay={handleAddExerciseToDay}
+              onCreateExerciseAndAddToDay={handleCreateExerciseAndAddToDay}
+              onUpdateDayExercise={handleUpdateDayExercise}
+              onMoveDayExercise={handleMoveDayExercise}
+              onDeleteDayExercise={handleDeleteDayExercise}
+              onStartWorkout={handleStartWorkout}
+              onFinishWorkout={handleFinishWorkout}
+              onDiscardWorkout={handleDiscardWorkout}
+              onUpdateSetField={handleUpdateSetField}
+              onStepSetField={handleStepSetField}
+              onToggleSetComplete={handleToggleSetComplete}
+              onAddSetToExercise={handleAddSetToExercise}
+              onRemoveSetFromExercise={handleRemoveSetFromExercise}
+              onUpdateExerciseNote={handleUpdateExerciseNote}
+              onSwapActiveExercise={handleSwapActiveExercise}
+              onCreateAndSwapActiveExercise={handleCreateAndSwapActiveExercise}
+              onAddExerciseToActive={(exId, sets, rMin, rMax, rest) =>
+                handleAddExerciseToActive(exId, sets, rMin, rMax, rest)
+              }
+              onCreateAndAddExerciseToActive={(ex, sets, rMin, rMax, rest) =>
+                handleAddExerciseToActive(ex.id, sets, rMin, rMax, rest, ex)
+              }
+              onRemoveExerciseFromActive={handleRemoveExerciseFromActive}
+            />
+          )}
 
-        {/* TAB 2: FOOD (+ INTEGRIERTER MAKRO-RECHNER) */}
-        {activeTab === 'food' && (
-          <FoodLogView
-            nutrition={nutritionState}
-            macroProfile={store.macro_profile}
-            checkInPauseNote={checkInPause.paused ? checkInPause.reason : null}
-            onChangeMacroProfile={handleChangeMacroProfile}
-            onApplyCalculatedTargets={handleApplyCalculatedTargets}
-            onAddFoodEntries={handleAddFoodEntries}
-            onDeleteFoodEntry={handleDeleteFoodEntry}
-            onLogDailyWeight={handleLogDailyWeight}
-            onRunWeeklyCheckIn={handleRunWeeklyCheckIn}
-            onChangeGoal={handleChangeExpenditureGoal}
-            onQueueOffContribution={handleQueueOffContribution}
-            onNotify={showToast}
-          />
-        )}
+          {/* TAB 2: FOOD */}
+          {activeTab === 'food' && (
+            <FoodLogView
+              nutrition={nutritionState}
+              macroProfile={store.macro_profile}
+              checkInPauseNote={checkInPause.paused ? checkInPause.reason : null}
+              onChangeMacroProfile={handleChangeMacroProfile}
+              onApplyCalculatedTargets={handleApplyCalculatedTargets}
+              onAddFoodEntries={handleAddFoodEntries}
+              onDeleteFoodEntry={handleDeleteFoodEntry}
+              onLogDailyWeight={handleLogDailyWeight}
+              onRunWeeklyCheckIn={handleRunWeeklyCheckIn}
+              onChangeGoal={handleChangeExpenditureGoal}
+              onQueueOffContribution={handleQueueOffContribution}
+              onNotify={showToast}
+            />
+          )}
 
-        {/* TAB 3: VOLUMEN */}
-        {activeTab === 'volume' && (
-          <VolumeOverviewView
-            program={store.program}
-            exercises={store.exercises}
-            activeWorkout={store.active_workout}
-            workoutHistory={store.workout_history}
-            nowMs={nowTick}
-          />
-        )}
+          {/* TAB 3: VOLUME */}
+          {activeTab === 'volume' && (
+            <VolumeOverviewView
+              program={store.program}
+              exercises={store.exercises}
+              activeWorkout={store.active_workout}
+              workoutHistory={store.workout_history}
+              nowMs={nowTick}
+            />
+          )}
 
-        {/* TAB 4: PROFIL */}
-        {activeTab === 'personal' && (
-          <PersonalTabView
-            profile={userProfile}
-            nutrition={nutritionState}
-            onLogDailyWeight={handleLogDailyWeight}
-            onUpdateNutritionGoal={handleUpdatePersonalGoal}
-            onUpdateCoachingMode={handleUpdateCoachingMode}
-            onUpdateBaselineActivity={handleUpdateBaselineActivity}
-            onUpdateContextFlags={handleUpdateContextFlags}
-            onApplyHabitsBackfill={handleApplyHabitsBackfill}
-            onExportBackup={() => {
-              exportStateJson(store)
-              showToast('Backup exportiert')
-            }}
-            onImportBackup={handleImportBackup}
-            onResetTabulaRasa={handleResetTabulaRasa}
-          />
-        )}
+          {/* TAB 4: PROFILE */}
+          {activeTab === 'personal' && (
+            <PersonalTabView
+              profile={userProfile}
+              nutrition={nutritionState}
+              onLogDailyWeight={handleLogDailyWeight}
+              onUpdateNutritionGoal={handleUpdatePersonalGoal}
+              onUpdateCoachingMode={handleUpdateCoachingMode}
+              onUpdateBaselineActivity={handleUpdateBaselineActivity}
+              onUpdateContextFlags={handleUpdateContextFlags}
+              onApplyHabitsBackfill={handleApplyHabitsBackfill}
+              onExportBackup={() => {
+                exportStateJson(store)
+                showToast(tr('Backup exportiert', 'Backup exported'))
+              }}
+              onImportBackup={handleImportBackup}
+              onResetTabulaRasa={handleResetTabulaRasa}
+            />
+          )}
 
-        {/* Floating Rest Timer */}
-        {restTimer && activeTab === 'workout' && store.active_workout && (
-          <FloatingRestTimer
-            timer={restTimer}
-            onAdjust={handleAdjustRest}
-            onTogglePause={handleToggleRestPause}
-            onSkip={() => setRestTimer(null)}
-          />
-        )}
+          {/* Floating Rest Timer */}
+          {restTimer && activeTab === 'workout' && store.active_workout && (
+            <FloatingRestTimer
+              timer={restTimer}
+              onAdjust={handleAdjustRest}
+              onTogglePause={handleToggleRestPause}
+              onSkip={() => setRestTimer(null)}
+            />
+          )}
 
-        {/* Bottom Navigation: Strictly 4 Tabs (Workout, Food, Volumen, Profil) */}
-        <nav
-          aria-label="Hauptnavigation"
-          className="fixed inset-x-0 bottom-0 z-30 flex justify-center bg-[#000000]/94 backdrop-blur-xl border-t border-white/[0.1] pb-safe"
-        >
-          <div className="w-full max-w-md grid grid-cols-4 px-2 pt-1.5">
-            {(
-              [
-                { id: 'workout', label: 'Workout', icon: Dumbbell },
-                { id: 'food', label: 'Food', icon: Utensils },
-                { id: 'volume', label: 'Volumen', icon: BarChart3 },
-                { id: 'personal', label: 'Profil', icon: User },
-              ] as const
-            ).map(({ id, label, icon: Icon }) => {
-              const active = activeTab === id
-              return (
-                <button
-                  key={id}
-                  id={`nav-tab-${id}`}
-                  type="button"
-                  onClick={() => setActiveTab(id)}
-                  className={`touch-btn py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 ${
-                    active ? 'text-[#FFFFFF]' : 'text-[#707070]'
-                  }`}
-                >
-                  <span
-                    className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
-                      active ? 'bg-white/[0.14]' : 'bg-transparent'
+          {/* Bottom Navigation: Strictly 4 Tabs */}
+          <nav
+            aria-label={tr('Hauptnavigation', 'Main navigation')}
+            className="fixed inset-x-0 bottom-0 z-30 flex justify-center bg-[#000000]/94 backdrop-blur-xl border-t border-white/[0.1] pb-safe"
+          >
+            <div className="w-full max-w-md grid grid-cols-4 px-2 pt-1.5">
+              {(
+                [
+                  { id: 'workout', label: 'Workout', icon: Dumbbell },
+                  { id: 'food', label: 'Food', icon: Utensils },
+                  { id: 'volume', label: tr('Volumen', 'Volume'), icon: BarChart3 },
+                  { id: 'personal', label: tr('Profil', 'Profile'), icon: User },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => {
+                const active = activeTab === id
+                return (
+                  <button
+                    key={id}
+                    id={`nav-tab-${id}`}
+                    type="button"
+                    onClick={() => setActiveTab(id)}
+                    className={`touch-btn py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 ${
+                      active ? 'text-[#FFFFFF]' : 'text-[#707070]'
                     }`}
                   >
-                    <Icon className="w-[18px] h-[18px]" />
-                  </span>
-                  <span className="text-[11px] font-medium">{label}</span>
-                </button>
-              )
-            })}
-          </div>
-        </nav>
+                    <span
+                      className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
+                        active ? 'bg-white/[0.14]' : 'bg-transparent'
+                      }`}
+                    >
+                      <Icon className="w-[18px] h-[18px]" />
+                    </span>
+                    <span className="text-[11px] font-medium">{label}</span>
+                  </button>
+                )
+              })}
+            </div>
+          </nav>
+        </div>
       </div>
-    </div>
+    </LanguageContext.Provider>
   )
 }
 

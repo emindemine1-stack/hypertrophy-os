@@ -1,6 +1,7 @@
 import { ArrowLeft, ArrowRight, Check, Flame, ShieldCheck, Upload, User } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import type { OnboardingPayload } from '../data/tabulaRasa'
+import { useLanguage } from '../i18n/LanguageContext'
 import type { BiologicalSex } from '../types/hypertrophy'
 import type {
   CoachingMode,
@@ -16,14 +17,8 @@ interface OnboardingSetupViewProps {
   onImportBackup: (rawJson: string) => void
 }
 
-const NEAT_LEVELS: Array<{ id: DailyNeatLevel; label: string; sub: string }> = [
-  { id: 'low', label: 'Sitzend', sub: '<5k Schr.' },
-  { id: 'moderate', label: 'Moderat', sub: '7–9k' },
-  { id: 'high', label: 'Aktiv', sub: '10–13k' },
-  { id: 'very_high', label: 'Sehr hoch', sub: '14k+' },
-]
-
 export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSetupViewProps) {
+  const { lang, setLang, tr, locale } = useLanguage()
   const [step, setStep] = useState<1 | 2>(1)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
@@ -42,6 +37,13 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
   const parsedAge = Math.max(14, Math.min(90, Number(age) || 25))
   const parsedHeight = Math.max(130, Math.min(230, Number(heightCm) || 180))
   const parsedWeight = Math.max(35, Math.min(220, Number(weightKg.replace(',', '.')) || 78))
+
+  const neatLevels: Array<{ id: DailyNeatLevel; label: string; sub: string }> = [
+    { id: 'low', label: tr('Sitzend', 'Sedentary'), sub: tr('<5k Schr.', '<5k steps') },
+    { id: 'moderate', label: tr('Moderat', 'Moderate'), sub: '7–9k' },
+    { id: 'high', label: tr('Aktiv', 'Active'), sub: '10–13k' },
+    { id: 'very_high', label: tr('Sehr hoch', 'Very high'), sub: '14k+' },
+  ]
 
   const livePreview = useMemo(() => {
     const bmr = Math.round(
@@ -76,18 +78,35 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
   return (
     <div className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center">
       <div className="w-full max-w-md min-h-screen flex flex-col sm:border-x sm:border-white/[0.1]">
-        {/* Safe-Area Sticky Header */}
+        {/* Safe-Area Sticky Header with DE / EN Language Toggle */}
         <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <span className="w-2.5 h-2.5 rounded-full bg-[#D71921]" />
               <span className="font-tech text-xs font-bold tracking-[0.16em] text-[#FFFFFF]">
                 HYPERTROPHY
               </span>
             </div>
-            <span className="text-[11px] px-2.5 py-0.5 rounded-full bg-[#151515] border border-white/[0.1] text-[#9E9E9E]">
-              100 % lokal
-            </span>
+
+            {/* DE / EN Switcher */}
+            <div
+              role="group"
+              aria-label={tr('Sprache wählen', 'Select language')}
+              className="flex items-center p-0.5 rounded-full bg-[#151515] border border-white/[0.14]"
+            >
+              {(['de', 'en'] as const).map((code) => (
+                <button
+                  key={code}
+                  type="button"
+                  onClick={() => setLang(code)}
+                  className={`touch-btn px-2.5 py-1 rounded-full font-tech text-[10px] font-bold uppercase ${
+                    lang === code ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
+                  }`}
+                >
+                  {code}
+                </button>
+              ))}
+            </div>
           </div>
 
           <div className="space-y-1.5">
@@ -102,8 +121,12 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
               ))}
             </div>
             <div className="flex items-center justify-between text-[11px] text-[#7D7D7D]">
-              <span className={step === 1 ? 'text-[#FFFFFF] font-semibold' : ''}>1. Profil</span>
-              <span className={step === 2 ? 'text-[#FFFFFF] font-semibold' : ''}>2. Ziel</span>
+              <span className={step === 1 ? 'text-[#FFFFFF] font-semibold' : ''}>
+                1. {tr('Profil', 'Profile')}
+              </span>
+              <span className={step === 2 ? 'text-[#FFFFFF] font-semibold' : ''}>
+                2. {tr('Ziel', 'Goal')}
+              </span>
             </div>
           </div>
         </header>
@@ -113,26 +136,31 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
             <div className="space-y-4 animate-pop">
               <div className="space-y-1">
                 <h1 className="text-2xl font-extrabold tracking-tight text-[#FFFFFF]">
-                  Dein sauberer Start.
+                  {tr('Dein sauberer Start.', 'Your clean slate.')}
                 </h1>
                 <p className="text-sm text-[#9E9E9E] leading-relaxed">
-                  Kein Konto, keine vorgegebenen Pläne. Deine Daten bleiben lokal auf deinem Gerät.
+                  {tr(
+                    'Kein Konto, keine vorgegebenen Pläne. Deine Daten bleiben lokal auf deinem Gerät.',
+                    'No account, no prescribed plans. Your data stays private on your device.'
+                  )}
                 </p>
               </div>
 
               <section className="n-card p-4 space-y-4">
                 <div className="flex items-center gap-2 text-xs font-semibold text-[#8E8E8E]">
                   <User className="w-3.5 h-3.5 text-[#FFFFFF]" />
-                  <span>Basisdaten</span>
+                  <span>{tr('Basisdaten', 'Basic stats')}</span>
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="text-xs text-[#8E8E8E] block">Vorname (optional)</label>
+                  <label className="text-xs text-[#8E8E8E] block">
+                    {tr('Vorname (optional)', 'First name (optional)')}
+                  </label>
                   <input
                     type="text"
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    placeholder="z. B. Alex"
+                    placeholder={tr('z. B. Alex', 'e.g. Alex')}
                     className="w-full h-11 px-4 rounded-2xl bg-[#000000] border border-white/[0.15] text-sm text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none focus:border-[#FFFFFF]"
                   />
                 </div>
@@ -140,8 +168,8 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                 <div className="grid grid-cols-2 gap-2">
                   {(
                     [
-                      { id: 'male', label: 'Männlich' },
-                      { id: 'female', label: 'Weiblich' },
+                      { id: 'male', label: tr('Männlich', 'Male') },
+                      { id: 'female', label: tr('Weiblich', 'Female') },
                     ] as const
                   ).map((s) => (
                     <button
@@ -161,7 +189,9 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
 
                 <div className="grid grid-cols-3 gap-2">
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#8E8E8E] block">Alter</label>
+                    <label className="text-[11px] text-[#8E8E8E] block">
+                      {tr('Alter', 'Age')}
+                    </label>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -171,7 +201,9 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#8E8E8E] block">Größe (cm)</label>
+                    <label className="text-[11px] text-[#8E8E8E] block">
+                      {tr('Größe (cm)', 'Height (cm)')}
+                    </label>
                     <input
                       type="text"
                       inputMode="numeric"
@@ -181,7 +213,9 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                     />
                   </div>
                   <div className="space-y-1">
-                    <label className="text-[11px] text-[#8E8E8E] block">Gewicht (kg)</label>
+                    <label className="text-[11px] text-[#8E8E8E] block">
+                      {tr('Gewicht (kg)', 'Weight (kg)')}
+                    </label>
                     <input
                       type="text"
                       inputMode="decimal"
@@ -193,9 +227,11 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                 </div>
 
                 <div className="space-y-1.5 pt-2 n-divider">
-                  <div className="text-xs text-[#8E8E8E]">Alltagsaktivität (Schritte)</div>
+                  <div className="text-xs text-[#8E8E8E]">
+                    {tr('Alltagsaktivität (Schritte)', 'Daily activity (steps)')}
+                  </div>
                   <div className="grid grid-cols-4 gap-1.5">
-                    {NEAT_LEVELS.map((opt) => (
+                    {neatLevels.map((opt) => (
                       <button
                         key={opt.id}
                         type="button"
@@ -214,12 +250,16 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                 </div>
               </section>
 
-              {/* Existing Backup Import */}
               <div className="n-card-soft p-3.5 flex items-center justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-xs font-semibold text-[#FFFFFF]">Backup vorhanden?</div>
+                  <div className="text-xs font-semibold text-[#FFFFFF]">
+                    {tr('Backup vorhanden?', 'Have a backup?')}
+                  </div>
                   <div className="text-[11px] text-[#8E8E8E]">
-                    JSON-Backup von einem anderen Gerät laden
+                    {tr(
+                      'JSON-Backup von einem anderen Gerät laden',
+                      'Restore a JSON backup from another device'
+                    )}
                   </div>
                 </div>
                 <input
@@ -250,26 +290,29 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
             <div className="space-y-4 animate-pop">
               <div className="space-y-1">
                 <h1 className="text-2xl font-extrabold tracking-tight text-[#FFFFFF]">
-                  Dein Ernährungsziel.
+                  {tr('Dein Ernährungsziel.', 'Your nutrition goal.')}
                 </h1>
                 <p className="text-sm text-[#9E9E9E] leading-relaxed">
-                  Berechnet dein Startbudget. Deinen Trainingsplan baust du danach komplett frei im
-                  Workout-Tab.
+                  {tr(
+                    'Berechnet dein Startbudget. Deinen Trainingsplan baust du danach komplett frei im Workout-Tab.',
+                    'Calculates your starting budget. You can build your own workout split freely in the Workout tab.'
+                  )}
                 </p>
               </div>
 
-              {/* Live TDEE Preview */}
               <section className="n-card p-4 space-y-3">
                 <div className="flex items-start justify-between">
                   <div>
-                    <div className="text-xs text-[#8E8E8E]">Start-Tagesziel</div>
+                    <div className="text-xs text-[#8E8E8E]">
+                      {tr('Start-Tagesziel', 'Starting daily target')}
+                    </div>
                     <div className="font-tech text-3xl font-bold text-[#FFFFFF] mt-0.5">
-                      {livePreview.targetKcal.toLocaleString('de-DE')}{' '}
+                      {livePreview.targetKcal.toLocaleString(locale)}{' '}
                       <span className="text-sm font-normal text-[#8E8E8E]">kcal</span>
                     </div>
                     <div className="text-xs text-[#7D7D7D] mt-0.5">
-                      TDEE ~{livePreview.tdee.toLocaleString('de-DE')} · BMR{' '}
-                      {livePreview.bmr.toLocaleString('de-DE')}
+                      TDEE ~{livePreview.tdee.toLocaleString(locale)} · BMR{' '}
+                      {livePreview.bmr.toLocaleString(locale)}
                     </div>
                   </div>
                   <div className="w-10 h-10 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF]">
@@ -291,7 +334,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                     </div>
                   </div>
                   <div className="n-card-soft p-2.5">
-                    <div className="text-[10px] text-[#8E8E8E]">Fett</div>
+                    <div className="text-[10px] text-[#8E8E8E]">{tr('Fett', 'Fat')}</div>
                     <div className="text-sm font-bold text-[#FFFFFF]">
                       {livePreview.macros.fat_g}g
                     </div>
@@ -303,9 +346,24 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                 <div className="grid grid-cols-3 gap-2">
                   {(
                     [
-                      { id: 'deficit', label: 'Defizit', rate: -0.5, sub: '-0,5 %/Wo' },
-                      { id: 'maintenance', label: 'Erhalt', rate: 0, sub: '0,0 %/Wo' },
-                      { id: 'surplus', label: 'Aufbau', rate: 0.25, sub: '+0,25 %/Wo' },
+                      {
+                        id: 'deficit',
+                        label: tr('Defizit', 'Cut'),
+                        rate: -0.5,
+                        sub: tr('-0,5 %/Wo', '-0.5%/wk'),
+                      },
+                      {
+                        id: 'maintenance',
+                        label: tr('Erhalt', 'Maintain'),
+                        rate: 0,
+                        sub: tr('0,0 %/Wo', '0.0%/wk'),
+                      },
+                      {
+                        id: 'surplus',
+                        label: tr('Aufbau', 'Bulk'),
+                        rate: 0.25,
+                        sub: tr('+0,25 %/Wo', '+0.25%/wk'),
+                      },
                     ] as const
                   ).map((g) => (
                     <button
@@ -328,12 +386,18 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                 </div>
 
                 <div className="space-y-2 pt-2 n-divider">
-                  <div className="text-xs text-[#8E8E8E]">Coaching-Modus</div>
+                  <div className="text-xs text-[#8E8E8E]">
+                    {tr('Coaching-Modus', 'Coaching mode')}
+                  </div>
                   <div className="grid grid-cols-2 gap-2">
                     {(
                       [
-                        { id: 'coached', label: 'Coached', sub: 'Auto-Makros' },
-                        { id: 'collaborative', label: 'Collaborative', sub: 'Eigene Werte' },
+                        { id: 'coached', label: 'Coached', sub: tr('Auto-Makros', 'Auto macros') },
+                        {
+                          id: 'collaborative',
+                          label: 'Collaborative',
+                          sub: tr('Eigene Werte', 'Custom targets'),
+                        },
                       ] as const
                     ).map((m) => (
                       <button
@@ -380,14 +444,18 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
 
                 <div className="flex items-center gap-2 text-xs text-[#8E8E8E]">
                   <ShieldCheck className="w-4 h-4 text-[#FFFFFF] shrink-0" />
-                  <span>Fett-Minimum & Protein werden bei niedrigem Budget automatisch geschützt.</span>
+                  <span>
+                    {tr(
+                      'Fett-Minimum & Protein werden bei niedrigem Budget automatisch geschützt.',
+                      'Fat minimum & protein are automatically protected at low calorie budgets.'
+                    )}
+                  </span>
                 </div>
               </section>
             </div>
           )}
         </main>
 
-        {/* Bottom Action Footer */}
         <footer className="px-4 pb-safe pt-2 flex items-center gap-2">
           {step === 2 && (
             <button
@@ -396,7 +464,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
               className="touch-btn h-12 px-4 rounded-full bg-[#181818] border border-white/[0.14] text-sm font-semibold text-[#FFFFFF] flex items-center gap-1.5"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Zurück</span>
+              <span>{tr('Zurück', 'Back')}</span>
             </button>
           )}
           {step === 1 ? (
@@ -405,7 +473,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
               onClick={() => setStep(2)}
               className="touch-btn flex-1 h-12 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold flex items-center justify-center gap-2"
             >
-              <span>Weiter</span>
+              <span>{tr('Weiter', 'Next')}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           ) : (
@@ -415,7 +483,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
               className="touch-btn flex-1 h-12 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold flex items-center justify-center gap-2"
             >
               <Check className="w-4 h-4 stroke-[2.5]" />
-              <span>Loslegen</span>
+              <span>{tr('Loslegen', 'Get started')}</span>
             </button>
           )}
         </footer>

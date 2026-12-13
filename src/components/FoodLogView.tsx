@@ -18,6 +18,8 @@ import {
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { getTodayIso, MICRONUTRIENT_TARGETS } from '../data/nutritionSeed'
+import { useLanguage } from '../i18n/LanguageContext'
+import { translateMicroLabel } from '../i18n/translations'
 import {
   analyzeFoodPhoto,
   createOffContributionJob,
@@ -39,6 +41,7 @@ import type {
 import { calculateMacros } from '../utils/hypertrophyEngine'
 import { scaleNutrients, sumDailyNutrients } from '../utils/nutritionEngine'
 import { FoodReviewModal } from './FoodReviewModal'
+import { WeightTrendChart } from './WeightTrendChart'
 
 interface FoodLogViewProps {
   nutrition: NutritionState
@@ -70,18 +73,6 @@ Ballaststoffe: 7,5 g
 Eiweiß: 24,0 g
 Salz: 1,1 g`
 
-const MACRO_GOALS: { id: MacroGoal; label: string; sub: string }[] = [
-  { id: 'cut', label: 'Diät', sub: '-15 %' },
-  { id: 'maintain', label: 'Erhalt', sub: '0 %' },
-  { id: 'bulk', label: 'Aufbau', sub: '+10 %' },
-]
-
-const ACTIVITIES: { value: number; label: string }[] = [
-  { value: 1.35, label: 'Büro · 3× Gym' },
-  { value: 1.55, label: 'Aktiv · 4× Gym' },
-  { value: 1.72, label: 'Sehr aktiv · 5–6×' },
-]
-
 export function FoodLogView({
   nutrition,
   macroProfile,
@@ -96,15 +87,14 @@ export function FoodLogView({
   onQueueOffContribution,
   onNotify,
 }: FoodLogViewProps) {
+  const { lang, tr, locale } = useLanguage()
   const today = getTodayIso()
   const [inputMode, setInputMode] = useState<InputTab>('nlp')
   const [subSection, setSubSection] = useState<SubSection>('diary')
 
-  // NLP input state
   const [nlpText, setNlpText] = useState('')
   const [listening, setListening] = useState(false)
 
-  // Barcode + Label-OCR fallback state
   const [barcodeInput, setBarcodeInput] = useState('')
   const [barcodeBusy, setBarcodeBusy] = useState(false)
   const [barcodeNote, setBarcodeNote] = useState<string | null>(null)
@@ -112,11 +102,9 @@ export function FoodLogView({
   const [ocrProductName, setOcrProductName] = useState('')
   const [ocrRawText, setOcrRawText] = useState(SAMPLE_OCR_TEXT)
 
-  // Photo input state
   const photoInputRef = useRef<HTMLInputElement | null>(null)
   const [photoBusy, setPhotoBusy] = useState(false)
 
-  // 1-Tap Review Modal state
   const [reviewState, setReviewState] = useState<{
     title: string
     subtitle?: string
@@ -137,11 +125,9 @@ export function FoodLogView({
   const dailyTotals = useMemo(() => sumDailyNutrients(todayLogs), [todayLogs])
   const exp = nutrition.expenditure
 
-  // Neutral, non-shaming delta calculation (NEVER red on overshoot!)
   const kcalDiff = dailyTotals.kcal - exp.target_kcal
   const kcalPct = Math.min(100, Math.round((dailyTotals.kcal / Math.max(1, exp.target_kcal)) * 100))
 
-  // Macro Calculator computation
   const calcResult = useMemo(() => calculateMacros(macroProfile), [macroProfile])
   const totalCalcKcal = Math.max(
     1,
@@ -151,16 +137,37 @@ export function FoodLogView({
   const calcCPct = Math.round(((calcResult.carbsG * 4) / totalCalcKcal) * 100)
   const calcFPct = Math.max(0, 100 - calcPPct - calcCPct)
 
-  // --- Handlers ---
+  const macroGoals: { id: MacroGoal; label: string; sub: string }[] = [
+    { id: 'cut', label: tr('Diät', 'Cut'), sub: '-15 %' },
+    { id: 'maintain', label: tr('Erhalt', 'Maintain'), sub: '0 %' },
+    { id: 'bulk', label: tr('Aufbau', 'Bulk'), sub: '+10 %' },
+  ]
+
+  const activities: { value: number; label: string }[] = [
+    { value: 1.35, label: tr('Büro · 3× Gym', 'Desk · 3× gym') },
+    { value: 1.55, label: tr('Aktiv · 4× Gym', 'Active · 4× gym') },
+    { value: 1.72, label: tr('Sehr aktiv · 5–6×', 'Very active · 5–6×') },
+  ]
+
+  const trendPoints = useMemo(
+    () =>
+      nutrition.weight_logs.map((w) => ({
+        date: w.date,
+        weight_kg: w.scale_weight_kg,
+        trend_weight: w.trend_weight_kg,
+      })),
+    [nutrition.weight_logs]
+  )
+
   const handleRunNlp = (overrideText?: string) => {
     const query = (overrideText ?? nlpText).trim()
     if (!query) return
     const res = parseNaturalFoodText(query, nutrition.food_cache, nutrition.nlp_cache)
     setReviewState({
-      title: 'Freitext-Analyse',
+      title: tr('Freitext-Analyse', 'Text analysis'),
       subtitle: res.cacheHit
-        ? `Cache-Treffer (${res.etag})`
-        : `${res.items.length} Zutaten erkannt`,
+        ? `${tr('Cache-Treffer', 'Cache hit')} (${res.etag})`
+        : `${res.items.length} ${tr('Zutaten erkannt', 'items detected')}`,
       drafts: res.items,
       nlpEtag: res.etag,
     })
@@ -177,7 +184,12 @@ export function FoodLogView({
       (window as unknown as { webkitSpeechRecognition?: new () => unknown }).webkitSpeechRecognition
     if (!SpeechRec) {
       setNlpText('Flatwhite mit Sandwich (2 Scheiben Toastbrot, 1 Scheibe Gouda)')
-      onNotify('Spracherkennung nicht verfügbar · Beispielsatz eingefügt')
+      onNotify(
+        tr(
+          'Spracherkennung nicht verfügbar · Beispielsatz eingefügt',
+          'Voice input unavailable · sample inserted'
+        )
+      )
       return
     }
     try {
@@ -189,7 +201,7 @@ export function FoodLogView({
         onend: () => void
         start: () => void
       }
-      rec.lang = 'de-DE'
+      rec.lang = lang === 'en' ? 'en-US' : 'de-DE'
       rec.interimResults = false
       setListening(true)
       rec.onresult = (ev) => {
@@ -232,7 +244,7 @@ export function FoodLogView({
       })
     } else {
       setOcrFallbackOpen(true)
-      setOcrProductName(`Unbekanntes Produkt (${code})`)
+      setOcrProductName(`${tr('Unbekanntes Produkt', 'Unknown product')} (${code})`)
     }
   }
 
@@ -253,7 +265,7 @@ export function FoodLogView({
     }
     setOcrFallbackOpen(false)
     setReviewState({
-      title: 'Label-OCR Prüfung',
+      title: tr('Label-OCR Prüfung', 'Label OCR check'),
       subtitle: parsed.plausibility_message,
       drafts: [parsed.draft],
     })
@@ -265,8 +277,11 @@ export function FoodLogView({
       const drafts = analyzeFoodPhoto(preset, nutrition.food_cache)
       setPhotoBusy(false)
       setReviewState({
-        title: `Foto-Analyse · ${label}`,
-        subtitle: 'Komponenten segmentiert — Gramm vor dem Speichern anpassbar.',
+        title: `${tr('Foto-Analyse', 'Photo analysis')} · ${label}`,
+        subtitle: tr(
+          'Komponenten segmentiert — Gramm vor dem Speichern anpassbar.',
+          'Components detected — adjust grams before saving.'
+        ),
         drafts,
       })
     }, 350)
@@ -299,71 +314,47 @@ export function FoodLogView({
     setNlpText('')
   }
 
-  // Weight Trend SVG Chart
-  const weightChart = useMemo(() => {
-    const pts = nutrition.weight_logs.slice(-16)
-    if (pts.length < 2) return null
-    const W = 320
-    const H = 96
-    const padX = 10
-    const padY = 12
-    const allVals = pts.flatMap((p) => [p.scale_weight_kg, p.trend_weight_kg])
-    const minV = Math.min(...allVals) - 0.4
-    const maxV = Math.max(...allVals) + 0.4
-    const range = Math.max(0.6, maxV - minV)
-    const mapX = (i: number) => padX + (i / (pts.length - 1)) * (W - padX * 2)
-    const mapY = (v: number) => padY + (1 - (v - minV) / range) * (H - padY * 2)
-
-    const trendPath = pts
-      .map(
-        (p, i) =>
-          `${i === 0 ? 'M' : 'L'}${mapX(i).toFixed(1)},${mapY(p.trend_weight_kg).toFixed(1)}`
-      )
-      .join(' ')
-
-    return { pts, W, H, mapX, mapY, trendPath }
-  }, [nutrition.weight_logs])
-
   return (
     <div className="pb-28">
-      {/* iOS Safe-Area Sticky Header */}
       <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header">
         <div className="flex items-center justify-between gap-2">
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-[#FFFFFF]">Food</h1>
-            <p className="text-xs text-[#8E8E8E]">Ernährung, Mikros & Rechner</p>
+            <p className="text-xs text-[#8E8E8E]">
+              {tr('Ernährung, Mikros & Rechner', 'Nutrition, micros & calculator')}
+            </p>
           </div>
           <div className="text-right">
             <div className="text-[10px] text-[#8E8E8E]">TDEE</div>
             <div className="font-tech text-sm font-bold text-[#FFFFFF]">
-              {exp.current_tdee_kcal.toLocaleString('de-DE')} kcal
+              {exp.current_tdee_kcal.toLocaleString(locale)} kcal
             </div>
           </div>
         </div>
       </header>
 
       <div className="px-3.5 pt-4 space-y-4">
-        {/* Non-Shaming Macro Dashboard (ZERO red colors on overshoot!) */}
-        <section aria-label="Tages-Makros" className="n-card p-4 space-y-3.5">
+        {/* Non-Shaming Macro Dashboard */}
+        <section aria-label={tr('Tages-Makros', 'Daily macros')} className="n-card p-4 space-y-3.5">
           <div className="flex items-baseline justify-between gap-2">
             <div>
-              <div className="text-xs text-[#8E8E8E]">Energie heute</div>
+              <div className="text-xs text-[#8E8E8E]">{tr('Energie heute', 'Energy today')}</div>
               <div className="flex items-baseline gap-2 mt-0.5">
                 <span
                   id="food-today-kcal"
                   className="font-tech text-2xl font-bold text-[#FFFFFF]"
                 >
-                  {dailyTotals.kcal.toLocaleString('de-DE')}
+                  {dailyTotals.kcal.toLocaleString(locale)}
                 </span>
                 <span className="font-tech text-xs text-[#7D7D7D]">
-                  / {exp.target_kcal.toLocaleString('de-DE')} kcal
+                  / {exp.target_kcal.toLocaleString(locale)} kcal
                 </span>
               </div>
             </div>
             <div className="rounded-full bg-[#1C1C1C] border border-white/[0.12] px-3 py-1 font-tech text-xs text-[#CCCCCC]">
               {kcalDiff > 0
-                ? `+${kcalDiff.toLocaleString('de-DE')} kcal`
-                : `${Math.abs(kcalDiff).toLocaleString('de-DE')} offen`}
+                ? `+${kcalDiff.toLocaleString(locale)} kcal`
+                : `${Math.abs(kcalDiff).toLocaleString(locale)} ${tr('offen', 'left')}`}
             </div>
           </div>
 
@@ -379,7 +370,7 @@ export function FoodLogView({
               [
                 { label: 'Protein', cur: dailyTotals.protein_g, tgt: exp.target_protein_g },
                 { label: 'Carbs', cur: dailyTotals.carbs_g, tgt: exp.target_carbs_g },
-                { label: 'Fett', cur: dailyTotals.fat_g, tgt: exp.target_fat_g },
+                { label: tr('Fett', 'Fat'), cur: dailyTotals.fat_g, tgt: exp.target_fat_g },
               ] as const
             ).map((m) => {
               const pct = Math.min(100, Math.round((m.cur / Math.max(1, m.tgt)) * 100))
@@ -401,19 +392,24 @@ export function FoodLogView({
           {exp.fat_floor_protected && (
             <div className="flex items-center gap-1.5 text-[11px] text-[#9E9E9E]">
               <ShieldCheck className="w-3.5 h-3.5 text-[#FFFFFF] shrink-0" />
-              <span>Fett-Minimum & Protein geschützt, Carbs angepasst</span>
+              <span>
+                {tr(
+                  'Fett-Minimum & Protein geschützt, Carbs angepasst',
+                  'Fat floor & protein protected, carbs adjusted'
+                )}
+              </span>
             </div>
           )}
         </section>
 
         {/* Central 3-Mode Quick-Input Bar */}
-        <section aria-label="Schnelle Erfassung" className="n-card p-3.5 space-y-3">
+        <section aria-label={tr('Schnelle Erfassung', 'Quick log')} className="n-card p-3.5 space-y-3">
           <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.12]">
             {(
               [
-                { id: 'nlp', label: 'Text', icon: MessageSquareText },
+                { id: 'nlp', label: tr('Text', 'Text'), icon: MessageSquareText },
                 { id: 'barcode', label: 'Barcode', icon: ScanBarcode },
-                { id: 'photo', label: 'Foto', icon: Camera },
+                { id: 'photo', label: tr('Foto', 'Photo'), icon: Camera },
               ] as const
             ).map(({ id, label, icon: Icon }) => (
               <button
@@ -442,13 +438,16 @@ export function FoodLogView({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleRunNlp()
                   }}
-                  placeholder="z. B. 250g Magerquark mit Banane…"
+                  placeholder={tr(
+                    'z. B. 250g Magerquark mit Banane…',
+                    'e.g. 250g low-fat quark with banana…'
+                  )}
                   className="flex-1 h-11 px-4 rounded-full bg-[#000000] border border-white/[0.16] text-xs text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
                 />
                 <button
                   type="button"
                   onClick={handleVoiceCapture}
-                  aria-label="Spracheingabe"
+                  aria-label={tr('Spracheingabe', 'Voice input')}
                   className={`touch-btn w-11 h-11 rounded-full border flex items-center justify-center shrink-0 ${
                     listening
                       ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
@@ -464,7 +463,7 @@ export function FoodLogView({
                   disabled={!nlpText.trim()}
                   className="touch-btn h-11 px-4 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold shrink-0"
                 >
-                  Hinzufügen
+                  {tr('Hinzufügen', 'Add')}
                 </button>
               </div>
               <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -501,7 +500,10 @@ export function FoodLogView({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') void handleBarcodeLookup()
                   }}
-                  placeholder="EAN / UPC eingeben (z. B. 4008400404127)"
+                  placeholder={tr(
+                    'EAN / UPC eingeben (z. B. 4008400404127)',
+                    'Enter EAN / UPC (e.g. 4008400404127)'
+                  )}
                   className="flex-1 h-11 px-4 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-xs text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
                 />
                 <button
@@ -511,15 +513,15 @@ export function FoodLogView({
                   onClick={() => void handleBarcodeLookup()}
                   className="touch-btn h-11 px-4 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold shrink-0"
                 >
-                  {barcodeBusy ? '…' : 'Suchen'}
+                  {barcodeBusy ? '…' : tr('Suchen', 'Scan')}
                 </button>
               </div>
 
               <div className="flex items-center gap-1.5 flex-wrap">
                 {[
-                  { code: '4008400404127', label: 'Magerquark' },
+                  { code: '4008400404127', label: tr('Magerquark', 'Quark') },
                   { code: '4260123456789', label: 'Whey Isolate' },
-                  { code: '4009999000001', label: 'Unbekannt → OCR' },
+                  { code: '4009999000001', label: tr('Unbekannt → OCR', 'Unknown → OCR') },
                 ].map((b) => (
                   <button
                     key={b.code}
@@ -537,13 +539,13 @@ export function FoodLogView({
               {ocrFallbackOpen && (
                 <div className="n-card-soft p-3 space-y-2.5 animate-pop">
                   <div className="text-xs font-bold text-[#FFFFFF]">
-                    Nährwerttabelle erfassen (OCR-Fallback)
+                    {tr('Nährwerttabelle erfassen (OCR-Fallback)', 'Scan nutrition label (OCR)')}
                   </div>
                   <input
                     type="text"
                     value={ocrProductName}
                     onChange={(e) => setOcrProductName(e.target.value)}
-                    placeholder="Produktname"
+                    placeholder={tr('Produktname', 'Product name')}
                     className="w-full h-9 px-3 rounded-full bg-[#000000] border border-white/[0.14] text-xs text-[#FFFFFF] focus:outline-none"
                   />
                   <textarea
@@ -558,14 +560,14 @@ export function FoodLogView({
                       onClick={() => handleRunLabelOcr(false)}
                       className="touch-btn h-10 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold"
                     >
-                      Prüfen
+                      {tr('Prüfen', 'Parse')}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleRunLabelOcr(true)}
                       className="touch-btn h-10 rounded-full bg-[#1C1C1C] border border-white/[0.15] text-[#FFFFFF] text-xs font-semibold"
                     >
-                      Prüfen + OFF-Queue
+                      {tr('Prüfen + OFF-Queue', 'Parse + OFF queue')}
                     </button>
                   </div>
                 </div>
@@ -582,7 +584,9 @@ export function FoodLogView({
               >
                 <Camera className="w-4 h-4" />
                 <span>
-                  {photoBusy ? 'Analysiere Komponenten…' : 'Mahlzeit fotografieren / hochladen'}
+                  {photoBusy
+                    ? tr('Analysiere Komponenten…', 'Analyzing meal…')
+                    : tr('Mahlzeit fotografieren / hochladen', 'Take / upload meal photo')}
                 </span>
               </button>
               <input
@@ -590,15 +594,17 @@ export function FoodLogView({
                 type="file"
                 accept="image/*"
                 capture="environment"
-                onChange={() => handlePhotoPreset('chicken_bowl', 'Kamera-Upload')}
+                onChange={() =>
+                  handlePhotoPreset('chicken_bowl', tr('Kamera-Upload', 'Camera upload'))
+                }
                 className="hidden"
               />
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { id: 'chicken_bowl', label: 'Hähnchen Bowl' },
-                    { id: 'salmon_plate', label: 'Lachs & Spinat' },
-                    { id: 'quark_bowl', label: 'Quark Bowl' },
+                    { id: 'chicken_bowl', label: tr('Hähnchen Bowl', 'Chicken Bowl') },
+                    { id: 'salmon_plate', label: tr('Lachs & Spinat', 'Salmon Plate') },
+                    { id: 'quark_bowl', label: tr('Quark Bowl', 'Quark Bowl') },
                   ] as const
                 ).map((p) => (
                   <button
@@ -616,14 +622,14 @@ export function FoodLogView({
           )}
         </section>
 
-        {/* 4 Sub-Tabs: Tagebuch | Mikros | TDEE & Trend | Rechner */}
+        {/* 4 Sub-Tabs: Tagebuch/Diary | Mikros/Micros | TDEE | Rechner/Calc */}
         <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-[#111111] border border-white/[0.12]">
           {(
             [
-              { id: 'diary', label: `Tagebuch` },
-              { id: 'micros', label: 'Mikros' },
+              { id: 'diary', label: tr('Tagebuch', 'Diary') },
+              { id: 'micros', label: tr('Mikros', 'Micros') },
               { id: 'tdee', label: 'TDEE' },
-              { id: 'calculator', label: 'Rechner' },
+              { id: 'calculator', label: tr('Rechner', 'Calc') },
             ] as const
           ).map((t) => (
             <button
@@ -640,12 +646,15 @@ export function FoodLogView({
           ))}
         </div>
 
-        {/* Sub-View 1: Tagebuch */}
+        {/* Sub-View 1: Diary */}
         {subSection === 'diary' && (
           <section className="space-y-2">
             {todayLogs.length === 0 ? (
               <div className="n-card p-6 text-center text-xs text-[#7D7D7D]">
-                Heute noch keine Einträge — nutze oben Text, Barcode oder Foto.
+                {tr(
+                  'Heute noch keine Einträge — nutze oben Text, Barcode oder Foto.',
+                  'No entries today yet — use Text, Barcode, or Photo above.'
+                )}
               </div>
             ) : (
               todayLogs.map((entry) => (
@@ -669,7 +678,7 @@ export function FoodLogView({
                   </div>
                   <button
                     type="button"
-                    aria-label={`${entry.name} löschen`}
+                    aria-label={`${entry.name} ${tr('löschen', 'delete')}`}
                     onClick={() => onDeleteFoodEntry(entry.id)}
                     className="touch-btn w-8 h-8 rounded-full bg-[#1A1A1A] flex items-center justify-center text-[#7D7D7D] hover:text-[#FFFFFF] shrink-0"
                   >
@@ -684,7 +693,8 @@ export function FoodLogView({
                 <div className="flex items-center gap-2 text-[#CCCCCC]">
                   <Database className="w-4 h-4 text-[#9E9E9E]" />
                   <span>
-                    Offline-Queue: {nutrition.off_write_queue.length} Produkt(e) bereit zum Sync
+                    {tr('Offline-Queue', 'Offline queue')}: {nutrition.off_write_queue.length}{' '}
+                    {tr('Produkt(e) bereit zum Sync', 'item(s) ready to sync')}
                   </span>
                 </div>
               </div>
@@ -692,12 +702,12 @@ export function FoodLogView({
           </section>
         )}
 
-        {/* Sub-View 2: Mikronährstoffe */}
+        {/* Sub-View 2: Micronutrients */}
         {subSection === 'micros' && (
           <section className="n-card p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-[#8E8E8E]">
-                Mikronährstoffe & Ballaststoffe
+                {tr('Mikronährstoffe & Ballaststoffe', 'Micronutrients & fiber')}
               </span>
               <span className="text-[11px] text-[#6E6E6E]">USDA CC0</span>
             </div>
@@ -709,7 +719,9 @@ export function FoodLogView({
                 return (
                   <div key={m.key} className="space-y-1">
                     <div className="flex items-baseline justify-between text-xs">
-                      <span className="font-medium text-[#FFFFFF]">{m.label}</span>
+                      <span className="font-medium text-[#FFFFFF]">
+                        {translateMicroLabel(m.key, m.label, lang)}
+                      </span>
                       <span className="font-tech text-[11px] text-[#CCCCCC]">
                         {currentVal} / {m.target} {m.unit}{' '}
                         <span className="text-[#7D7D7D]">
@@ -730,16 +742,18 @@ export function FoodLogView({
           </section>
         )}
 
-        {/* Sub-View 3: TDEE & Trend */}
+        {/* Sub-View 3: TDEE & Weight Trend (Always-visible trend chart!) */}
         {subSection === 'tdee' && (
           <section className="space-y-3.5">
             <div className="n-card p-4 space-y-3">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-xs text-[#8E8E8E]">Gewichtstrend (EWMA)</div>
+                  <div className="text-xs text-[#8E8E8E]">
+                    {tr('Gewichtstrend (EWMA)', 'Weight trend (EWMA)')}
+                  </div>
                   <div className="flex items-baseline gap-2 mt-0.5">
                     <span className="font-tech text-2xl font-bold text-[#FFFFFF]">
-                      {exp.trend_weight_kg.toLocaleString('de-DE', {
+                      {exp.trend_weight_kg.toLocaleString(locale, {
                         minimumFractionDigits: 1,
                         maximumFractionDigits: 2,
                       })}{' '}
@@ -747,55 +761,28 @@ export function FoodLogView({
                     </span>
                     <span className="font-tech text-xs text-[#9E9E9E]">
                       ({exp.weekly_rate_kg > 0 ? '+' : ''}
-                      {exp.weekly_rate_kg} kg/Wo)
+                      {exp.weekly_rate_kg} kg/{tr('Wo', 'wk')})
                     </span>
                   </div>
                 </div>
                 <Scale className="w-4 h-4 text-[#8E8E8E]" />
               </div>
 
-              {weightChart ? (
-                <div className="space-y-1">
-                  <svg
-                    viewBox={`0 0 ${weightChart.W} ${weightChart.H}`}
-                    className="w-full h-[96px] overflow-visible"
-                  >
-                    <path
-                      d={weightChart.trendPath}
-                      fill="none"
-                      stroke="#FFFFFF"
-                      strokeWidth="2.2"
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                    />
-                    {weightChart.pts.map((p, i) => (
-                      <circle
-                        key={p.id}
-                        cx={weightChart.mapX(i)}
-                        cy={weightChart.mapY(p.scale_weight_kg)}
-                        r="2.6"
-                        fill="#666666"
-                      />
-                    ))}
-                  </svg>
-                  <div className="flex items-center justify-between text-[11px] text-[#7D7D7D]">
-                    <span>● Tageswaage</span>
-                    <span>— Trendgewicht</span>
-                  </div>
-                </div>
-              ) : (
-                <p className="text-xs text-[#8E8E8E]">
-                  Ab Tag 2 erscheint hier dein geglätteter Gewichtstrend.
-                </p>
-              )}
+              <div className="rounded-2xl bg-[#0B0B0B] border border-white/[0.08] p-3">
+                <WeightTrendChart
+                  points={trendPoints}
+                  fallbackWeightKg={exp.trend_weight_kg}
+                  weeklyRateKg={exp.weekly_rate_kg}
+                />
+              </div>
 
-              <div className="flex items-center gap-2 pt-2 n-divider">
+              <div className="flex items-center gap-2 pt-1">
                 <input
                   type="text"
                   inputMode="decimal"
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
-                  aria-label="Heutiges Gewicht in kg"
+                  aria-label={tr('Heutiges Gewicht in kg', 'Today weight in kg')}
                   className="flex-1 h-10 px-4 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-sm font-bold text-[#FFFFFF] focus:outline-none"
                 />
                 <button
@@ -809,7 +796,7 @@ export function FoodLogView({
                   className="touch-btn h-10 px-4 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold flex items-center gap-1"
                 >
                   <Plus className="w-3.5 h-3.5" />
-                  <span>Waage</span>
+                  <span>{tr('Waage', 'Log')}</span>
                 </button>
               </div>
             </div>
@@ -817,14 +804,16 @@ export function FoodLogView({
             <div className="n-card p-4 space-y-3.5">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-xs text-[#8E8E8E]">Adaptiver Energieverbrauch</div>
+                  <div className="text-xs text-[#8E8E8E]">
+                    {tr('Adaptiver Energieverbrauch', 'Adaptive expenditure')}
+                  </div>
                   <div className="font-tech text-2xl font-bold text-[#FFFFFF] mt-0.5">
-                    {exp.current_tdee_kcal.toLocaleString('de-DE')} kcal/Tag
+                    {exp.current_tdee_kcal.toLocaleString(locale)} kcal/{tr('Tag', 'day')}
                   </div>
                   <div className="text-xs text-[#8E8E8E] mt-0.5">
                     {exp.is_adaptive_active
-                      ? `Aktiv (${exp.data_days_count} Tage Daten)`
-                      : `Kalibrierung (${exp.data_days_count}/14 Tage)`}
+                      ? `${tr('Aktiv', 'Active')} (${exp.data_days_count} ${tr('Tage Daten', 'days data')})`
+                      : `${tr('Kalibrierung', 'Calibrating')} (${exp.data_days_count}/14 ${tr('Tage', 'days')})`}
                   </div>
                 </div>
                 <CheckCircle2 className="w-4 h-4 text-[#FFFFFF]" />
@@ -838,13 +827,13 @@ export function FoodLogView({
                   </div>
                 </div>
                 <div className="n-card-soft p-2.5">
-                  <div className="text-[10px] text-[#7D7D7D]">Alltag</div>
+                  <div className="text-[10px] text-[#7D7D7D]">{tr('Alltag', 'NEAT')}</div>
                   <div className="font-tech text-xs font-bold text-[#FFFFFF] mt-0.5">
                     ×{exp.neat_factor}
                   </div>
                 </div>
                 <div className="n-card-soft p-2.5">
-                  <div className="text-[10px] text-[#7D7D7D]">Training</div>
+                  <div className="text-[10px] text-[#7D7D7D]">{tr('Training', 'Training')}</div>
                   <div className="font-tech text-xs font-bold text-[#FFFFFF] mt-0.5">
                     +{exp.training_factor}
                   </div>
@@ -854,9 +843,9 @@ export function FoodLogView({
               <div className="grid grid-cols-3 gap-1.5">
                 {(
                   [
-                    { id: 'cut', label: 'Diät', rate: -0.5, sub: '-0,5 %/Wo' },
-                    { id: 'maintain', label: 'Erhalt', rate: 0, sub: '0 %/Wo' },
-                    { id: 'bulk', label: 'Aufbau', rate: 0.25, sub: '+0,25 %/Wo' },
+                    { id: 'cut', label: tr('Diät', 'Cut'), rate: -0.5, sub: tr('-0,5 %/Wo', '-0.5%/wk') },
+                    { id: 'maintain', label: tr('Erhalt', 'Maintain'), rate: 0, sub: tr('0 %/Wo', '0%/wk') },
+                    { id: 'bulk', label: tr('Aufbau', 'Bulk'), rate: 0.25, sub: tr('+0,25 %/Wo', '+0.25%/wk') },
                   ] as const
                 ).map((g) => (
                   <button
@@ -878,7 +867,7 @@ export function FoodLogView({
               {checkInPauseNote ? (
                 <div className="rounded-2xl bg-[#161616] border border-white/[0.16] p-3 text-xs text-[#CCCCCC] leading-relaxed">
                   <div className="text-xs font-bold text-[#FFFFFF] mb-1">
-                    Check-in pausiert (Profil)
+                    {tr('Check-in pausiert (Profil)', 'Check-in paused (Profile)')}
                   </div>
                   {checkInPauseNote}
                 </div>
@@ -890,13 +879,15 @@ export function FoodLogView({
                   className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold flex items-center justify-center gap-2"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
-                  <span>Wochen-Check-in durchführen</span>
+                  <span>{tr('Wochen-Check-in durchführen', 'Run weekly check-in')}</span>
                 </button>
               )}
 
               {exp.weekly_checkins.length > 0 && (
                 <div className="pt-2.5 n-divider space-y-2">
-                  <div className="text-xs text-[#7D7D7D]">Check-in Historie</div>
+                  <div className="text-xs text-[#7D7D7D]">
+                    {tr('Check-in Historie', 'Check-in history')}
+                  </div>
                   {exp.weekly_checkins.slice(0, 3).map((chk) => (
                     <div key={chk.id} className="n-card-soft p-2.5 space-y-1 text-xs">
                       <div className="flex items-center justify-between font-tech text-[11px]">
@@ -915,25 +906,27 @@ export function FoodLogView({
           </section>
         )}
 
-        {/* Sub-View 4: Integrierter Makro-Rechner / Ziele */}
+        {/* Sub-View 4: Integrated Macro Calculator */}
         {subSection === 'calculator' && (
           <section className="space-y-4 animate-pop">
             <div className="n-card p-4 space-y-4">
               <div className="flex items-start justify-between gap-2">
                 <div>
-                  <div className="text-xs text-[#8E8E8E]">Ziel-Kalorien / Tag</div>
+                  <div className="text-xs text-[#8E8E8E]">
+                    {tr('Ziel-Kalorien / Tag', 'Target calories / day')}
+                  </div>
                   <div className="flex items-baseline gap-2 mt-0.5">
                     <span
                       id="macro-final-kcal"
                       className="font-tech text-3xl font-bold text-[#FFFFFF]"
                     >
-                      {calcResult.finalCalories.toLocaleString('de-DE')}
+                      {calcResult.finalCalories.toLocaleString(locale)}
                     </span>
                     <span className="text-xs text-[#8E8E8E]">kcal</span>
                   </div>
                   <div className="text-xs text-[#7D7D7D] mt-0.5">
-                    TDEE {calcResult.tdee.toLocaleString('de-DE')} · BMR{' '}
-                    {calcResult.bmr.toLocaleString('de-DE')}
+                    TDEE {calcResult.tdee.toLocaleString(locale)} · BMR{' '}
+                    {calcResult.bmr.toLocaleString(locale)}
                   </div>
                 </div>
                 <div className="w-10 h-10 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF]">
@@ -957,7 +950,7 @@ export function FoodLogView({
                   <div className="text-[10px] text-[#7D7D7D]">{calcCPct} %</div>
                 </div>
                 <div className="n-card-soft p-3 text-center">
-                  <div className="text-[11px] text-[#8E8E8E]">Fett</div>
+                  <div className="text-[11px] text-[#8E8E8E]">{tr('Fett', 'Fat')}</div>
                   <div className="font-tech text-lg font-bold text-[#FFFFFF] mt-0.5">
                     {calcResult.fatG}g
                   </div>
@@ -983,19 +976,20 @@ export function FoodLogView({
                 }
                 className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold"
               >
-                Als Tagesziel übernehmen
+                {tr('Als Tagesziel übernehmen', 'Apply as daily target')}
               </button>
 
-              {/* 10% Plateau Adjustment Switch */}
               <div className="pt-3 n-divider space-y-2.5">
                 <div className="flex items-center justify-between gap-3">
                   <div className="flex items-center gap-2">
                     <Zap className="w-4 h-4 text-[#FFFFFF]" />
                     <div>
                       <div className="text-sm font-bold text-[#FFFFFF]">
-                        10-%-Plateau-Anpassung
+                        {tr('10-%-Plateau-Anpassung', '10% plateau adjustment')}
                       </div>
-                      <div className="text-xs text-[#8E8E8E]">5 % Kalorien · 5 % Aktivität</div>
+                      <div className="text-xs text-[#8E8E8E]">
+                        {tr('5 % Kalorien · 5 % Aktivität', '5% calories · 5% activity')}
+                      </div>
                     </div>
                   </div>
                   <button
@@ -1032,10 +1026,12 @@ export function FoodLogView({
             </div>
 
             <div className="n-card p-4 space-y-4">
-              <div className="text-xs font-semibold text-[#8E8E8E]">Parameter</div>
+              <div className="text-xs font-semibold text-[#8E8E8E]">
+                {tr('Parameter', 'Parameters')}
+              </div>
 
               <div className="grid grid-cols-3 gap-2">
-                {MACRO_GOALS.map((g) => {
+                {macroGoals.map((g) => {
                   const active = macroProfile.goal === g.id
                   return (
                     <button
@@ -1057,7 +1053,7 @@ export function FoodLogView({
 
               <div className="grid grid-cols-2 gap-2.5">
                 <div className="space-y-1">
-                  <span className="text-xs text-[#8E8E8E]">Gewicht (kg)</span>
+                  <span className="text-xs text-[#8E8E8E]">{tr('Gewicht (kg)', 'Weight (kg)')}</span>
                   <div className="flex items-center h-11 rounded-full bg-[#000000] border border-white/[0.14] p-1">
                     <button
                       type="button"
@@ -1094,7 +1090,7 @@ export function FoodLogView({
                 </div>
 
                 <div className="space-y-1">
-                  <span className="text-xs text-[#8E8E8E]">Größe (cm)</span>
+                  <span className="text-xs text-[#8E8E8E]">{tr('Größe (cm)', 'Height (cm)')}</span>
                   <div className="flex items-center h-11 rounded-full bg-[#000000] border border-white/[0.14] p-1">
                     <button
                       type="button"
@@ -1126,9 +1122,11 @@ export function FoodLogView({
               </div>
 
               <div className="space-y-1.5">
-                <span className="text-xs text-[#8E8E8E]">Aktivitätsniveau</span>
+                <span className="text-xs text-[#8E8E8E]">
+                  {tr('Aktivitätsniveau', 'Activity level')}
+                </span>
                 <div className="grid grid-cols-3 gap-1.5">
-                  {ACTIVITIES.map((a) => {
+                  {activities.map((a) => {
                     const active = Math.abs(macroProfile.activity_factor - a.value) < 0.05
                     return (
                       <button
@@ -1170,7 +1168,7 @@ export function FoodLogView({
                 </label>
                 <label className="space-y-1 block">
                   <div className="flex justify-between text-xs">
-                    <span className="text-[#8E8E8E]">Fett</span>
+                    <span className="text-[#8E8E8E]">{tr('Fett', 'Fat')}</span>
                     <span className="font-tech text-[#FFFFFF] font-bold">
                       {macroProfile.fat_per_kg} g/kg
                     </span>
@@ -1191,7 +1189,6 @@ export function FoodLogView({
         )}
       </div>
 
-      {/* 1-Tap Review Modal */}
       {reviewState && (
         <FoodReviewModal
           title={reviewState.title}
