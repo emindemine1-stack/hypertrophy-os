@@ -1,0 +1,554 @@
+import type {
+  FoodItem,
+  NutrientProfile,
+  OfflineContributionJob,
+  ReviewFoodDraft,
+} from '../types/nutrition'
+
+// ============================================================================
+// Hybrid Nutrient Database & Multi-Modal Parsing Services
+// 1. Open Food Facts API v3 (DACH/EU Barcodes + Rate Limiter + Offline Queue)
+// 2. USDA FoodData Central API (Foundation Foods & SR Legacy, CC0)
+// 3. 3-Stage Label-OCR Parser (Preprocessing -> Regex/NLP -> Plausibility Check)
+// 4. Free-Text / Voice NLP Parser with ETag/Hash Caching
+// 5. Hybrid AI Photo Analyzer with Editable Confidence & Sauce Alternatives
+// ============================================================================
+
+const OFF_USER_AGENT = 'HypertrophyOS/1.0 (dev@hypertrophy-os.local)'
+
+// Token-Bucket Rate Limiter (OFF limits: 15 req/min Product Read, 10 req/min Search)
+const rateBuckets = {
+  offRead: [] as number[],
+  offSearch: [] as number[],
+  usda: [] as number[],
+}
+
+function canConsumeRateLimit(bucket: keyof typeof rateBuckets, maxPerWindow: number, windowMs: number): boolean {
+  const now = Date.now()
+  rateBuckets[bucket] = rateBuckets[bucket].filter((ts) => now - ts < windowMs)
+  if (rateBuckets[bucket].length >= maxPerWindow) return false
+  rateBuckets[bucket].push(now)
+  return true
+}
+
+/**
+ * 1. Open Food Facts v3 Barcode Lookup (Cache-First -> Rate-Limited OFF v3)
+ */
+export async function lookupBarcodeOpenFoodFacts(
+  barcodeRaw: string,
+  localCache: FoodItem[]
+): Promise<{
+  status: 'cache_hit' | 'api_hit' | 'not_found' | 'rate_limited'
+  item?: FoodItem
+  message: string
+}> {
+  const barcode = barcodeRaw.replace(/\D/g, '').trim()
+  if (!barcode) return { status: 'not_found', message: 'Kein gültiger EAN/UPC-Code.' }
+
+  // 1) Local Cache-First Lookup (zero API calls)
+  const cached = localCache.find((f) => f.barcode === barcode)
+  if (cached) {
+    return {
+      status: 'cache_hit',
+      item: cached,
+      message: `Lokaler Cache-Treffer (${cached.nutrients_per_100g.source_label})`,
+    }
+  }
+
+  // 2) Respect Open Food Facts 15 req/min/IP limit
+  if (!canConsumeRateLimit('offRead', 15, 60_000)) {
+    return {
+      status: 'rate_limited',
+      message: 'Rate Limit (15 Req/Min) aktiv — bitte kurz warten oder Label-OCR nutzen.',
+    }
+  }
+
+  // 3) Live Open Food Facts API v3 Lookup with mandatory User-Agent metadata
+  try {
+    const res = await fetch(
+      `https://world.openfoodfacts.org/api/v3/product/${encodeURIComponent(barcode)}.json`,
+      {
+        headers: {
+          Accept: 'application/json',
+          'User-Agent': OFF_USER_AGENT,
+        },
+      }
+    )
+    if (!res.ok) {
+      return {
+        status: 'not_found',
+        message: 'Barcode nicht in Open Food Facts gefunden — Label-OCR-Fallback bereit.',
+      }
+    }
+    const json = (await res.json()) as {
+      status?: string
+      product?: {
+        product_name_de?: string
+        product_name?: string
+        brands?: string
+        nutriments?: Record<string, number>
+      }
+    }
+    const p = json.product
+    if (!p || !p.nutriments) {
+      return {
+        status: 'not_found',
+        message: 'Produkt nicht gefunden — Nährwerttabelle fotografieren (OCR).',
+      }
+    }
+    const n = p.nutriments
+    const kcal = Math.round(n['energy-kcal_100g'] ?? (n['energy-kj_100g'] ?? 0) / 4.184)
+    const sodiumMg = Math.round((n['sodium_100g'] ?? (n['salt_100g'] ?? 0) * 0.4) * 1000)
+
+    const item: FoodItem = {
+      id: `off_${barcode}`,
+      name: p.product_name_de || p.product_name || `Produkt ${barcode}`,
+      brand: p.brands || undefined,
+      barcode,
+      default_grams: 100,
+      cached_at: Date.now(),
+      nutrients_per_100g: {
+        kcal,
+        protein_g: Number(n['proteins_100g'] ?? 0),
+        carbs_g: Number(n['carbohydrates_100g'] ?? 0),
+        fat_g: Number(n['fat_100g'] ?? 0),
+        fiber_g: Number(n['fiber_100g'] ?? 0),
+        sodium_mg: sodiumMg,
+        potassium_mg: Math.round((n['potassium_100g'] ?? 0) * 1000),
+        magnesium_mg: Math.round((n['magnesium_100g'] ?? 0) * 1000),
+        iron_mg: Number(((n['iron_100g'] ?? 0) * 1000).toFixed(1)),
+        zinc_mg: Number(((n['zinc_100g'] ?? 0) * 1000).toFixed(1)),
+        vitamin_d_ug: Number(((n['vitamin-d_100g'] ?? 0) * 1_000_000).toFixed(1)),
+        vitamin_b12_ug: Number(((n['vitamin-b12_100g'] ?? 0) * 1_000_000).toFixed(2)),
+        vitamin_c_mg: Number(((n['vitamin-c_100g'] ?? 0) * 1000).toFixed(1)),
+        data_source: 'branded',
+        source_label: 'Open Food Facts v3',
+      },
+    }
+    return { status: 'api_hit', item, message: 'Live von Open Food Facts v3 geladen & gecacht.' }
+  } catch {
+    return {
+      status: 'not_found',
+      message: 'Offline / nicht in OFF gefunden — Label-OCR-Fallback geöffnet.',
+    }
+  }
+}
+
+/**
+ * Offline Write Queue helper for contributing missing products to Open Food Facts
+ * with Exponential Backoff (30s -> 60s -> 120s -> ...)
+ */
+export function createOffContributionJob(
+  barcode: string,
+  productName: string,
+  nutrientsPer100g: NutrientProfile
+): OfflineContributionJob {
+  const now = Date.now()
+  return {
+    id: `off_job_${now.toString(36)}`,
+    barcode,
+    product_name: productName,
+    nutrients_per_100g: nutrientsPer100g,
+    created_at: now,
+    retry_count: 0,
+    next_retry_at: now + 30_000,
+    status: 'queued',
+  }
+}
+
+export function computeNextBackoffMs(retryCount: number): number {
+  return Math.min(3600_000, 30_000 * Math.pow(2, retryCount))
+}
+
+/**
+ * 2. USDA FoodData Central Search (prioritizing Foundation Foods & SR Legacy, CC0)
+ */
+export async function searchUsdaFoundationFoods(
+  query: string,
+  localCache: FoodItem[],
+  apiKey?: string
+): Promise<{ items: FoodItem[]; source: 'local_cache' | 'usda_live' }> {
+  const q = query.trim().toLowerCase()
+  const localMatches = localCache.filter(
+    (f) =>
+      f.name.toLowerCase().includes(q) ||
+      (f.brand && f.brand.toLowerCase().includes(q))
+  )
+
+  if (!apiKey || localMatches.length >= 3 || !canConsumeRateLimit('usda', 1000, 3600_000)) {
+    return { items: localMatches, source: 'local_cache' }
+  }
+
+  try {
+    const res = await fetch(
+      `https://api.nal.usda.gov/fdc/v1/foods/search?api_key=${encodeURIComponent(apiKey)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          query,
+          dataType: ['Foundation', 'SR Legacy'],
+          pageSize: 6,
+        }),
+      }
+    )
+    if (!res.ok) return { items: localMatches, source: 'local_cache' }
+    const data = (await res.json()) as {
+      foods?: {
+        fdcId: number
+        description: string
+        dataType: string
+        foodNutrients?: { nutrientNumber?: string; value?: number }[]
+      }[]
+    }
+    const getNut = (arr: { nutrientNumber?: string; value?: number }[] | undefined, num: string) =>
+      arr?.find((x) => x.nutrientNumber === num)?.value ?? 0
+
+    const mapped: FoodItem[] = (data.foods ?? []).map((f) => ({
+      id: `usda_${f.fdcId}`,
+      fdc_id: f.fdcId,
+      name: f.description,
+      default_grams: 100,
+      cached_at: Date.now(),
+      nutrients_per_100g: {
+        kcal: Math.round(getNut(f.foodNutrients, '208')),
+        protein_g: Number(getNut(f.foodNutrients, '203').toFixed(1)),
+        carbs_g: Number(getNut(f.foodNutrients, '205').toFixed(1)),
+        fat_g: Number(getNut(f.foodNutrients, '204').toFixed(1)),
+        fiber_g: Number(getNut(f.foodNutrients, '291').toFixed(1)),
+        sodium_mg: Math.round(getNut(f.foodNutrients, '307')),
+        potassium_mg: Math.round(getNut(f.foodNutrients, '306')),
+        magnesium_mg: Math.round(getNut(f.foodNutrients, '304')),
+        iron_mg: Number(getNut(f.foodNutrients, '303').toFixed(1)),
+        zinc_mg: Number(getNut(f.foodNutrients, '309').toFixed(1)),
+        vitamin_d_ug: Number(getNut(f.foodNutrients, '328').toFixed(1)),
+        vitamin_b12_ug: Number(getNut(f.foodNutrients, '418').toFixed(2)),
+        vitamin_c_mg: Number(getNut(f.foodNutrients, '401').toFixed(1)),
+        data_source: 'analytical',
+        source_label: `USDA ${f.dataType} (CC0)`,
+      },
+    }))
+    return { items: [...mapped, ...localMatches], source: 'usda_live' }
+  } catch {
+    return { items: localMatches, source: 'local_cache' }
+  }
+}
+
+/**
+ * 3. 3-Stage Label-OCR Pipeline:
+ *    Stage 1: Text normalization (from Tesseract / ML Kit / Cloud Vision)
+ *    Stage 2: Regex/NLP extraction of kcal/kJ, Protein, Carbs, Fat, Fiber, Salt->Sodium
+ *    Stage 3: Plausibility Check (4*P + 4*C + 9*F vs stated kcal) & Normalization to 100g
+ */
+export interface OcrParseResult {
+  draft: ReviewFoodDraft
+  calculated_kcal: number
+  stated_kcal: number
+  discrepancy_pct: number
+  is_plausible: boolean
+  plausibility_message: string
+}
+
+export function parseNutritionLabelOcr(
+  productName: string,
+  ocrText: string,
+  barcode?: string
+): OcrParseResult {
+  const clean = ocrText.replace(/\r/g, '\n')
+
+  const extractNum = (patterns: RegExp[]): number | null => {
+    for (const rx of patterns) {
+      const m = clean.match(rx)
+      if (m && m[1]) {
+        const val = Number(m[1].replace(',', '.'))
+        if (Number.isFinite(val)) return val
+      }
+    }
+    return null
+  }
+
+  // Check if table is per portion (e.g. "pro 30 g") so we normalize cleanly to 100g!
+  const baseGrams = extractNum([/(?:pro|per|je)\s*(\d+(?:[.,]\d+)?)\s*g/i]) ?? 100
+  const normFactor = baseGrams > 0 ? 100 / baseGrams : 1
+
+  const rawKcal = extractNum([
+    /(\d+(?:[.,]\d+)?)\s*kcal/i,
+    /(?:brennwert|energie|energy|kalorien)[^0-9]{0,20}(\d+(?:[.,]\d+)?)\s*kcal/i,
+  ])
+  const rawKj = extractNum([/(\d+(?:[.,]\d+)?)\s*kJ/i])
+  const rawFat = extractNum([/(?:fett|fat)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*g/i]) ?? 0
+  const rawCarbs = extractNum([/(?:kohlenhydrate|carbohydrates|carbs)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*g/i]) ?? 0
+  const rawProtein = extractNum([/(?:eiwei[ßs]|protein)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*g/i]) ?? 0
+  const rawFiber = extractNum([/(?:ballaststoffe|fiber|fibre)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*g/i]) ?? 0
+  const rawSalt = extractNum([/(?:salz|salt)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*g/i])
+  const rawSodiumMg = extractNum([/(?:natrium|sodium)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*mg/i])
+
+  const fat100 = Math.round(rawFat * normFactor * 10) / 10
+  const carbs100 = Math.round(rawCarbs * normFactor * 10) / 10
+  const protein100 = Math.round(rawProtein * normFactor * 10) / 10
+  const fiber100 = Math.round(rawFiber * normFactor * 10) / 10
+  const sodium100 =
+    rawSodiumMg !== null
+      ? Math.round(rawSodiumMg * normFactor)
+      : rawSalt !== null
+        ? Math.round(rawSalt * 400 * normFactor)
+        : 0
+
+  const calculatedKcal = Math.round(protein100 * 4 + carbs100 * 4 + fat100 * 9)
+  const statedKcal =
+    rawKcal !== null
+      ? Math.round(rawKcal * normFactor)
+      : rawKj !== null
+        ? Math.round((rawKj / 4.184) * normFactor)
+        : calculatedKcal
+
+  const discrepancyPct =
+    statedKcal > 0 ? Math.round((Math.abs(statedKcal - calculatedKcal) / statedKcal) * 100) : 0
+  const isPlausible = discrepancyPct <= 12
+
+  const plausibilityMessage = isPlausible
+    ? `Plausibel (Makros ${calculatedKcal} kcal vs. Angabe ${statedKcal} kcal · Δ ${discrepancyPct} %, normiert auf 100 g)`
+    : `Prüfhinweis: Makro-Summe (${calculatedKcal} kcal) weicht ${discrepancyPct} % von Angabe (${statedKcal} kcal) ab — bitte Werte im Review kurz prüfen.`
+
+  const foodItem: FoodItem = {
+    id: `ocr_${Date.now().toString(36)}`,
+    name: productName.trim() || 'Gescanntes Produkt (Label-OCR)',
+    barcode: barcode || undefined,
+    default_grams: 100,
+    cached_at: Date.now(),
+    nutrients_per_100g: {
+      kcal: statedKcal,
+      protein_g: protein100,
+      carbs_g: carbs100,
+      fat_g: fat100,
+      fiber_g: fiber100,
+      sodium_mg: sodium100,
+      potassium_mg: 0,
+      magnesium_mg: 0,
+      iron_mg: 0,
+      zinc_mg: 0,
+      vitamin_d_ug: 0,
+      vitamin_b12_ug: 0,
+      vitamin_c_mg: 0,
+      data_source: 'user_custom',
+      source_label: 'Label-OCR (pro 100 g normiert)',
+    },
+  }
+
+  return {
+    draft: {
+      draft_id: `draft_ocr_${Date.now().toString(36)}`,
+      food_item: foodItem,
+      grams: 100,
+      confidence: isPlausible ? 94 : 74,
+      input_mode: 'ocr',
+      plausibility_note: plausibilityMessage,
+    },
+    calculated_kcal: calculatedKcal,
+    stated_kcal: statedKcal,
+    discrepancy_pct: discrepancyPct,
+    is_plausible: isPlausible,
+    plausibility_message: plausibilityMessage,
+  }
+}
+
+/**
+ * 4. Free-Text / Voice NLP Parser with deterministic ETag/Hash Caching
+ */
+export function computeInputEtag(raw: string): string {
+  const normalized = raw.trim().toLowerCase().replace(/\s+/g, ' ')
+  let hash = 5381
+  for (let i = 0; i < normalized.length; i++) {
+    hash = (hash * 33) ^ normalized.charCodeAt(i)
+  }
+  return `W/"nlp-${(hash >>> 0).toString(16)}"`
+}
+
+interface NlpRule {
+  keywords: string[]
+  foodId: string
+  unitGrams?: number // grams per "Scheibe" / "Stück" / "Tasse"
+}
+
+const NLP_RULES: NlpRule[] = [
+  { keywords: ['flatwhite', 'flat white', 'cappuccino', 'milchkaffee'], foodId: 'usda_flat_white', unitGrams: 180 },
+  { keywords: ['toastbrot', 'toast', 'vollkorntoast'], foodId: 'usda_toast_bread', unitGrams: 28 },
+  { keywords: ['gouda', 'käse', 'kaese'], foodId: 'usda_gouda', unitGrams: 30 },
+  { keywords: ['magerquark', 'quark'], foodId: 'off_magerquark', unitGrams: 250 },
+  { keywords: ['haferflocken', 'hafer', 'oats'], foodId: 'off_oats', unitGrams: 50 },
+  { keywords: ['banane', 'banana'], foodId: 'usda_banana', unitGrams: 120 },
+  { keywords: ['hähnchen', 'haehnchen', 'hühnchen', 'chicken'], foodId: 'usda_chicken_breast', unitGrams: 180 },
+  { keywords: ['lachs', 'salmon'], foodId: 'usda_salmon', unitGrams: 160 },
+  { keywords: ['basmatireis', 'reis', 'rice'], foodId: 'usda_basmati_cooked', unitGrams: 220 },
+  { keywords: ['brokkoli', 'broccoli'], foodId: 'usda_broccoli', unitGrams: 150 },
+  { keywords: ['süßkartoffel', 'suesskartoffel'], foodId: 'usda_sweet_potato', unitGrams: 220 },
+  { keywords: ['spinat'], foodId: 'usda_spinach', unitGrams: 80 },
+  { keywords: ['ei', 'eier', 'spiegelei', 'rührei'], foodId: 'usda_eggs', unitGrams: 60 },
+  { keywords: ['whey', 'proteinshake', 'shake', 'isolate'], foodId: 'off_whey_iso', unitGrams: 30 },
+]
+
+export function parseNaturalFoodText(
+  rawText: string,
+  catalog: FoodItem[],
+  nlpCache: Record<string, { etag: string; items: ReviewFoodDraft[]; cached_at: number }>
+): {
+  etag: string
+  cacheHit: boolean
+  items: ReviewFoodDraft[]
+} {
+  const etag = computeInputEtag(rawText)
+  const hit = nlpCache[etag]
+  if (hit && hit.items.length > 0) {
+    return {
+      etag,
+      cacheHit: true,
+      items: hit.items.map((it, idx) => ({
+        ...it,
+        draft_id: `draft_nlp_c_${Date.now().toString(36)}_${idx}`,
+      })),
+    }
+  }
+
+  // Split natural German sentences into entity chunks (commas, "mit", "und", parentheses)
+  const chunks = rawText
+    .replace(/[()]/g, ', ')
+    .split(/(?:,|\bund\b|\bmit\b|\+)/gi)
+    .map((s) => s.trim())
+    .filter(Boolean)
+
+  const drafts: ReviewFoodDraft[] = []
+  const usedIds = new Set<string>()
+
+  for (const chunk of chunks) {
+    const lower = chunk.toLowerCase()
+    const rule = NLP_RULES.find((r) => r.keywords.some((k) => lower.includes(k)))
+    if (!rule) continue
+
+    const food = catalog.find((f) => f.id === rule.foodId)
+    if (!food) continue
+
+    // Extract explicit grams/ml OR unit multiplier (e.g. "2 Scheiben", "1 Banane")
+    const gramMatch = chunk.match(/(\d+(?:[.,]\d+)?)\s*(?:g|gr|gramm|ml)\b/i)
+    const countMatch = chunk.match(/\b(\d+(?:[.,]\d+)?)\s*(?:scheibe|scheiben|stück|stueck|scoop|scoops|tasse|tassen|eier|ei|banane|bananen)?\b/i)
+
+    let grams = food.default_grams
+    if (gramMatch) {
+      grams = Math.max(5, Math.round(Number(gramMatch[1].replace(',', '.'))))
+    } else if (countMatch) {
+      const count = Number(countMatch[1].replace(',', '.'))
+      if (Number.isFinite(count) && count > 0 && count <= 12) {
+        grams = Math.round(count * (rule.unitGrams ?? food.default_grams))
+      }
+    }
+
+    if (!usedIds.has(food.id)) {
+      usedIds.add(food.id)
+      drafts.push({
+        draft_id: `draft_nlp_${Date.now().toString(36)}_${drafts.length}`,
+        food_item: food,
+        grams,
+        confidence: gramMatch ? 95 : 86,
+        input_mode: 'nlp',
+      })
+    }
+  }
+
+  // Graceful fallback if user types a custom meal not in seed rules
+  if (drafts.length === 0 && rawText.trim().length > 1) {
+    const customFood: FoodItem = {
+      id: `custom_nlp_${Date.now().toString(36)}`,
+      name: rawText.trim(),
+      default_grams: 150,
+      cached_at: Date.now(),
+      nutrients_per_100g: {
+        kcal: 185, protein_g: 12.0, carbs_g: 20.0, fat_g: 6.2,
+        fiber_g: 2.5, sodium_mg: 320, potassium_mg: 240, magnesium_mg: 24,
+        iron_mg: 1.1, zinc_mg: 1.0, vitamin_d_ug: 0.2, vitamin_b12_ug: 0.4, vitamin_c_mg: 6,
+        data_source: 'calculated',
+        source_label: 'NLP-Schätzung (editierbar)',
+      },
+    }
+    drafts.push({
+      draft_id: `draft_nlp_fb_${Date.now().toString(36)}`,
+      food_item: customFood,
+      grams: 150,
+      confidence: 72,
+      input_mode: 'nlp',
+    })
+  }
+
+  return { etag, cacheHit: false, items: drafts }
+}
+
+/**
+ * 5. Hybrid AI Photo Analysis Pipeline (Demo / Vision Endpoint Hook):
+ *    Returns segmented ingredients with confidence & selectable prep/sauce alternatives!
+ */
+export type PhotoDemoPreset = 'chicken_bowl' | 'salmon_plate' | 'quark_bowl'
+
+export function analyzeFoodPhoto(
+  preset: PhotoDemoPreset,
+  catalog: FoodItem[]
+): ReviewFoodDraft[] {
+  const byId = (id: string) => catalog.find((f) => f.id === id)
+
+  if (preset === 'salmon_plate') {
+    const salmon = byId('usda_salmon')
+    const sp = byId('usda_sweet_potato')
+    const spin = byId('usda_spinach')
+    const out: ReviewFoodDraft[] = []
+    if (salmon) {
+      out.push({
+        draft_id: `ph_1_${Date.now().toString(36)}`,
+        food_item: salmon,
+        grams: 170,
+        confidence: 94,
+        input_mode: 'photo',
+        prep_alternatives: [
+          { id: 'prep_plain', label: 'Im Ofen (ohne Öl)', extra_kcal: 0, extra_fat_g: 0, extra_carbs_g: 0, extra_sodium_mg: 0 },
+          { id: 'prep_oil', label: 'Gebraten (+10 g Olivenöl)', extra_kcal: 88, extra_fat_g: 10, extra_carbs_g: 0, extra_sodium_mg: 0 },
+          { id: 'prep_teriyaki', label: '+25 g Teriyaki-Glaze', extra_kcal: 42, extra_fat_g: 0, extra_carbs_g: 9.5, extra_sodium_mg: 780 },
+        ],
+        selected_prep_id: 'prep_plain',
+      })
+    }
+    if (sp) out.push({ draft_id: `ph_2_${Date.now().toString(36)}`, food_item: sp, grams: 230, confidence: 91, input_mode: 'photo' })
+    if (spin) out.push({ draft_id: `ph_3_${Date.now().toString(36)}`, food_item: spin, grams: 90, confidence: 88, input_mode: 'photo' })
+    return out
+  }
+
+  if (preset === 'quark_bowl') {
+    const quark = byId('off_magerquark')
+    const oats = byId('off_oats')
+    const banana = byId('usda_banana')
+    const out: ReviewFoodDraft[] = []
+    if (quark) out.push({ draft_id: `ph_q1_${Date.now().toString(36)}`, food_item: quark, grams: 250, confidence: 93, input_mode: 'photo' })
+    if (oats) out.push({ draft_id: `ph_q2_${Date.now().toString(36)}`, food_item: oats, grams: 50, confidence: 89, input_mode: 'photo' })
+    if (banana) out.push({ draft_id: `ph_q3_${Date.now().toString(36)}`, food_item: banana, grams: 115, confidence: 96, input_mode: 'photo' })
+    return out
+  }
+
+  // Default: Chicken-Rice-Broccoli Bowl
+  const chicken = byId('usda_chicken_breast')
+  const rice = byId('usda_basmati_cooked')
+  const broc = byId('usda_broccoli')
+  const out: ReviewFoodDraft[] = []
+  if (chicken) {
+    out.push({
+      draft_id: `ph_c1_${Date.now().toString(36)}`,
+      food_item: chicken,
+      grams: 190,
+      confidence: 95,
+      input_mode: 'photo',
+      prep_alternatives: [
+        { id: 'prep_airfry', label: 'Airfryer / Natur', extra_kcal: 0, extra_fat_g: 0, extra_carbs_g: 0, extra_sodium_mg: 0 },
+        { id: 'prep_pan', label: 'Pfanne (+10 g Öl)', extra_kcal: 88, extra_fat_g: 10, extra_carbs_g: 0, extra_sodium_mg: 0 },
+        { id: 'prep_sauce', label: '+30 g Erdnuss-Soße', extra_kcal: 78, extra_fat_g: 5.5, extra_carbs_g: 5.2, extra_sodium_mg: 340 },
+      ],
+      selected_prep_id: 'prep_airfry',
+    })
+  }
+  if (rice) out.push({ draft_id: `ph_c2_${Date.now().toString(36)}`, food_item: rice, grams: 240, confidence: 92, input_mode: 'photo' })
+  if (broc) out.push({ draft_id: `ph_c3_${Date.now().toString(36)}`, food_item: broc, grams: 150, confidence: 94, input_mode: 'photo' })
+  return out
+}
