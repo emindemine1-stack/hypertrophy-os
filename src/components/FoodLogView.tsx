@@ -429,7 +429,7 @@ export function FoodLogView({
 
           {inputMode === 'nlp' && (
             <div className="space-y-2.5">
-              <div className="flex items-center gap-1.5">
+              <div className="flex items-center gap-1.5 min-w-0">
                 <input
                   id="food-nlp-input"
                   type="text"
@@ -442,13 +442,13 @@ export function FoodLogView({
                     'z. B. 250g Magerquark mit Banane…',
                     'e.g. 250g low-fat quark with banana…'
                   )}
-                  className="flex-1 h-11 px-4 rounded-full bg-[#000000] border border-white/[0.16] text-xs text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
+                  className="flex-1 min-w-0 w-full h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] text-xs text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
                 />
                 <button
                   type="button"
                   onClick={handleVoiceCapture}
                   aria-label={tr('Spracheingabe', 'Voice input')}
-                  className={`touch-btn w-11 h-11 rounded-full border flex items-center justify-center shrink-0 ${
+                  className={`touch-btn w-10 h-10 rounded-full border flex items-center justify-center shrink-0 ${
                     listening
                       ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
                       : 'bg-[#1A1A1A] border-white/[0.14] text-[#CCCCCC]'
@@ -461,7 +461,7 @@ export function FoodLogView({
                   type="button"
                   onClick={() => handleRunNlp()}
                   disabled={!nlpText.trim()}
-                  className="touch-btn h-11 px-4 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold shrink-0"
+                  className="touch-btn h-10 px-3.5 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold shrink-0"
                 >
                   {tr('Hinzufügen', 'Add')}
                 </button>
@@ -504,7 +504,7 @@ export function FoodLogView({
                     'EAN / UPC eingeben (z. B. 4008400404127)',
                     'Enter EAN / UPC (e.g. 4008400404127)'
                   )}
-                  className="flex-1 h-11 px-4 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-xs text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
+                  className="flex-1 min-w-0 w-full h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-xs text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
                 />
                 <button
                   id="food-barcode-submit-btn"
@@ -783,7 +783,7 @@ export function FoodLogView({
                   value={weightInput}
                   onChange={(e) => setWeightInput(e.target.value)}
                   aria-label={tr('Heutiges Gewicht in kg', 'Today weight in kg')}
-                  className="flex-1 h-10 px-4 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-sm font-bold text-[#FFFFFF] focus:outline-none"
+                  className="flex-1 min-w-0 w-full h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-sm font-bold text-[#FFFFFF] focus:outline-none"
                 />
                 <button
                   type="button"

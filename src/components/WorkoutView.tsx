@@ -403,7 +403,7 @@ export function WorkoutView(props: WorkoutViewProps) {
                   'e.g. Push, Pull, Legs, Upper…'
                 )}
                 autoFocus
-                className="flex-1 h-11 px-4 rounded-2xl bg-[#000000] border border-white/[0.16] text-sm text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
+                className="flex-1 min-w-0 w-full h-11 px-4 rounded-2xl bg-[#000000] border border-white/[0.16] text-sm text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
               />
               <button
                 type="button"

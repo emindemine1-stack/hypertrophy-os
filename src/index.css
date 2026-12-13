@@ -13,8 +13,15 @@ body {
   color: #FFFFFF;
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   overscroll-behavior-y: none;
+  overflow-x: clip;
   color-scheme: dark;
   -webkit-font-smoothing: antialiased;
+}
+
+input,
+textarea,
+select {
+  min-width: 0;
 }
 
 .font-tech {

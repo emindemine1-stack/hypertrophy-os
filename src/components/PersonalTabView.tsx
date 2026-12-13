@@ -156,7 +156,7 @@ export function PersonalTabView({
                 onChange={(e) => setWeightInput(e.target.value)}
                 placeholder="78.0"
                 aria-label={tr('Aktuelles Gewicht in kg', 'Current weight in kg')}
-                className="flex-1 h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-sm font-bold text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+                className="flex-1 min-w-0 w-full h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-sm font-bold text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
               />
               <button
                 type="button"

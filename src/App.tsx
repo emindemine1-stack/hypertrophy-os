@@ -1308,10 +1308,10 @@ export function App() {
   return (
     <LanguageContext.Provider value={langContextValue}>
       <div
-        className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center"
+        className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center overflow-x-clip"
         style={vp.isKeyboardOpen ? { paddingBottom: vp.keyboardHeight } : undefined}
       >
-        <div className="w-full max-w-md min-h-screen bg-[#000000] relative sm:border-x sm:border-white/[0.1]">
+        <div className="w-full max-w-md min-h-screen bg-[#000000] relative overflow-x-clip sm:border-x sm:border-white/[0.1]">
           {/* Toast Feedback */}
           {toast && (
             <div className="fixed top-4 inset-x-0 z-50 flex justify-center px-4 pointer-events-none">
