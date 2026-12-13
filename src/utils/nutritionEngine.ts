@@ -1,6 +1,7 @@
 import type {
   EnergyExpenditureState,
   ExpenditureGoal,
+  ExtendedMicroKey,
   FoodLogEntry,
   NutrientProfile,
   PrepSauceAlternative,
@@ -10,6 +11,7 @@ import type {
 
 const r1 = (n: number) => Math.round(n * 10) / 10
 const r2 = (n: number) => Math.round(n * 100) / 100
+const r3 = (n: number) => Math.round(n * 1000) / 1000
 
 export function scaleNutrients(
   per100g: NutrientProfile,
@@ -17,6 +19,18 @@ export function scaleNutrients(
   prep?: PrepSauceAlternative
 ): NutrientProfile {
   const f = Math.max(0, grams) / 100
+  let scaledExtended: Partial<Record<ExtendedMicroKey, number>> | undefined
+  if (per100g.extended_micros) {
+    scaledExtended = {}
+    for (const [k, v] of Object.entries(per100g.extended_micros) as [
+      ExtendedMicroKey,
+      number | undefined,
+    ][]) {
+      if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+        scaledExtended[k] = r3(v * f)
+      }
+    }
+  }
   return {
     kcal: Math.round(per100g.kcal * f + (prep?.extra_kcal ?? 0)),
     protein_g: r1(per100g.protein_g * f),
@@ -32,6 +46,7 @@ export function scaleNutrients(
     vitamin_b12_ug: r2(per100g.vitamin_b12_ug * f),
     vitamin_c_mg: r1(per100g.vitamin_c_mg * f),
     caffeine_mg: Math.round((per100g.caffeine_mg ?? 0) * f),
+    ...(scaledExtended ? { extended_micros: scaledExtended } : {}),
     data_source: per100g.data_source,
     source_label: per100g.source_label,
   }
@@ -56,6 +71,7 @@ export function sumDailyNutrients(entries: FoodLogEntry[]): NutrientProfile {
     data_source: 'calculated',
     source_label: 'Tagessumme',
   }
+  const accExtended: Partial<Record<ExtendedMicroKey, number>> = {}
 
   for (const e of entries) {
     const n = e.computed_nutrients
@@ -73,6 +89,16 @@ export function sumDailyNutrients(entries: FoodLogEntry[]): NutrientProfile {
     acc.vitamin_b12_ug += n.vitamin_b12_ug
     acc.vitamin_c_mg += n.vitamin_c_mg
     acc.caffeine_mg = (acc.caffeine_mg ?? 0) + (n.caffeine_mg ?? 0)
+    if (n.extended_micros) {
+      for (const [k, v] of Object.entries(n.extended_micros) as [
+        ExtendedMicroKey,
+        number | undefined,
+      ][]) {
+        if (typeof v === 'number' && Number.isFinite(v) && v > 0) {
+          accExtended[k] = r3((accExtended[k] ?? 0) + v)
+        }
+      }
+    }
   }
 
   return {
@@ -91,6 +117,7 @@ export function sumDailyNutrients(entries: FoodLogEntry[]): NutrientProfile {
     vitamin_b12_ug: r2(acc.vitamin_b12_ug),
     vitamin_c_mg: r1(acc.vitamin_c_mg),
     caffeine_mg: Math.round(acc.caffeine_mg ?? 0),
+    ...(Object.keys(accExtended).length > 0 ? { extended_micros: accExtended } : {}),
   }
 }
 

@@ -8,6 +8,58 @@ export type MealSlot = 'fruehstueck' | 'mittag' | 'abend' | 'snack' | 'intra_wor
 
 export type FoodInputMode = 'barcode' | 'ocr' | 'nlp' | 'photo' | 'preset' | 'manual'
 
+export type ExtendedMicroKey =
+  // Vitamine (additional beyond B12, C, D)
+  | 'vitamin_b1_mg'
+  | 'vitamin_b2_mg'
+  | 'vitamin_b3_mg'
+  | 'vitamin_b5_mg'
+  | 'vitamin_b6_mg'
+  | 'vitamin_h_ug'
+  | 'vitamin_b9_ug'
+  | 'choline_mg'
+  | 'vitamin_e_mg'
+  | 'vitamin_k_ug'
+  | 'vitamin_p_mg'
+  | 'inositol_mg'
+  | 'beta_carotene_mg'
+  // Mineralstoffe (additional beyond Eisen, Kalium, Magnesium, Natrium, Zink)
+  | 'boron_mg'
+  | 'calcium_mg'
+  | 'chloride_mg'
+  | 'chromium_ug'
+  | 'fluoride_mg'
+  | 'iodine_ug'
+  | 'manganese_mg'
+  | 'molybdenum_ug'
+  | 'phosphorus_mg'
+  | 'selenium_ug'
+  | 'silicon_mg'
+  // Essentielle Aminosäuren
+  | 'leucine_g'
+  | 'isoleucine_g'
+  | 'valine_g'
+  | 'lysine_g'
+  | 'methionine_g'
+  | 'phenylalanine_g'
+  | 'threonine_g'
+  | 'tryptophan_g'
+  | 'histidine_g'
+  // Nicht-essentielle / bedingt essentielle Aminosäuren
+  | 'l_alanyl_l_glutamine_g'
+  | 'arginine_g'
+  | 'asparagine_g'
+  | 'carnitine_mg'
+  | 'cysteine_g'
+  | 'glutamic_acid_g'
+  | 'glutamine_g'
+  | 'glutathione_mg'
+  | 'glycine_g'
+  | 'hydroxyproline_g'
+  | 'ornithine_mg'
+  | 'taurine_mg'
+  | 'tyrosine_g'
+
 export interface NutrientProfile {
   // Core Macros (always normalized per 100g on FoodItem, scaled on FoodLogEntry)
   kcal: number
@@ -26,6 +78,9 @@ export interface NutrientProfile {
   vitamin_b12_ug: number
   vitamin_c_mg: number
   caffeine_mg?: number
+
+  // Extended Micronutrients (Vitamins, Minerals, Amino Acids)
+  extended_micros?: Partial<Record<ExtendedMicroKey, number>>
 
   // Provenance & Quality Tag
   data_source: DataQualitySource

@@ -1,4 +1,5 @@
 import type {
+  ExtendedMicroKey,
   FoodItem,
   NutrientProfile,
   OfflineContributionJob,
@@ -175,13 +176,14 @@ export async function lookupBarcodeOpenFoodFacts(
       }
     }
 
+    const isEnergyDrink =
+      /en:energy-drinks|monster|red\s*bull|redbull|rockstar|effect|gönrgy|goenrgy|reign|celsius|28\s*black|relentless|energy\s*drink|energydrink/.test(
+        searchBlob
+      )
+
     // (3) Smart category/brand fallback for EU energy drinks, mate, cola & iced coffee
     if (caffeineMg100 === 0 && !isDecaf) {
-      if (
-        /en:energy-drinks|monster|red\s*bull|redbull|rockstar|effect|gönrgy|goenrgy|reign|celsius|28\s*black|relentless|energy\s*drink|energydrink/.test(
-          searchBlob
-        )
-      ) {
+      if (isEnergyDrink) {
         caffeineMg100 = 32
       } else if (/fritz[\s-]?kola|afri[\s-]?cola/.test(searchBlob)) {
         caffeineMg100 = 25
@@ -192,6 +194,36 @@ export async function lookupBarcodeOpenFoodFacts(
       } else if (/en:coffee-drinks|eiskaffee|iced\s*coffee|cold\s*brew|caff[eè]\s*latte|espresso/.test(searchBlob)) {
         caffeineMg100 = 35
       }
+    }
+
+    // Extract extended micronutrients (OFF stores *_100g in grams)
+    const extMicros: Partial<Record<ExtendedMicroKey, number>> = {}
+    const putMg = (key: ExtendedMicroKey, offKey: string, dec = 2) => {
+      const v = num(offKey) * 1000
+      if (v > 0) extMicros[key] = Number(v.toFixed(dec))
+    }
+    const putUg = (key: ExtendedMicroKey, offKey: string, dec = 1) => {
+      const v = num(offKey) * 1_000_000
+      if (v > 0) extMicros[key] = Number(v.toFixed(dec))
+    }
+    putMg('vitamin_b1_mg', 'vitamin-b1_100g', 2)
+    putMg('vitamin_b2_mg', 'vitamin-b2_100g', 2)
+    putMg('vitamin_b3_mg', 'vitamin-pp_100g', 1)
+    putMg('vitamin_b5_mg', 'pantothenic-acid_100g', 1)
+    putMg('vitamin_b6_mg', 'vitamin-b6_100g', 2)
+    putUg('vitamin_h_ug', 'biotin_100g', 1)
+    putUg('vitamin_b9_ug', 'vitamin-b9_100g', 0)
+    putMg('vitamin_e_mg', 'vitamin-e_100g', 1)
+    putUg('vitamin_k_ug', 'vitamin-k_100g', 1)
+    putMg('calcium_mg', 'calcium_100g', 0)
+    putMg('chloride_mg', 'chloride_100g', 0)
+    putUg('iodine_ug', 'iodine_100g', 0)
+    putMg('manganese_mg', 'manganese_100g', 2)
+    putMg('phosphorus_mg', 'phosphorus_100g', 0)
+    putUg('selenium_ug', 'selenium_100g', 1)
+    putMg('taurine_mg', 'taurine_100g', 0)
+    if (!extMicros.taurine_mg && isEnergyDrink && /taurin/i.test(ingredientsBlob)) {
+      extMicros.taurine_mg = 400
     }
 
     const item: FoodItem = {
@@ -216,6 +248,7 @@ export async function lookupBarcodeOpenFoodFacts(
         vitamin_b12_ug: Number((num('vitamin-b12_100g') * 1_000_000).toFixed(2)),
         vitamin_c_mg: Number((num('vitamin-c_100g') * 1000).toFixed(1)),
         caffeine_mg: caffeineMg100,
+        ...(Object.keys(extMicros).length > 0 ? { extended_micros: extMicros } : {}),
         data_source: 'branded',
         source_label: 'Open Food Facts',
       },
@@ -299,30 +332,70 @@ export async function searchUsdaFoundationFoods(
     const getNut = (arr: { nutrientNumber?: string; value?: number }[] | undefined, num: string) =>
       arr?.find((x) => x.nutrientNumber === num)?.value ?? 0
 
-    const mapped: FoodItem[] = (data.foods ?? []).map((f) => ({
-      id: `usda_${f.fdcId}`,
-      fdc_id: f.fdcId,
-      name: f.description,
-      default_grams: 100,
-      cached_at: Date.now(),
-      nutrients_per_100g: {
-        kcal: Math.round(getNut(f.foodNutrients, '208')),
-        protein_g: Number(getNut(f.foodNutrients, '203').toFixed(1)),
-        carbs_g: Number(getNut(f.foodNutrients, '205').toFixed(1)),
-        fat_g: Number(getNut(f.foodNutrients, '204').toFixed(1)),
-        fiber_g: Number(getNut(f.foodNutrients, '291').toFixed(1)),
-        sodium_mg: Math.round(getNut(f.foodNutrients, '307')),
-        potassium_mg: Math.round(getNut(f.foodNutrients, '306')),
-        magnesium_mg: Math.round(getNut(f.foodNutrients, '304')),
-        iron_mg: Number(getNut(f.foodNutrients, '303').toFixed(1)),
-        zinc_mg: Number(getNut(f.foodNutrients, '309').toFixed(1)),
-        vitamin_d_ug: Number(getNut(f.foodNutrients, '328').toFixed(1)),
-        vitamin_b12_ug: Number(getNut(f.foodNutrients, '418').toFixed(2)),
-        vitamin_c_mg: Number(getNut(f.foodNutrients, '401').toFixed(1)),
-        data_source: 'analytical',
-        source_label: `USDA ${f.dataType} (CC0)`,
-      },
-    }))
+    const mapped: FoodItem[] = (data.foods ?? []).map((f) => {
+      const fn = f.foodNutrients
+      const ext: Partial<Record<ExtendedMicroKey, number>> = {}
+      const setIf = (key: ExtendedMicroKey, usdaNum: string, scale = 1, dec = 2) => {
+        const v = getNut(fn, usdaNum) * scale
+        if (v > 0) ext[key] = Number(v.toFixed(dec))
+      }
+      setIf('vitamin_b1_mg', '404', 1, 2)
+      setIf('vitamin_b2_mg', '405', 1, 2)
+      setIf('vitamin_b3_mg', '406', 1, 1)
+      setIf('vitamin_b5_mg', '410', 1, 1)
+      setIf('vitamin_b6_mg', '415', 1, 2)
+      setIf('vitamin_b9_ug', '417', 1, 0)
+      setIf('choline_mg', '421', 1, 0)
+      setIf('vitamin_e_mg', '323', 1, 1)
+      setIf('vitamin_k_ug', '430', 1, 1)
+      setIf('beta_carotene_mg', '321', 0.001, 2)
+      setIf('calcium_mg', '301', 1, 0)
+      setIf('phosphorus_mg', '305', 1, 0)
+      setIf('manganese_mg', '315', 1, 2)
+      setIf('selenium_ug', '317', 1, 1)
+      setIf('tryptophan_g', '501', 1, 2)
+      setIf('threonine_g', '502', 1, 2)
+      setIf('isoleucine_g', '503', 1, 2)
+      setIf('leucine_g', '504', 1, 2)
+      setIf('lysine_g', '505', 1, 2)
+      setIf('methionine_g', '506', 1, 2)
+      setIf('cysteine_g', '507', 1, 2)
+      setIf('phenylalanine_g', '508', 1, 2)
+      setIf('tyrosine_g', '509', 1, 2)
+      setIf('valine_g', '510', 1, 2)
+      setIf('arginine_g', '511', 1, 2)
+      setIf('histidine_g', '512', 1, 2)
+      setIf('asparagine_g', '514', 1, 2)
+      setIf('glutamic_acid_g', '515', 1, 2)
+      setIf('glycine_g', '516', 1, 2)
+      setIf('hydroxyproline_g', '521', 1, 2)
+
+      return {
+        id: `usda_${f.fdcId}`,
+        fdc_id: f.fdcId,
+        name: f.description,
+        default_grams: 100,
+        cached_at: Date.now(),
+        nutrients_per_100g: {
+          kcal: Math.round(getNut(fn, '208')),
+          protein_g: Number(getNut(fn, '203').toFixed(1)),
+          carbs_g: Number(getNut(fn, '205').toFixed(1)),
+          fat_g: Number(getNut(fn, '204').toFixed(1)),
+          fiber_g: Number(getNut(fn, '291').toFixed(1)),
+          sodium_mg: Math.round(getNut(fn, '307')),
+          potassium_mg: Math.round(getNut(fn, '306')),
+          magnesium_mg: Math.round(getNut(fn, '304')),
+          iron_mg: Number(getNut(fn, '303').toFixed(1)),
+          zinc_mg: Number(getNut(fn, '309').toFixed(1)),
+          vitamin_d_ug: Number(getNut(fn, '328').toFixed(1)),
+          vitamin_b12_ug: Number(getNut(fn, '418').toFixed(2)),
+          vitamin_c_mg: Number(getNut(fn, '401').toFixed(1)),
+          ...(Object.keys(ext).length > 0 ? { extended_micros: ext } : {}),
+          data_source: 'analytical',
+          source_label: `USDA ${f.dataType} (CC0)`,
+        },
+      }
+    })
     return { items: [...mapped, ...localMatches], source: 'usda_live' }
   } catch {
     return { items: localMatches, source: 'local_cache' }
