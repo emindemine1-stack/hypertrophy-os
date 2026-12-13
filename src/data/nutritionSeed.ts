@@ -174,7 +174,64 @@ export const SEED_FOOD_ITEMS: FoodItem[] = [
       kcal: 49, protein_g: 2.6, carbs_g: 3.8, fat_g: 2.6,
       fiber_g: 0, sodium_mg: 35, potassium_mg: 145, magnesium_mg: 14,
       iron_mg: 0.05, zinc_mg: 0.3, vitamin_d_ug: 0.05, vitamin_b12_ug: 0.35, vitamin_c_mg: 0,
+      caffeine_mg: 72,
       data_source: 'calculated', source_label: 'USDA Kombi (Espresso + 140ml Milch)',
+    },
+  },
+  {
+    id: 'caffeine_espresso',
+    name: 'Espresso',
+    default_grams: 30,
+    serving_hint: '1 Shot (30 ml · 65 mg Koffein)',
+    cached_at: 1734000000000,
+    nutrients_per_100g: {
+      kcal: 9, protein_g: 0.1, carbs_g: 1.7, fat_g: 0.2,
+      fiber_g: 0, sodium_mg: 14, potassium_mg: 115, magnesium_mg: 80,
+      iron_mg: 0.1, zinc_mg: 0.1, vitamin_d_ug: 0, vitamin_b12_ug: 0, vitamin_c_mg: 0,
+      caffeine_mg: 217,
+      data_source: 'analytical', source_label: 'USDA SR Legacy (CC0)',
+    },
+  },
+  {
+    id: 'caffeine_coffee',
+    name: 'Kaffee / Americano',
+    default_grams: 250,
+    serving_hint: '1 Tasse (250 ml · 95 mg Koffein)',
+    cached_at: 1734000000000,
+    nutrients_per_100g: {
+      kcal: 1, protein_g: 0.1, carbs_g: 0, fat_g: 0,
+      fiber_g: 0, sodium_mg: 2, potassium_mg: 49, magnesium_mg: 3,
+      iron_mg: 0, zinc_mg: 0, vitamin_d_ug: 0, vitamin_b12_ug: 0, vitamin_c_mg: 0,
+      caffeine_mg: 38,
+      data_source: 'analytical', source_label: 'USDA SR Legacy (CC0)',
+    },
+  },
+  {
+    id: 'caffeine_energy',
+    name: 'Energy Drink Zero',
+    default_grams: 500,
+    serving_hint: '1 Dose (500 ml · 160 mg Koffein)',
+    cached_at: 1734000000000,
+    nutrients_per_100g: {
+      kcal: 2, protein_g: 0, carbs_g: 0.5, fat_g: 0,
+      fiber_g: 0, sodium_mg: 75, potassium_mg: 0, magnesium_mg: 0,
+      iron_mg: 0, zinc_mg: 0, vitamin_d_ug: 0, vitamin_b12_ug: 2.5, vitamin_c_mg: 0,
+      caffeine_mg: 32,
+      data_source: 'branded', source_label: 'Standard Energy (32 mg/100 ml)',
+    },
+  },
+  {
+    id: 'caffeine_preworkout',
+    name: 'Pre-Workout / Booster',
+    default_grams: 15,
+    serving_hint: '1 Scoop (15 g · 200 mg Koffein)',
+    cached_at: 1734000000000,
+    nutrients_per_100g: {
+      kcal: 67, protein_g: 0, carbs_g: 13.3, fat_g: 0,
+      fiber_g: 0, sodium_mg: 500, potassium_mg: 0, magnesium_mg: 0,
+      iron_mg: 0, zinc_mg: 0, vitamin_d_ug: 0, vitamin_b12_ug: 0, vitamin_c_mg: 0,
+      caffeine_mg: 1334,
+      data_source: 'calculated', source_label: 'Standard Pre-Workout (200 mg/Scoop)',
     },
   },
 
@@ -315,6 +372,7 @@ export function createSeedTodayLogs(): FoodLogEntry[] {
 export const MICRONUTRIENT_TARGETS: {
   key: keyof Pick<
     NutrientProfile,
+    | 'caffeine_mg'
     | 'fiber_g'
     | 'sodium_mg'
     | 'potassium_mg'
@@ -329,6 +387,7 @@ export const MICRONUTRIENT_TARGETS: {
   unit: string
   target: number
 }[] = [
+  { key: 'caffeine_mg', label: 'Koffein', unit: 'mg', target: 400 },
   { key: 'fiber_g', label: 'Ballaststoffe', unit: 'g', target: 32 },
   { key: 'potassium_mg', label: 'Kalium', unit: 'mg', target: 3400 },
   { key: 'sodium_mg', label: 'Natrium', unit: 'mg', target: 2300 },

@@ -40,6 +40,7 @@ export function translateMuscle(muscle: MuscleGroup, lang: AppLanguage): string 
 }
 
 const MICRO_EN: Record<string, string> = {
+  caffeine_mg: 'Caffeine',
   fiber_g: 'Fiber',
   sodium_mg: 'Sodium',
   potassium_mg: 'Potassium',

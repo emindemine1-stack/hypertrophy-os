@@ -2,6 +2,7 @@ import {
   Activity,
   Camera,
   CheckCircle2,
+  Coffee,
   Database,
   Flame,
   MessageSquareText,
@@ -17,7 +18,7 @@ import {
   Zap,
 } from 'lucide-react'
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
-import { getTodayIso, MICRONUTRIENT_TARGETS } from '../data/nutritionSeed'
+import { getTodayIso, MICRONUTRIENT_TARGETS, SEED_FOOD_ITEMS } from '../data/nutritionSeed'
 import { useLanguage } from '../i18n/LanguageContext'
 import { translateMicroLabel } from '../i18n/translations'
 import {
@@ -100,6 +101,8 @@ export function FoodLogView({
   const [listening, setListening] = useState(false)
 
   const [scannerOpen, setScannerOpen] = useState(false)
+  const [customCaffeineOpen, setCustomCaffeineOpen] = useState(false)
+  const [customCaffeineMg, setCustomCaffeineMg] = useState('')
   const [barcodeInput, setBarcodeInput] = useState('')
   const [barcodeBusy, setBarcodeBusy] = useState(false)
   const [barcodeNote, setBarcodeNote] = useState<string | null>(null)
@@ -129,6 +132,62 @@ export function FoodLogView({
   )
   const dailyTotals = useMemo(() => sumDailyNutrients(todayLogs), [todayLogs])
   const exp = nutrition.expenditure
+
+  const caffeineMg = dailyTotals.caffeine_mg ?? 0
+  const caffeineRefMg = 400
+  const caffeinePct = Math.min(100, Math.round((caffeineMg / caffeineRefMg) * 100))
+
+  // Merge user food_cache with latest SEED_FOOD_ITEMS so newly added caffeine items always resolve
+  const mergedCatalog = useMemo(() => {
+    const map = new Map<string, FoodItem>()
+    for (const s of SEED_FOOD_ITEMS) map.set(s.id, s)
+    for (const c of nutrition.food_cache) {
+      const existing = map.get(c.id)
+      map.set(c.id, {
+        ...c,
+        nutrients_per_100g: {
+          ...c.nutrients_per_100g,
+          caffeine_mg: c.nutrients_per_100g.caffeine_mg ?? existing?.nutrients_per_100g.caffeine_mg ?? 0,
+        },
+      })
+    }
+    return Array.from(map.values())
+  }, [nutrition.food_cache])
+
+  const handleQuickCaffeine = (label: string, mg: number, kcal = 0) => {
+    const cleanMg = Math.max(1, Math.round(mg))
+    const now = Date.now()
+    const entry: FoodLogEntry = {
+      id: `fl_caf_${now.toString(36)}`,
+      date: today,
+      timestamp: now,
+      meal_slot: 'snack',
+      food_item_id: `caffeine_quick_${cleanMg}`,
+      name: label,
+      grams: 100,
+      input_mode: 'preset',
+      computed_nutrients: {
+        kcal,
+        protein_g: 0,
+        carbs_g: 0,
+        fat_g: 0,
+        fiber_g: 0,
+        sodium_mg: 0,
+        potassium_mg: 0,
+        magnesium_mg: 0,
+        iron_mg: 0,
+        zinc_mg: 0,
+        vitamin_d_ug: 0,
+        vitamin_b12_ug: 0,
+        vitamin_c_mg: 0,
+        caffeine_mg: cleanMg,
+        data_source: 'calculated',
+        source_label: tr('Koffein Quick-Log', 'Caffeine quick log'),
+      },
+    }
+    onAddFoodEntries([entry], [])
+    onNotify(`+${cleanMg} mg ${tr('Koffein', 'caffeine')} · ${label}`)
+  }
 
   const kcalDiff = dailyTotals.kcal - exp.target_kcal
   const kcalPct = Math.min(100, Math.round((dailyTotals.kcal / Math.max(1, exp.target_kcal)) * 100))
@@ -167,7 +226,7 @@ export function FoodLogView({
   const handleRunNlp = (overrideText?: string) => {
     const query = (overrideText ?? nlpText).trim()
     if (!query) return
-    const res = parseNaturalFoodText(query, nutrition.food_cache, nutrition.nlp_cache)
+    const res = parseNaturalFoodText(query, mergedCatalog, nutrition.nlp_cache)
     setReviewState({
       title: tr('Freitext-Analyse', 'Text analysis'),
       subtitle: res.cacheHit
@@ -392,6 +451,98 @@ export function FoodLogView({
                 </div>
               )
             })}
+          </div>
+
+          {/* Compact Caffeine Tracker + 1-Tap Quick-Log (Non-shaming) */}
+          <div className="pt-2.5 n-divider space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-1.5 text-xs text-[#CCCCCC]">
+                <Coffee className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                <span className="font-medium">{tr('Koffein', 'Caffeine')}</span>
+              </div>
+              <div className="font-tech text-xs">
+                <span className="font-bold text-[#FFFFFF]">{caffeineMg}</span>
+                <span className="text-[#7D7D7D]"> / {caffeineRefMg} mg</span>
+              </div>
+            </div>
+
+            <div className="h-1.5 w-full rounded-full bg-white/[0.1] overflow-hidden">
+              <div
+                className="h-full bg-[#D4D4D4] transition-all duration-300"
+                style={{ width: `${caffeinePct}%` }}
+              />
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
+              {(
+                [
+                  { label: 'Espresso', mg: 65, kcal: 3 },
+                  { label: tr('Kaffee', 'Coffee'), mg: 95, kcal: 3 },
+                  { label: 'Energy', mg: 160, kcal: 10 },
+                  { label: 'Booster', mg: 200, kcal: 10 },
+                ] as const
+              ).map((preset) => (
+                <button
+                  key={preset.label}
+                  type="button"
+                  onClick={() => handleQuickCaffeine(preset.label, preset.mg, preset.kcal)}
+                  className="touch-btn px-2.5 py-1 rounded-full bg-[#181818] border border-white/[0.12] font-tech text-[10px] text-[#E5E5E5] whitespace-nowrap shrink-0"
+                >
+                  +{preset.label} {preset.mg}mg
+                </button>
+              ))}
+              <button
+                type="button"
+                onClick={() => setCustomCaffeineOpen((v) => !v)}
+                className={`touch-btn px-2.5 py-1 rounded-full border font-tech text-[10px] whitespace-nowrap shrink-0 ${
+                  customCaffeineOpen
+                    ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000] font-bold'
+                    : 'bg-[#181818] border-white/[0.12] text-[#9E9E9E]'
+                }`}
+              >
+                + mg
+              </button>
+            </div>
+
+            {customCaffeineOpen && (
+              <div className="flex items-center gap-1.5 min-w-0 animate-pop">
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={customCaffeineMg}
+                  onChange={(e) =>
+                    setCustomCaffeineMg(e.target.value.replace(/[^0-9]/g, '').slice(0, 4))
+                  }
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' && Number(customCaffeineMg) > 0) {
+                      handleQuickCaffeine(
+                        `${tr('Koffein', 'Caffeine')} (${customCaffeineMg} mg)`,
+                        Number(customCaffeineMg)
+                      )
+                      setCustomCaffeineMg('')
+                      setCustomCaffeineOpen(false)
+                    }
+                  }}
+                  placeholder={tr('Menge in mg (z. B. 120)', 'Amount in mg (e.g. 120)')}
+                  className="flex-1 min-w-0 w-full h-9 px-3 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-xs text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
+                />
+                <button
+                  type="button"
+                  disabled={!Number(customCaffeineMg)}
+                  onClick={() => {
+                    const mg = Number(customCaffeineMg)
+                    if (mg > 0) {
+                      handleQuickCaffeine(`${tr('Koffein', 'Caffeine')} (${mg} mg)`, mg)
+                      setCustomCaffeineMg('')
+                      setCustomCaffeineOpen(false)
+                    }
+                  }}
+                  className="touch-btn h-9 px-3.5 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold shrink-0"
+                >
+                  {tr('Loggen', 'Log')}
+                </button>
+              </div>
+            )}
           </div>
 
           {exp.fat_floor_protected && (
@@ -689,6 +840,12 @@ export function FoodLogView({
                     <div className="font-tech text-[11px] text-[#9E9E9E] mt-0.5">
                       {entry.computed_nutrients.kcal} kcal · P {entry.computed_nutrients.protein_g}g
                       · C {entry.computed_nutrients.carbs_g}g · F {entry.computed_nutrients.fat_g}g
+                      {(entry.computed_nutrients.caffeine_mg ?? 0) > 0 && (
+                        <span>
+                          {' '}
+                          · {entry.computed_nutrients.caffeine_mg}mg {tr('Koffein', 'caf')}
+                        </span>
+                      )}
                     </div>
                   </div>
                   <button
@@ -729,7 +886,7 @@ export function FoodLogView({
 
             <div className="space-y-3">
               {MICRONUTRIENT_TARGETS.map((m) => {
-                const currentVal = dailyTotals[m.key]
+                const currentVal = dailyTotals[m.key] ?? 0
                 const pct = Math.min(100, Math.round((currentVal / m.target) * 100))
                 return (
                   <div key={m.key} className="space-y-1">

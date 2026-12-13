@@ -25,6 +25,7 @@ export interface NutrientProfile {
   vitamin_d_ug: number
   vitamin_b12_ug: number
   vitamin_c_mg: number
+  caffeine_mg?: number
 
   // Provenance & Quality Tag
   data_source: DataQualitySource

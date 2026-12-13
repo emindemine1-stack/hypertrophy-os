@@ -139,6 +139,7 @@ export async function lookupBarcodeOpenFoodFacts(
         vitamin_d_ug: Number((num('vitamin-d_100g') * 1_000_000).toFixed(1)),
         vitamin_b12_ug: Number((num('vitamin-b12_100g') * 1_000_000).toFixed(2)),
         vitamin_c_mg: Number((num('vitamin-c_100g') * 1000).toFixed(1)),
+        caffeine_mg: Math.round(num('caffeine_100g') * 1000),
         data_source: 'branded',
         source_label: 'Open Food Facts',
       },
@@ -300,11 +301,13 @@ export function parseNutritionLabelOcr(
   const rawFiber = extractNum([/(?:ballaststoffe|fiber|fibre)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*g/i]) ?? 0
   const rawSalt = extractNum([/(?:salz|salt)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*g/i])
   const rawSodiumMg = extractNum([/(?:natrium|sodium)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*mg/i])
+  const rawCaffeineMg = extractNum([/(?:koffein|caffeine)[^0-9]{0,16}(\d+(?:[.,]\d+)?)\s*mg/i])
 
   const fat100 = Math.round(rawFat * normFactor * 10) / 10
   const carbs100 = Math.round(rawCarbs * normFactor * 10) / 10
   const protein100 = Math.round(rawProtein * normFactor * 10) / 10
   const fiber100 = Math.round(rawFiber * normFactor * 10) / 10
+  const caffeine100 = rawCaffeineMg !== null ? Math.round(rawCaffeineMg * normFactor) : 0
   const sodium100 =
     rawSodiumMg !== null
       ? Math.round(rawSodiumMg * normFactor)
@@ -348,6 +351,7 @@ export function parseNutritionLabelOcr(
       vitamin_d_ug: 0,
       vitamin_b12_ug: 0,
       vitamin_c_mg: 0,
+      caffeine_mg: caffeine100,
       data_source: 'user_custom',
       source_label: 'Label-OCR (pro 100 g normiert)',
     },
@@ -390,6 +394,10 @@ interface NlpRule {
 
 const NLP_RULES: NlpRule[] = [
   { keywords: ['flatwhite', 'flat white', 'cappuccino', 'milchkaffee'], foodId: 'usda_flat_white', unitGrams: 180 },
+  { keywords: ['espresso'], foodId: 'caffeine_espresso', unitGrams: 30 },
+  { keywords: ['kaffee', 'coffee', 'americano', 'filterkaffee'], foodId: 'caffeine_coffee', unitGrams: 250 },
+  { keywords: ['energy', 'monster', 'red bull', 'redbull', 'energydrink'], foodId: 'caffeine_energy', unitGrams: 500 },
+  { keywords: ['pre-workout', 'preworkout', 'booster', 'pre workout'], foodId: 'caffeine_preworkout', unitGrams: 15 },
   { keywords: ['toastbrot', 'toast', 'vollkorntoast'], foodId: 'usda_toast_bread', unitGrams: 28 },
   { keywords: ['gouda', 'käse', 'kaese'], foodId: 'usda_gouda', unitGrams: 30 },
   { keywords: ['magerquark', 'quark'], foodId: 'off_magerquark', unitGrams: 250 },

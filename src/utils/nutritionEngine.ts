@@ -31,6 +31,7 @@ export function scaleNutrients(
     vitamin_d_ug: r1(per100g.vitamin_d_ug * f),
     vitamin_b12_ug: r2(per100g.vitamin_b12_ug * f),
     vitamin_c_mg: r1(per100g.vitamin_c_mg * f),
+    caffeine_mg: Math.round((per100g.caffeine_mg ?? 0) * f),
     data_source: per100g.data_source,
     source_label: per100g.source_label,
   }
@@ -51,6 +52,7 @@ export function sumDailyNutrients(entries: FoodLogEntry[]): NutrientProfile {
     vitamin_d_ug: 0,
     vitamin_b12_ug: 0,
     vitamin_c_mg: 0,
+    caffeine_mg: 0,
     data_source: 'calculated',
     source_label: 'Tagessumme',
   }
@@ -70,6 +72,7 @@ export function sumDailyNutrients(entries: FoodLogEntry[]): NutrientProfile {
     acc.vitamin_d_ug += n.vitamin_d_ug
     acc.vitamin_b12_ug += n.vitamin_b12_ug
     acc.vitamin_c_mg += n.vitamin_c_mg
+    acc.caffeine_mg = (acc.caffeine_mg ?? 0) + (n.caffeine_mg ?? 0)
   }
 
   return {
@@ -87,6 +90,7 @@ export function sumDailyNutrients(entries: FoodLogEntry[]): NutrientProfile {
     vitamin_d_ug: r1(acc.vitamin_d_ug),
     vitamin_b12_ug: r2(acc.vitamin_b12_ug),
     vitamin_c_mg: r1(acc.vitamin_c_mg),
+    caffeine_mg: Math.round(acc.caffeine_mg ?? 0),
   }
 }
 
