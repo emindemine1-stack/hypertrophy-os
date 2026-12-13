@@ -1,4 +1,5 @@
 import {
+  Calendar,
   ChevronDown,
   ChevronUp,
   Download,
@@ -57,6 +58,7 @@ export function PersonalTabView({
 }: PersonalTabViewProps) {
   const { lang, setLang, tr, locale } = useLanguage()
   const today = getTodayIso()
+  const [todayBaseMs] = useState(() => Date.now())
   const [contextOpen, setContextOpen] = useState(false)
   const [backfillOpen, setBackfillOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -70,6 +72,12 @@ export function PersonalTabView({
     latestWeight ? String(latestWeight.scale_weight_kg) : '78.0'
   )
 
+  const currentWeightKg = exp.trend_weight_kg || latestWeight?.scale_weight_kg || 78
+  const [targetWeightText, setTargetWeightText] = useState(() => {
+    const defaultDelta = np.goal === 'deficit' ? -4 : np.goal === 'surplus' ? 3 : -3
+    return String(Math.max(40, Math.round((currentWeightKg + defaultDelta) * 2) / 2))
+  })
+
   const [bfDays, setBfDays] = useState('21')
   const [bfStartKg, setBfStartKg] = useState(
     latestWeight ? String(Math.round((latestWeight.scale_weight_kg + 1) * 10) / 10) : '79.0'
@@ -78,6 +86,104 @@ export function PersonalTabView({
     latestWeight ? String(latestWeight.scale_weight_kg) : '78.0'
   )
   const [bfAvgKcal, setBfAvgKcal] = useState(String(exp.target_kcal))
+
+  // Weight & Calorie Forecast (7,700 kcal ≈ 1 kg bodyweight change)
+  const forecast = useMemo(() => {
+    const parsedTarget = Number(targetWeightText.replace(',', '.'))
+    const targetKg =
+      Number.isFinite(parsedTarget) && parsedTarget >= 35 && parsedTarget <= 250
+        ? Math.round(parsedTarget * 10) / 10
+        : currentWeightKg
+
+    const dailyDeltaKcal = exp.target_kcal - exp.current_tdee_kcal
+    const weeklyDeltaKg = (dailyDeltaKcal * 7) / 7700
+
+    const formatShortDate = (daysAhead: number) =>
+      new Date(todayBaseMs + daysAhead * 86400000).toLocaleDateString(locale, {
+        day: '2-digit',
+        month: 'short',
+      })
+
+    const formatFullDate = (daysAhead: number) =>
+      new Date(todayBaseMs + daysAhead * 86400000).toLocaleDateString(locale, {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+
+    const milestones = [4, 8, 12].map((weeks) => ({
+      weeks,
+      dateLabel: formatShortDate(weeks * 7),
+      projectedKg: Math.max(35, Math.round((currentWeightKg + weeklyDeltaKg * weeks) * 10) / 10),
+    }))
+
+    const diffKg = Math.round((targetKg - currentWeightKg) * 10) / 10
+    const isReached = Math.abs(diffKg) < 0.15
+    const sameDirection =
+      !isReached &&
+      Math.abs(dailyDeltaKcal) >= 25 &&
+      Math.sign(diffKg) === Math.sign(dailyDeltaKcal)
+
+    const currentGoalProjection = sameDirection
+      ? (() => {
+          const days = Math.min(730, Math.ceil((Math.abs(diffKg) * 7700) / Math.abs(dailyDeltaKcal)))
+          return {
+            days,
+            weeks: Math.round((days / 7) * 10) / 10,
+            dateLabel: formatFullDate(days),
+          }
+        })()
+      : null
+
+    // 3 Calorie Scenarios to reach targetKg (or cut/bulk reference if target === current)
+    const isCuttingTarget = diffKg <= 0
+    const scenarioDefs = isCuttingTarget
+      ? [
+          { id: 'gentle', label: tr('Sanft', 'Gentle'), delta: -300 },
+          { id: 'moderate', label: tr('Standard', 'Moderate'), delta: -500 },
+          { id: 'faster', label: tr('Zügig', 'Faster'), delta: -700 },
+        ]
+      : [
+          { id: 'lean', label: 'Lean Bulk', delta: 200 },
+          { id: 'moderate', label: tr('Standard', 'Moderate'), delta: 350 },
+          { id: 'faster', label: tr('Zügig', 'Faster'), delta: 500 },
+        ]
+
+    const scenarios = scenarioDefs.map((s) => {
+      const kcal = Math.max(1350, Math.round((exp.current_tdee_kcal + s.delta) / 10) * 10)
+      const effectiveDelta = kcal - exp.current_tdee_kcal
+      const wkKg = Math.round(((effectiveDelta * 7) / 7700) * 100) / 100
+      const ratePct =
+        Math.round(((wkKg / Math.max(40, currentWeightKg)) * 100) * 20) / 20
+      const days =
+        !isReached && Math.abs(effectiveDelta) >= 25
+          ? Math.min(730, Math.ceil((Math.abs(diffKg) * 7700) / Math.abs(effectiveDelta)))
+          : null
+      return {
+        ...s,
+        kcal,
+        effectiveDelta,
+        wkKg,
+        ratePct: Math.max(-1.0, Math.min(0.6, ratePct)),
+        goalType: (effectiveDelta < 0 ? 'deficit' : 'surplus') as PersonalNutritionGoal,
+        weeks: days ? Math.round((days / 7) * 10) / 10 : null,
+        dateLabel: days ? formatShortDate(days) : null,
+        fullDateLabel: days ? formatFullDate(days) : null,
+        isCurrent: Math.abs(kcal - exp.target_kcal) <= 55,
+      }
+    })
+
+    return {
+      targetKg,
+      diffKg,
+      isReached,
+      dailyDeltaKcal,
+      weeklyDeltaKg: Math.round(weeklyDeltaKg * 100) / 100,
+      milestones,
+      currentGoalProjection,
+      scenarios,
+    }
+  }, [targetWeightText, currentWeightKg, exp.target_kcal, exp.current_tdee_kcal, todayBaseMs, locale, tr])
 
   const neatOptions: Array<{ id: DailyNeatLevel; label: string; sub: string }> = [
     { id: 'low', label: tr('Sitzend', 'Sedentary'), sub: tr('<5k Schr.', '<5k') },
@@ -378,6 +484,173 @@ export function PersonalTabView({
                     ? tr('Fett-Floor aktiv', 'Fat floor active')
                     : tr('Geschützt', 'Protected')}
                 </span>
+              </div>
+            </div>
+
+            {/* Weight & Calorie Forecast (Hochrechnung) */}
+            <div className="space-y-3 pt-2 n-divider">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 text-xs font-semibold text-[#8E8E8E]">
+                  <Calendar className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                  <span>{tr('Gewichts-Hochrechnung', 'Weight forecast')}</span>
+                </div>
+                <span className="font-tech text-[11px] text-[#CCCCCC]">
+                  {forecast.weeklyDeltaKg > 0 ? '+' : ''}
+                  {forecast.weeklyDeltaKg.toLocaleString(locale, {
+                    minimumFractionDigits: 2,
+                    maximumFractionDigits: 2,
+                  })}{' '}
+                  kg/{tr('Wo', 'wk')}
+                </span>
+              </div>
+
+              {/* 4 / 8 / 12 Weeks Projection with Current Target Calories */}
+              <div className="grid grid-cols-3 gap-1.5 text-center">
+                {forecast.milestones.map((m) => (
+                  <div key={m.weeks} className="n-card-soft p-2.5 space-y-0.5">
+                    <div className="text-[10px] text-[#8E8E8E]">
+                      {tr(`In ${m.weeks} Wo.`, `In ${m.weeks} wk`)}
+                    </div>
+                    <div className="font-tech text-sm font-bold text-[#FFFFFF]">
+                      {m.projectedKg.toLocaleString(locale, {
+                        minimumFractionDigits: 1,
+                        maximumFractionDigits: 1,
+                      })}{' '}
+                      kg
+                    </div>
+                    <div className="text-[10px] text-[#6E6E6E]">{m.dateLabel}</div>
+                  </div>
+                ))}
+              </div>
+
+              {/* Interactive Target Weight Picker + Live ETA */}
+              <div className="rounded-2xl bg-[#0B0B0B] border border-white/[0.1] p-3 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs text-[#8E8E8E]">
+                    {tr('Zielgewicht (kg)', 'Target weight (kg)')}
+                  </span>
+                  <div className="flex items-center h-9 rounded-full bg-[#151515] border border-white/[0.12] px-1 gap-1">
+                    <button
+                      type="button"
+                      aria-label={tr('Zielgewicht verringern', 'Decrease target weight')}
+                      onClick={() => {
+                        const cur = Number(targetWeightText.replace(',', '.')) || currentWeightKg
+                        setTargetWeightText(
+                          String(Math.max(40, Math.round((cur - 0.5) * 10) / 10))
+                        )
+                      }}
+                      className="touch-btn w-7 h-7 rounded-full bg-[#242424] text-xs font-bold text-[#FFFFFF]"
+                    >
+                      −
+                    </button>
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      aria-label={tr('Zielgewicht in kg', 'Target weight in kg')}
+                      value={targetWeightText}
+                      placeholder={currentWeightKg.toFixed(1)}
+                      onChange={(e) => setTargetWeightText(e.target.value)}
+                      className="w-14 bg-transparent text-center font-tech text-xs font-bold text-[#FFFFFF] focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      aria-label={tr('Zielgewicht erhöhen', 'Increase target weight')}
+                      onClick={() => {
+                        const cur = Number(targetWeightText.replace(',', '.')) || currentWeightKg
+                        setTargetWeightText(
+                          String(Math.min(220, Math.round((cur + 0.5) * 10) / 10))
+                        )
+                      }}
+                      className="touch-btn w-7 h-7 rounded-full bg-[#242424] text-xs font-bold text-[#FFFFFF]"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+
+                {/* Live ETA with Current Calories */}
+                <div className="text-xs text-[#CCCCCC] leading-relaxed">
+                  {forecast.isReached ? (
+                    <span>
+                      {tr(
+                        'Du bist aktuell genau bei deinem Zielgewicht.',
+                        'You are right at your target weight.'
+                      )}
+                    </span>
+                  ) : forecast.currentGoalProjection ? (
+                    <span>
+                      {tr('Mit aktuell', 'With current')}{' '}
+                      <span className="font-tech font-bold text-[#FFFFFF]">
+                        {exp.target_kcal.toLocaleString(locale)} kcal
+                      </span>{' '}
+                      ({forecast.dailyDeltaKcal > 0 ? '+' : ''}
+                      {forecast.dailyDeltaKcal} kcal/{tr('Tag', 'day')}):{' '}
+                      <span className="font-tech font-bold text-[#FFFFFF]">
+                        {forecast.targetKg.toLocaleString(locale, {
+                          minimumFractionDigits: 1,
+                          maximumFractionDigits: 1,
+                        })}{' '}
+                        kg
+                      </span>{' '}
+                      {tr('ca. am', 'around')}{' '}
+                      <span className="font-semibold text-[#FFFFFF]">
+                        {forecast.currentGoalProjection.dateLabel}
+                      </span>{' '}
+                      (~{forecast.currentGoalProjection.weeks} {tr('Wo.', 'wks')}).
+                    </span>
+                  ) : (
+                    <span className="text-[#9E9E9E]">
+                      {tr(
+                        'Wähle unten ein Kalorien-Szenario (oder passe Defizit/Aufbau an), um dein Zielgewicht zeitlich hochzurechnen.',
+                        'Pick a calorie scenario below (or adjust cut/bulk) to project your target date.'
+                      )}
+                    </span>
+                  )}
+                </div>
+
+                {/* 3 Clickable Calorie Scenarios (1-Tap Apply) */}
+                {!forecast.isReached && (
+                  <div className="space-y-1.5 pt-1">
+                    {forecast.scenarios.map((sc) => (
+                      <button
+                        key={sc.id}
+                        type="button"
+                        onClick={() => onUpdateNutritionGoal(sc.goalType, sc.ratePct)}
+                        className={`touch-btn w-full px-3 py-2 rounded-xl border flex items-center justify-between gap-2 text-left ${
+                          sc.isCurrent
+                            ? 'bg-white/[0.12] border-white/35 text-[#FFFFFF]'
+                            : 'bg-[#141414] border-white/[0.08] text-[#CCCCCC]'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-xs font-semibold text-[#FFFFFF]">
+                            {sc.label}{' '}
+                            <span className="font-tech text-[11px] text-[#9E9E9E]">
+                              · {sc.kcal.toLocaleString(locale)} kcal/{tr('Tag', 'd')}
+                            </span>
+                          </div>
+                          <div className="font-tech text-[10px] text-[#7D7D7D]">
+                            {sc.effectiveDelta > 0 ? '+' : ''}
+                            {sc.effectiveDelta} kcal · {sc.wkKg > 0 ? '+' : ''}
+                            {sc.wkKg.toLocaleString(locale, {
+                              minimumFractionDigits: 2,
+                              maximumFractionDigits: 2,
+                            })}{' '}
+                            kg/{tr('Wo', 'wk')}
+                          </div>
+                        </div>
+                        <div className="text-right shrink-0">
+                          <div className="font-tech text-xs font-bold text-[#FFFFFF]">
+                            {sc.dateLabel ?? '—'}
+                          </div>
+                          <div className="font-tech text-[10px] text-[#8E8E8E]">
+                            {sc.weeks ? `~${sc.weeks} ${tr('Wo.', 'wks')}` : ''}
+                          </div>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
 
