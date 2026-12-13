@@ -864,14 +864,14 @@ export function PersonalTabView({
             </div>
             <div className="min-w-0">
               <div className="text-sm font-bold text-[#FFFFFF]">{tr('Sprache', 'Language')}</div>
-              <div className="text-xs text-[#8E8E8E]">Deutsch / English</div>
+              <div className="text-xs text-[#8E8E8E]">English / Deutsch</div>
             </div>
           </div>
           <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.14] shrink-0">
             {(
               [
-                { id: 'de', label: 'DE' },
                 { id: 'en', label: 'EN' },
+                { id: 'de', label: 'DE' },
               ] as const
             ).map((opt) => (
               <button

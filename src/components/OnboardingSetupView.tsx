@@ -98,7 +98,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
               aria-label={tr('Sprache wählen', 'Select language')}
               className="flex items-center p-0.5 rounded-full bg-[#151515] border border-white/[0.14]"
             >
-              {(['de', 'en'] as const).map((code) => (
+              {(['en', 'de'] as const).map((code) => (
                 <button
                   key={code}
                   type="button"

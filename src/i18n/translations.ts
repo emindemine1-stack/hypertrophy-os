@@ -9,7 +9,7 @@ export function readStoredLanguage(): AppLanguage {
   } catch {
     // ignore storage errors
   }
-  return 'de'
+  return 'en'
 }
 
 export function writeStoredLanguage(lang: AppLanguage): void {

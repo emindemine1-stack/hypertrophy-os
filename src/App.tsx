@@ -79,7 +79,7 @@ export function App() {
   const [restTimer, setRestTimer] = useState<ActiveRestState | null>(null)
   const [toast, setToast] = useState<string | null>(null)
 
-  const lang: AppLanguage = store.language ?? 'de'
+  const lang: AppLanguage = store.language ?? 'en'
   const tr = useCallback((de: string, en: string) => pickText(lang, de, en), [lang])
 
   const setLang = useCallback((nextLang: AppLanguage) => {
@@ -195,25 +195,29 @@ export function App() {
       }
       const nutrition = parsed.nutrition ?? createInitialNutritionState()
       const userProfile = parsed.user_profile ?? createInitialUserProfile(nutrition.weight_logs)
+      const restoredLang = parsed.language ?? lang
+      writeStoredLanguage(restoredLang)
       setStore({
         ...parsed,
+        language: restoredLang,
         onboarding_completed: true,
         active_workout: parsed.active_workout ?? null,
         nutrition,
         user_profile: userProfile,
       })
       setRestTimer(null)
-      showToast('Backup wiederhergestellt')
+      showToast(restoredLang === 'en' ? 'Backup restored' : 'Backup wiederhergestellt')
     },
-    [showToast]
+    [lang, showToast]
   )
 
   const handleResetTabulaRasa = useCallback(() => {
     void clearPersistedState()
-    setStore(createTabulaRasaState())
+    writeStoredLanguage('en')
+    setStore({ ...createTabulaRasaState(), language: 'en' })
     setRestTimer(null)
     setActiveTab('workout')
-    showToast('Daten zurückgesetzt')
+    showToast('Data reset')
   }, [showToast])
 
   // --- Manual Split & Training Day Management ---

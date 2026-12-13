@@ -1,8 +1,8 @@
 {
   "name": "HYPERTROPHY OS",
   "short_name": "HYPERTROPHY",
-  "description": "Evidenzbasierter Gym-, Hypertrophy-, Food- & Mikronährstoff-Tracker. 100 % lokal auf deinem Gerät.",
-  "lang": "de",
+  "description": "Evidence-based gym, hypertrophy, food & micronutrient tracker. 100% local on your device.",
+  "lang": "en",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

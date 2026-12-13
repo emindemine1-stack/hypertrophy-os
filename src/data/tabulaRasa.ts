@@ -217,6 +217,7 @@ export function createTabulaRasaState(): HypertrophyStoreState {
   return {
     version: 4,
     onboarding_completed: false,
+    language: 'en',
     program: emptyProgram,
     exercises: [...SEED_EXERCISES],
     active_workout: null,

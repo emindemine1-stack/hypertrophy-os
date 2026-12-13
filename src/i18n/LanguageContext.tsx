@@ -9,10 +9,10 @@ export interface LanguageContextValue {
 }
 
 export const LanguageContext = createContext<LanguageContextValue>({
-  lang: 'de',
-  locale: 'de-DE',
+  lang: 'en',
+  locale: 'en-US',
   setLang: () => undefined,
-  tr: (de) => de,
+  tr: (_de, en) => en,
 })
 
 export function useLanguage(): LanguageContextValue {
