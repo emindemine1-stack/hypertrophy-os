@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { MealSlot, ReviewFoodDraft } from '../types/nutrition'
 import { scaleNutrients } from '../utils/nutritionEngine'
+import { useVisualViewport } from '../utils/useVisualViewport'
 
 interface FoodReviewModalProps {
   title: string
@@ -29,6 +30,7 @@ export function FoodReviewModal({
   onClose,
 }: FoodReviewModalProps) {
   const { tr } = useLanguage()
+  const vp = useVisualViewport()
   const [drafts, setDrafts] = useState<ReviewFoodDraft[]>(initialDrafts)
   const [mealSlot, setMealSlot] = useState<MealSlot>(defaultMealSlot)
 
@@ -70,11 +72,17 @@ export function FoodReviewModal({
       role="dialog"
       aria-modal="true"
       aria-label="1-Tap Food Review"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm p-3"
+      style={{
+        top: vp.offsetTop,
+        height: vp.height,
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: '0.75rem',
+      }}
+      className="fixed inset-x-0 z-50 flex items-start sm:items-center justify-center bg-black/85 backdrop-blur-sm px-3 overflow-hidden"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md n-card p-4 space-y-3.5 animate-sheet max-h-[88vh] flex flex-col"
+        className="w-full max-w-md n-card p-4 space-y-3.5 animate-pop max-h-full flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}

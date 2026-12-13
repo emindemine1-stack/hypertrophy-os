@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
 import { translateMuscle } from '../i18n/translations'
 import type { Exercise, MuscleGroup } from '../types/hypertrophy'
+import { useVisualViewport } from '../utils/useVisualViewport'
 
 const ALL_MUSCLES: MuscleGroup[] = [
   'Brust',
@@ -49,6 +50,7 @@ export function AddExerciseModal({
   onClose,
 }: AddExerciseModalProps) {
   const { lang, tr } = useLanguage()
+  const vp = useVisualViewport()
   const [mode, setMode] = useState<'custom' | 'library'>('custom')
   const [query, setQuery] = useState('')
   const [sets, setSets] = useState(3)
@@ -94,161 +96,88 @@ export function AddExerciseModal({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/85 backdrop-blur-sm p-3"
+      style={{
+        top: vp.offsetTop,
+        height: vp.height,
+        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
+        paddingBottom: '0.75rem',
+      }}
+      className="fixed inset-x-0 z-50 flex items-start sm:items-center justify-center bg-black/85 backdrop-blur-sm px-3 overflow-hidden"
       onClick={onClose}
     >
       <div
-        className="w-full max-w-md n-card p-4 space-y-3.5 animate-sheet max-h-[86vh] overflow-y-auto"
+        className="w-full max-w-md n-card flex flex-col max-h-full overflow-hidden animate-pop"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#FFFFFF]">
-            {title ?? tr('Übung hinzufügen', 'Add exercise')}
-          </h2>
-          <button
-            type="button"
-            aria-label={tr('Schließen', 'Close')}
-            onClick={onClose}
-            className="touch-btn w-8 h-8 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#CCCCCC]"
-          >
-            <X className="w-4 h-4" />
-          </button>
-        </div>
-
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.12]">
-          <button
-            type="button"
-            onClick={() => setMode('custom')}
-            className={`touch-btn h-9 rounded-full text-xs font-semibold ${
-              mode === 'custom' ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#9E9E9E]'
-            }`}
-          >
-            {tr('Manuell anlegen', 'Create custom')}
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('library')}
-            className={`touch-btn h-9 rounded-full text-xs font-semibold ${
-              mode === 'library' ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#9E9E9E]'
-            }`}
-          >
-            {tr('Bibliothek', 'Library')}
-          </button>
-        </div>
-
-        {showTargets && (
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <div className="n-card-soft p-2 space-y-1">
-              <div className="text-[10px] font-medium text-[#8E8E8E]">{tr('Sätze', 'Sets')}</div>
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setSets((s) => Math.max(1, s - 1))}
-                  className="touch-btn w-6 h-6 rounded-full bg-[#242424] text-xs font-bold"
-                >
-                  −
-                </button>
-                <span className="font-tech text-xs font-bold">{sets}</span>
-                <button
-                  type="button"
-                  onClick={() => setSets((s) => Math.min(10, s + 1))}
-                  className="touch-btn w-6 h-6 rounded-full bg-[#242424] text-xs font-bold"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-
-            <div className="n-card-soft p-2 space-y-1">
-              <div className="text-[10px] font-medium text-[#8E8E8E]">
-                {tr('Ziel-Wdh', 'Target reps')}
-              </div>
-              <div className="flex items-center justify-center gap-1 font-tech text-xs font-bold">
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  aria-label={tr('Minimale Wiederholungen', 'Minimum reps')}
-                  value={repsMin}
-                  onChange={(e) =>
-                    setRepsMin(Math.max(1, Number(e.target.value.replace(/[^0-9]/g, '')) || 6))
-                  }
-                  className="w-8 bg-[#000000] rounded-lg text-center py-0.5 text-xs text-[#FFFFFF]"
-                />
-                <span>–</span>
-                <input
-                  type="text"
-                  inputMode="numeric"
-                  aria-label={tr('Maximale Wiederholungen', 'Maximum reps')}
-                  value={repsMax}
-                  onChange={(e) =>
-                    setRepsMax(Math.max(1, Number(e.target.value.replace(/[^0-9]/g, '')) || 10))
-                  }
-                  className="w-8 bg-[#000000] rounded-lg text-center py-0.5 text-xs text-[#FFFFFF]"
-                />
-              </div>
-            </div>
-
-            <div className="n-card-soft p-2 space-y-1">
-              <div className="text-[10px] font-medium text-[#8E8E8E]">{tr('Pause', 'Rest')}</div>
-              <div className="flex items-center justify-between">
-                <button
-                  type="button"
-                  onClick={() => setRestSec((r) => Math.max(30, r - 30))}
-                  className="touch-btn w-6 h-6 rounded-full bg-[#242424] text-xs font-bold"
-                >
-                  −
-                </button>
-                <span className="font-tech text-xs font-bold">{restSec}s</span>
-                <button
-                  type="button"
-                  onClick={() => setRestSec((r) => Math.min(300, r + 30))}
-                  className="touch-btn w-6 h-6 rounded-full bg-[#242424] text-xs font-bold"
-                >
-                  +
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {mode === 'custom' ? (
-          <div className="space-y-2.5">
-            <input
-              type="text"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') handleCreate()
-              }}
-              placeholder={tr(
-                'Übungsname (z. B. Bankdrücken, Latzug)',
-                'Exercise name (e.g. Bench Press, Lat Pulldown)'
-              )}
-              autoFocus
-              className="w-full h-11 px-4 rounded-2xl bg-[#000000] border border-white/[0.15] text-sm text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
-            />
-            <select
-              value={customMuscle}
-              onChange={(e) => setCustomMuscle(e.target.value as MuscleGroup)}
-              className="w-full h-11 px-4 rounded-2xl bg-[#000000] border border-white/[0.15] text-sm text-[#FFFFFF]"
-            >
-              {ALL_MUSCLES.map((m) => (
-                <option key={m} value={m}>
-                  {tr('Muskelgruppe', 'Muscle group')}: {translateMuscle(m, lang)}
-                </option>
-              ))}
-            </select>
+        {/* Fixed Modal Header */}
+        <div className="p-4 pb-3 space-y-3 shrink-0 border-b border-white/[0.08]">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[#FFFFFF]">
+              {title ?? tr('Übung hinzufügen', 'Add exercise')}
+            </h2>
             <button
               type="button"
-              onClick={handleCreate}
-              disabled={!customName.trim()}
-              className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold disabled:opacity-35"
+              aria-label={tr('Schließen', 'Close')}
+              onClick={onClose}
+              className="touch-btn w-8 h-8 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#CCCCCC]"
             >
-              {tr('Hinzufügen', 'Add')}
+              <X className="w-4 h-4" />
             </button>
           </div>
-        ) : (
-          <div className="space-y-2.5">
+
+          <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.12]">
+            <button
+              type="button"
+              onClick={() => setMode('custom')}
+              className={`touch-btn h-9 rounded-full text-xs font-semibold ${
+                mode === 'custom' ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#9E9E9E]'
+              }`}
+            >
+              {tr('Manuell anlegen', 'Create custom')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('library')}
+              className={`touch-btn h-9 rounded-full text-xs font-semibold ${
+                mode === 'library' ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#9E9E9E]'
+              }`}
+            >
+              {tr('Bibliothek', 'Library')}
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Body — Primary Input Always First (Never Hidden Behind Keyboard!) */}
+        <div className="p-4 pt-3 space-y-3 overflow-y-auto flex-1 min-h-0 overscroll-contain">
+          {mode === 'custom' ? (
+            <>
+              <input
+                type="text"
+                value={customName}
+                onChange={(e) => setCustomName(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') handleCreate()
+                }}
+                placeholder={tr(
+                  'Übungsname (z. B. Bankdrücken, Latzug)',
+                  'Exercise name (e.g. Bench Press, Lat Pulldown)'
+                )}
+                className="w-full h-11 px-4 rounded-2xl bg-[#000000] border border-white/[0.18] text-sm text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
+              />
+
+              <select
+                value={customMuscle}
+                onChange={(e) => setCustomMuscle(e.target.value as MuscleGroup)}
+                className="w-full h-11 px-4 rounded-2xl bg-[#000000] border border-white/[0.15] text-sm text-[#FFFFFF]"
+              >
+                {ALL_MUSCLES.map((m) => (
+                  <option key={m} value={m}>
+                    {tr('Muskelgruppe', 'Muscle group')}: {translateMuscle(m, lang)}
+                  </option>
+                ))}
+              </select>
+            </>
+          ) : (
             <div className="relative">
               <Search className="w-4 h-4 text-[#7D7D7D] absolute left-3.5 top-3" />
               <input
@@ -256,11 +185,88 @@ export function AddExerciseModal({
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder={tr('Übung oder Muskel suchen…', 'Search exercise or muscle…')}
-                className="w-full h-10 pl-10 pr-4 rounded-full bg-[#000000] border border-white/[0.15] text-sm text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
+                className="w-full h-10 pl-10 pr-4 rounded-full bg-[#000000] border border-white/[0.18] text-sm text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
               />
             </div>
+          )}
 
-            <div className="space-y-1.5 max-h-60 overflow-y-auto">
+          {showTargets && (
+            <div className="grid grid-cols-3 gap-2 text-center">
+              <div className="n-card-soft p-2 space-y-1">
+                <div className="text-[10px] font-medium text-[#8E8E8E]">{tr('Sätze', 'Sets')}</div>
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setSets((s) => Math.max(1, s - 1))}
+                    className="touch-btn w-6 h-6 rounded-full bg-[#242424] text-xs font-bold"
+                  >
+                    −
+                  </button>
+                  <span className="font-tech text-xs font-bold">{sets}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSets((s) => Math.min(10, s + 1))}
+                    className="touch-btn w-6 h-6 rounded-full bg-[#242424] text-xs font-bold"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+
+              <div className="n-card-soft p-2 space-y-1">
+                <div className="text-[10px] font-medium text-[#8E8E8E]">
+                  {tr('Ziel-Wdh', 'Target reps')}
+                </div>
+                <div className="flex items-center justify-center gap-1 font-tech text-xs font-bold">
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label={tr('Minimale Wiederholungen', 'Minimum reps')}
+                    value={repsMin}
+                    onChange={(e) =>
+                      setRepsMin(Math.max(1, Number(e.target.value.replace(/[^0-9]/g, '')) || 6))
+                    }
+                    className="w-8 bg-[#000000] rounded-lg text-center py-0.5 text-xs text-[#FFFFFF]"
+                  />
+                  <span>–</span>
+                  <input
+                    type="text"
+                    inputMode="numeric"
+                    aria-label={tr('Maximale Wiederholungen', 'Maximum reps')}
+                    value={repsMax}
+                    onChange={(e) =>
+                      setRepsMax(Math.max(1, Number(e.target.value.replace(/[^0-9]/g, '')) || 10))
+                    }
+                    className="w-8 bg-[#000000] rounded-lg text-center py-0.5 text-xs text-[#FFFFFF]"
+                  />
+                </div>
+              </div>
+
+              <div className="n-card-soft p-2 space-y-1">
+                <div className="text-[10px] font-medium text-[#8E8E8E]">{tr('Pause', 'Rest')}</div>
+                <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setRestSec((r) => Math.max(30, r - 30))}
+                    className="touch-btn w-6 h-6 rounded-full bg-[#242424] text-xs font-bold"
+                  >
+                    −
+                  </button>
+                  <span className="font-tech text-xs font-bold">{restSec}s</span>
+                  <button
+                    type="button"
+                    onClick={() => setRestSec((r) => Math.min(300, r + 30))}
+                    className="touch-btn w-6 h-6 rounded-full bg-[#242424] text-xs font-bold"
+                  >
+                    +
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {mode === 'library' && (
+            <div className="space-y-1.5">
               {filtered.map((ex) => (
                 <button
                   key={ex.id}
@@ -282,6 +288,20 @@ export function AddExerciseModal({
                 </button>
               ))}
             </div>
+          )}
+        </div>
+
+        {/* Sticky Submit Footer in Custom Mode (Always Visible Above Keyboard) */}
+        {mode === 'custom' && (
+          <div className="p-3.5 pt-2.5 border-t border-white/[0.08] shrink-0">
+            <button
+              type="button"
+              onClick={handleCreate}
+              disabled={!customName.trim()}
+              className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold disabled:opacity-35"
+            >
+              {tr('Hinzufügen', 'Add')}
+            </button>
           </div>
         )}
       </div>

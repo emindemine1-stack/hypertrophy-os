@@ -64,8 +64,11 @@ import {
   shouldPauseCheckIn,
   trainingFreqToFactor,
 } from './utils/personalEngine'
+import { useKeyboardAutoScroll, useVisualViewport } from './utils/useVisualViewport'
 
 export function App() {
+  useKeyboardAutoScroll()
+  const vp = useVisualViewport()
   const [store, setStore] = useState<HypertrophyStoreState>(() => ({
     ...createTabulaRasaState(),
     language: readStoredLanguage(),
@@ -1304,7 +1307,10 @@ export function App() {
 
   return (
     <LanguageContext.Provider value={langContextValue}>
-      <div className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center">
+      <div
+        className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center"
+        style={vp.isKeyboardOpen ? { paddingBottom: vp.keyboardHeight } : undefined}
+      >
         <div className="w-full max-w-md min-h-screen bg-[#000000] relative sm:border-x sm:border-white/[0.1]">
           {/* Toast Feedback */}
           {toast && (
@@ -1402,8 +1408,8 @@ export function App() {
             />
           )}
 
-          {/* Floating Rest Timer */}
-          {restTimer && activeTab === 'workout' && store.active_workout && (
+          {/* Floating Rest Timer (hidden while soft keyboard is open) */}
+          {!vp.isKeyboardOpen && restTimer && activeTab === 'workout' && store.active_workout && (
             <FloatingRestTimer
               timer={restTimer}
               onAdjust={handleAdjustRest}
@@ -1412,44 +1418,46 @@ export function App() {
             />
           )}
 
-          {/* Bottom Navigation: Strictly 4 Tabs */}
-          <nav
-            aria-label={tr('Hauptnavigation', 'Main navigation')}
-            className="fixed inset-x-0 bottom-0 z-30 flex justify-center bg-[#000000]/94 backdrop-blur-xl border-t border-white/[0.1] pb-safe"
-          >
-            <div className="w-full max-w-md grid grid-cols-4 px-2 pt-1.5">
-              {(
-                [
-                  { id: 'workout', label: 'Workout', icon: Dumbbell },
-                  { id: 'food', label: 'Food', icon: Utensils },
-                  { id: 'volume', label: tr('Volumen', 'Volume'), icon: BarChart3 },
-                  { id: 'personal', label: tr('Profil', 'Profile'), icon: User },
-                ] as const
-              ).map(({ id, label, icon: Icon }) => {
-                const active = activeTab === id
-                return (
-                  <button
-                    key={id}
-                    id={`nav-tab-${id}`}
-                    type="button"
-                    onClick={() => setActiveTab(id)}
-                    className={`touch-btn py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 ${
-                      active ? 'text-[#FFFFFF]' : 'text-[#707070]'
-                    }`}
-                  >
-                    <span
-                      className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
-                        active ? 'bg-white/[0.14]' : 'bg-transparent'
+          {/* Bottom Navigation: Strictly 4 Tabs (hidden while soft keyboard is open) */}
+          {!vp.isKeyboardOpen && (
+            <nav
+              aria-label={tr('Hauptnavigation', 'Main navigation')}
+              className="fixed inset-x-0 bottom-0 z-30 flex justify-center bg-[#000000]/94 backdrop-blur-xl border-t border-white/[0.1] pb-safe"
+            >
+              <div className="w-full max-w-md grid grid-cols-4 px-2 pt-1.5">
+                {(
+                  [
+                    { id: 'workout', label: 'Workout', icon: Dumbbell },
+                    { id: 'food', label: 'Food', icon: Utensils },
+                    { id: 'volume', label: tr('Volumen', 'Volume'), icon: BarChart3 },
+                    { id: 'personal', label: tr('Profil', 'Profile'), icon: User },
+                  ] as const
+                ).map(({ id, label, icon: Icon }) => {
+                  const active = activeTab === id
+                  return (
+                    <button
+                      key={id}
+                      id={`nav-tab-${id}`}
+                      type="button"
+                      onClick={() => setActiveTab(id)}
+                      className={`touch-btn py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 ${
+                        active ? 'text-[#FFFFFF]' : 'text-[#707070]'
                       }`}
                     >
-                      <Icon className="w-[18px] h-[18px]" />
-                    </span>
-                    <span className="text-[11px] font-medium">{label}</span>
-                  </button>
-                )
-              })}
-            </div>
-          </nav>
+                      <span
+                        className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
+                          active ? 'bg-white/[0.14]' : 'bg-transparent'
+                        }`}
+                      >
+                        <Icon className="w-[18px] h-[18px]" />
+                      </span>
+                      <span className="text-[11px] font-medium">{label}</span>
+                    </button>
+                  )
+                })}
+              </div>
+            </nav>
+          )}
         </div>
       </div>
     </LanguageContext.Provider>
