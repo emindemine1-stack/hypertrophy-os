@@ -14,6 +14,7 @@ body {
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', sans-serif;
   overscroll-behavior-y: none;
   color-scheme: dark;
+  -webkit-font-smoothing: antialiased;
 }
 
 .font-tech {
@@ -25,31 +26,50 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
+/* Elevated Nothing OS matte cards with refined hairline contrast */
 .n-card {
-  background: #111111;
-  border: 1px solid rgba(255, 255, 255, 0.13);
-  border-radius: 24px;
+  background: linear-gradient(180deg, #131313 0%, #0E0E0E 100%);
+  border: 1px solid rgba(255, 255, 255, 0.11);
+  border-radius: 26px;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04) inset;
 }
 
 .n-card-soft {
-  background: #161616;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #171717;
+  border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 18px;
 }
 
 .n-divider {
-  border-top: 1px dashed rgba(255, 255, 255, 0.16);
+  border-top: 1px dashed rgba(255, 255, 255, 0.13);
 }
 
 .touch-btn {
-  transition: transform 100ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 120ms ease,
-    border-color 120ms ease, color 120ms ease, opacity 120ms ease;
+  transition: transform 110ms cubic-bezier(0.2, 0.8, 0.2, 1), background-color 140ms ease,
+    border-color 140ms ease, color 140ms ease, opacity 140ms ease;
   user-select: none;
   cursor: pointer;
 }
 
 .touch-btn:active:not(:disabled) {
-  transform: scale(0.95);
+  transform: scale(0.96);
+}
+
+/* Prevent iOS Safari auto-zoom on form inputs */
+input[type="text"],
+input[type="number"],
+textarea,
+select {
+  font-size: 16px;
+}
+
+@media (min-width: 640px) {
+  input[type="text"],
+  input[type="number"],
+  textarea,
+  select {
+    font-size: inherit;
+  }
 }
 
 input[type="number"]::-webkit-inner-spin-button,
@@ -62,18 +82,31 @@ input[type="number"] {
   -moz-appearance: textfield;
 }
 
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
 .pb-safe {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
+  padding-bottom: max(0.85rem, env(safe-area-inset-bottom));
 }
 
 .pt-safe {
+  padding-top: max(0.85rem, env(safe-area-inset-top));
+}
+
+.pt-safe-header {
   padding-top: max(0.75rem, env(safe-area-inset-top));
 }
 
 @keyframes slideUp {
   from {
     opacity: 0;
-    transform: translateY(16px);
+    transform: translateY(18px);
   }
   to {
     opacity: 1;
@@ -82,13 +115,13 @@ input[type="number"] {
 }
 
 .animate-sheet {
-  animation: slideUp 170ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: slideUp 190ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes popIn {
   0% {
     opacity: 0;
-    transform: scale(0.94);
+    transform: scale(0.95);
   }
   100% {
     opacity: 1;
@@ -97,7 +130,7 @@ input[type="number"] {
 }
 
 .animate-pop {
-  animation: popIn 150ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: popIn 160ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @keyframes redPulse {

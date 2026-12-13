@@ -9,7 +9,6 @@ import type {
   SetLog,
   WorkoutLog,
 } from '../types/hypertrophy'
-import { getEffectiveWorkingSets } from '../data/seedData'
 
 export function parseDecimal(value: string): number | null {
   const cleaned = String(value ?? '').trim().replace(',', '.')
@@ -259,9 +258,9 @@ export interface SplitOverlapWarning {
 export function computeWeeklyMuscleVolume(
   program: Program,
   exercises: Exercise[],
-  activeWorkout: WorkoutLog,
-  isDeload: boolean,
-  groupFilter: 'all' | 'isolated' | string = 'all'
+  activeWorkout: WorkoutLog | null,
+  workoutHistory: WorkoutLog[] = [],
+  nowMs: number = 0
 ): MuscleVolumeRow[] {
   const exMap = new Map(exercises.map((e) => [e.id, e]))
   const currentWeek =
@@ -271,7 +270,7 @@ export function computeWeeklyMuscleVolume(
   const ensure = (muscle: MuscleGroup): MuscleVolumeRow => {
     let row = map.get(muscle)
     if (!row) {
-      const target = currentWeek?.volume_targets[muscle] ?? { min: 6, max: 14 }
+      const target = currentWeek?.volume_targets[muscle] ?? { min: 8, max: 16 }
       row = {
         muscle,
         directPlanned: 0,
@@ -280,27 +279,20 @@ export function computeWeeklyMuscleVolume(
         indirectCompleted: 0,
         totalPlanned: 0,
         totalCompleted: 0,
-        targetMin: isDeload ? Math.max(4, Math.round(target.min * 0.8)) : target.min,
-        targetMax: isDeload ? Math.max(6, Math.round(target.max * 0.8)) : target.max,
+        targetMin: target.min,
+        targetMax: target.max,
       }
       map.set(muscle, row)
     }
     return row
   }
 
-  const matchesFilter = (groupId: string | null) => {
-    if (groupFilter === 'all') return true
-    if (groupFilter === 'isolated') return groupId === null
-    return groupId === groupFilter
-  }
-
-  // 1. Planned working sets across filtered weekly split templates (accounting for Deload -20%)
+  // 1. Planned working sets across all manually configured training days
   for (const wk of program.workouts) {
-    if (!matchesFilter(wk.group_id)) continue
     for (const te of wk.exercises) {
       const ex = exMap.get(te.exercise_id)
       if (!ex) continue
-      const workingCount = getEffectiveWorkingSets(te.working_sets, isDeload)
+      const workingCount = Math.max(0, te.working_sets)
       const primary = ensure(ex.primary_muscle)
       primary.directPlanned += workingCount
       for (const sec of ex.secondary_muscles) {
@@ -310,10 +302,19 @@ export function computeWeeklyMuscleVolume(
     }
   }
 
-  // 2. Live completed working sets from the current active workout (STRICTLY set_type === 'working')
-  const activeTemplate = program.workouts.find((w) => w.id === activeWorkout.workout_template_id)
-  if (!activeTemplate || matchesFilter(activeTemplate.group_id)) {
-    for (const exLog of activeWorkout.exercises) {
+  // 2. Completed working sets from active workout + last 7 days of logged history
+  const sevenDaysMs = 7 * 24 * 60 * 60 * 1000
+  const recentLogs: WorkoutLog[] = []
+  if (activeWorkout) recentLogs.push(activeWorkout)
+  for (const log of workoutHistory) {
+    const ts = log.finished_at ?? log.started_at
+    if (nowMs <= 0 || nowMs - ts <= sevenDaysMs) {
+      recentLogs.push(log)
+    }
+  }
+
+  for (const log of recentLogs) {
+    for (const exLog of log.exercises) {
       const ex = exMap.get(exLog.exercise_id)
       if (!ex) continue
       const completedWorking = exLog.sets.filter(
@@ -337,7 +338,7 @@ export function computeWeeklyMuscleVolume(
     totalCompleted: Math.round((r.directCompleted + r.indirectCompleted) * 10) / 10,
   }))
 
-  return rows.sort((a, b) => b.totalPlanned - a.totalPlanned)
+  return rows.sort((a, b) => b.totalPlanned - a.totalPlanned || b.totalCompleted - a.totalCompleted)
 }
 
 export function detectSplitOverlaps(

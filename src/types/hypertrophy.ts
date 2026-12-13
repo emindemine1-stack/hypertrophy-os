@@ -97,6 +97,7 @@ export interface TemplateExercise {
   last_set_technique?: TechniqueType
   intra_rest_sec?: number
   rest_sec_override?: number
+  note?: string
 }
 
 export interface WorkoutGroup {
@@ -107,8 +108,8 @@ export interface WorkoutGroup {
 
 export interface WorkoutTemplate {
   id: string
-  group_id: string | null // null = Isolierter / eigenständiger Trainingstag
-  day_index: number // 1 = Mon, 2 = Tue, ... for overlap detection
+  group_id: string | null
+  day_index: number
   day_label: string
   name: string
   exercises: TemplateExercise[]
@@ -129,8 +130,8 @@ export interface Program {
 export interface ReadinessCheck {
   id: string
   timestamp: number
-  sleep_cycles: 3 | 4 | 5 // 3 = <=3 cycles (<=4.5h), 4 = 4 cycles (6h), 5 = 5+ cycles (7.5h+)
-  soreness_level: 1 | 2 | 3 // 1 = Frisch, 2 = Moderat, 3 = Stark
+  sleep_cycles: 3 | 4 | 5
+  soreness_level: 1 | 2 | 3
   joint_pain_flag: boolean
 }
 
@@ -144,17 +145,17 @@ export interface DropsetSubLog {
 export interface SetLog {
   id: string
   set_type: SetType
-  set_index: number // 1-based within its set_type group
+  set_index: number
   rep_format: RepFormat
   technique_type: TechniqueType
   intra_rest_sec?: number
   weight: string
-  reps: string // reps, seconds, strides, or 21s count depending on rep_format
+  reps: string
   completed: boolean
   completed_at?: number
-  rpe_actual: number | null // 6.0 to 13.0
+  rpe_actual: number | null
   is_last_set: boolean
-  lsrpe: number | null // Last Set RPE (6.0 to 13.0)
+  lsrpe: number | null
   dropset?: DropsetSubLog
 }
 
@@ -169,6 +170,7 @@ export interface ExerciseLog {
   target_reps_max: number
   target_rpe: number
   rest_sec: number
+  note?: string
   sets: SetLog[]
   lsrpe: number | null
 }
@@ -196,11 +198,11 @@ export interface MacroProfile {
   height_cm: number
   age: number
   sex: BiologicalSex
-  activity_factor: number // 1.35 to 1.75
+  activity_factor: number
   goal: MacroGoal
-  plateau_active: boolean // Triggers 10% plateau adjustment (5% kcal / 5% activity)
-  protein_per_kg: number // e.g. 2.1 g/kg
-  fat_per_kg: number // e.g. 0.8 g/kg
+  plateau_active: boolean
+  protein_per_kg: number
+  fat_per_kg: number
 }
 
 import type { NutritionState } from './nutrition'
@@ -210,13 +212,14 @@ import type { UserProfile } from './personal'
 
 export interface HypertrophyStoreState {
   version: number
+  onboarding_completed?: boolean
   program: Program
   exercises: Exercise[]
-  active_workout: WorkoutLog
+  active_workout: WorkoutLog | null
   workout_history: WorkoutLog[]
   macro_profile: MacroProfile
   nutrition?: NutritionState
   user_profile?: UserProfile
 }
 
-export type MainViewTab = 'workout' | 'food' | 'volume' | 'macros' | 'personal'
+export type MainViewTab = 'workout' | 'food' | 'volume' | 'personal'

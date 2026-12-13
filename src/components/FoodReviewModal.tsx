@@ -13,11 +13,10 @@ interface FoodReviewModalProps {
 }
 
 const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
-  { id: 'fruehstueck', label: 'FRÜHSTÜCK' },
-  { id: 'mittag', label: 'MITTAG' },
-  { id: 'abend', label: 'ABEND' },
-  { id: 'snack', label: 'SNACK' },
-  { id: 'intra_workout', label: 'INTRA' },
+  { id: 'fruehstueck', label: 'Frühstück' },
+  { id: 'mittag', label: 'Mittag' },
+  { id: 'abend', label: 'Abend' },
+  { id: 'snack', label: 'Snack' },
 ]
 
 const SOURCE_LABELS: Record<string, string> = {

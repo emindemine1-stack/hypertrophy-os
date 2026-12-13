@@ -3,8 +3,8 @@ import type { HypertrophyStoreState } from '../types/hypertrophy'
 const DB_NAME = 'hypertrophy_os_idb'
 const DB_VERSION = 1
 const STORE_NAME = 'app_state'
-const STATE_KEY = 'primary_v1'
-const FALLBACK_LS_KEY = 'hypertrophy_os_fallback_v1'
+const STATE_KEY = 'primary_v2'
+const FALLBACK_LS_KEY = 'hypertrophy_os_fallback_v2'
 
 function openDatabase(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -71,6 +71,26 @@ export async function savePersistedState(state: HypertrophyStoreState): Promise<
   }
 }
 
+export async function clearPersistedState(): Promise<void> {
+  try {
+    window.localStorage.removeItem(FALLBACK_LS_KEY)
+  } catch {
+    // ignore
+  }
+  try {
+    const db = await openDatabase()
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE_NAME, 'readwrite')
+      tx.objectStore(STORE_NAME).delete(STATE_KEY)
+      tx.oncomplete = () => resolve()
+      tx.onerror = () => reject(tx.error)
+    })
+    db.close()
+  } catch {
+    // ignore
+  }
+}
+
 export function exportStateJson(state: HypertrophyStoreState): void {
   const blob = new Blob(
     [
@@ -94,4 +114,29 @@ export function exportStateJson(state: HypertrophyStoreState): void {
   a.click()
   document.body.removeChild(a)
   URL.revokeObjectURL(url)
+}
+
+export function parseImportedBackupJson(rawText: string): HypertrophyStoreState | null {
+  try {
+    const parsed = JSON.parse(rawText) as { state?: HypertrophyStoreState } | HypertrophyStoreState
+    const candidate =
+      parsed && typeof parsed === 'object' && 'state' in parsed && parsed.state
+        ? parsed.state
+        : (parsed as HypertrophyStoreState)
+    if (
+      candidate &&
+      typeof candidate === 'object' &&
+      candidate.program &&
+      Array.isArray(candidate.exercises)
+    ) {
+      return {
+        ...candidate,
+        active_workout: candidate.active_workout ?? null,
+        onboarding_completed: true,
+      }
+    }
+    return null
+  } catch {
+    return null
+  }
 }

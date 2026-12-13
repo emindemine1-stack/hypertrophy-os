@@ -1,36 +1,34 @@
-import {
-  AlertTriangle,
-  BarChart3,
-  Download,
-  Dumbbell,
-  Flame,
-  RotateCcw,
-  User,
-  Utensils,
-} from 'lucide-react'
+import { BarChart3, Dumbbell, User, Utensils } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { ExerciseCard } from './components/ExerciseCard'
 import { FloatingRestTimer, type ActiveRestState } from './components/FloatingRestTimer'
 import { FoodLogView } from './components/FoodLogView'
-import { MacroCalculatorView } from './components/MacroCalculatorView'
+import { OnboardingSetupView } from './components/OnboardingSetupView'
 import { PersonalTabView } from './components/PersonalTabView'
-import { PreSessionBar } from './components/PreSessionBar'
-import { RpePickerModal } from './components/RpePickerModal'
 import { VolumeOverviewView } from './components/VolumeOverviewView'
+import { WorkoutView } from './components/WorkoutView'
 import { createInitialNutritionState, getTodayIso } from './data/nutritionSeed'
 import { createInitialUserProfile } from './data/personalSeed'
 import {
-  buildActiveWorkoutFromTemplate,
-  createInitialStoreState,
-} from './data/seedData'
-import { exportStateJson, loadPersistedState, savePersistedState } from './db/indexedDb'
+  buildCleanWorkoutLog,
+  buildUserStateFromOnboarding,
+  createTabulaRasaState,
+  type OnboardingPayload,
+} from './data/tabulaRasa'
+import {
+  clearPersistedState,
+  exportStateJson,
+  loadPersistedState,
+  parseImportedBackupJson,
+  savePersistedState,
+} from './db/indexedDb'
 import type {
+  Exercise,
   HypertrophyStoreState,
+  MacroProfile,
   MainViewTab,
-  MuscleGroup,
-  PeriodizationType,
-  ReadinessCheck,
   SetLog,
+  TemplateExercise,
+  WorkoutTemplate,
 } from './types/hypertrophy'
 import type {
   ExpenditureGoal,
@@ -42,24 +40,12 @@ import type {
 import type {
   CoachingMode,
   DailyNeatLevel,
-  ExercisePreference,
-  IntraWorkoutPreset,
   MacroPreference,
-  MainLiftKey,
   NutritionContextFlags,
   PersonalNutritionGoal,
-  RecoveryLogEntry,
 } from './types/personal'
 import { playDigitalBlip, unlockAudio, vibrateDevice } from './utils/audioFeedback'
-import {
-  calcDropsetWeight,
-  countSessionWorkingSets,
-  formatClock,
-  formatInputWeight,
-  formatWeight,
-  getPreviousWorkingSet,
-  parseDecimal,
-} from './utils/hypertrophyEngine'
+import { formatInputWeight, parseDecimal } from './utils/hypertrophyEngine'
 import {
   computeAdaptiveExpenditure,
   createWeeklyCheckIn,
@@ -68,8 +54,6 @@ import {
 } from './utils/nutritionEngine'
 import {
   computeProfileMacros,
-  createIntraLogEntry,
-  estimate1RM,
   expenditureGoalToPersonalGoal,
   generateHabitsBackfill,
   neatLevelToFactor,
@@ -79,41 +63,29 @@ import {
 } from './utils/personalEngine'
 
 export function App() {
-  const [store, setStore] = useState<HypertrophyStoreState>(() => createInitialStoreState())
+  const [store, setStore] = useState<HypertrophyStoreState>(() => createTabulaRasaState())
   const [hydrated, setHydrated] = useState(false)
   const [activeTab, setActiveTab] = useState<MainViewTab>('workout')
   const [nowTick, setNowTick] = useState(() => Date.now())
   const [restTimer, setRestTimer] = useState<ActiveRestState | null>(null)
-  const [rpeModal, setRpeModal] = useState<{
-    exLogId: string
-    setId: string
-    isLastSet: boolean
-  } | null>(null)
-  const [toast, setToast] = useState<{ msg: string; tone: 'red' | 'neutral' } | null>(null)
+  const [toast, setToast] = useState<string | null>(null)
 
-  const showToast = useCallback((msg: string, tone: 'red' | 'neutral' = 'red') => {
-    setToast({ msg, tone })
-    window.setTimeout(() => setToast(null), 2800)
+  const showToast = useCallback((msg: string) => {
+    setToast(msg)
+    window.setTimeout(() => setToast(null), 2600)
   }, [])
 
-  // Load persisted IndexedDB state on mount (migrating older saved states cleanly)
+  // Load persisted IndexedDB state on mount
   useEffect(() => {
     let mounted = true
     loadPersistedState().then((loaded) => {
-      if (mounted && loaded && loaded.program && loaded.active_workout) {
-        const fallback = createInitialStoreState()
-        const groups = Array.isArray(loaded.program.workout_groups)
-          ? loaded.program.workout_groups
-          : fallback.program.workout_groups
-        const workouts = loaded.program.workouts.map((w) => ({
-          ...w,
-          group_id: w.group_id !== undefined ? w.group_id : groups[0]?.id ?? null,
-        }))
+      if (mounted && loaded && loaded.program) {
         const nutrition = loaded.nutrition ?? createInitialNutritionState()
         const userProfile = loaded.user_profile ?? createInitialUserProfile(nutrition.weight_logs)
         setStore({
           ...loaded,
-          program: { ...loaded.program, workout_groups: groups, workouts },
+          onboarding_completed: loaded.onboarding_completed ?? true,
+          active_workout: loaded.active_workout ?? null,
           nutrition,
           user_profile: userProfile,
         })
@@ -131,24 +103,24 @@ export function App() {
     void savePersistedState(store)
   }, [store, hydrated])
 
-  // Total Training Time clock
+  // Active workout clock tick
   useEffect(() => {
     const id = window.setInterval(() => setNowTick(Date.now()), 1000)
     return () => window.clearInterval(id)
   }, [])
 
   // Wall-clock Rest Timer
-  const isRestTicking = Boolean(restTimer && !restTimer.paused && !restTimer.isSupersetTransition)
+  const isRestTicking = Boolean(restTimer && !restTimer.paused)
   useEffect(() => {
     if (!isRestTicking) return
     const id = window.setInterval(() => {
       setRestTimer((prev) => {
-        if (!prev || prev.paused || prev.isSupersetTransition) return prev
+        if (!prev || prev.paused) return prev
         const remaining = Math.ceil((prev.endAt - Date.now()) / 1000)
         if (remaining <= 0) {
           playDigitalBlip(true)
           vibrateDevice([220, 100, 220])
-          showToast(`PAUSE VORBEI // ${prev.exerciseName}`)
+          showToast(`Pause vorbei · ${prev.exerciseName}`)
           return null
         }
         if (remaining === prev.remainingSeconds) return prev
@@ -163,112 +135,226 @@ export function App() {
     [store.exercises]
   )
 
-  const currentWeek =
-    store.program.weeks.find((w) => w.week_number === store.program.current_week_number) ??
-    store.program.weeks[0]
+  const elapsedSec = store.active_workout
+    ? Math.max(0, Math.floor((nowTick - store.active_workout.started_at) / 1000))
+    : 0
 
-  const isDeload = store.active_workout.is_deload
-  const workingCounts = countSessionWorkingSets(store.active_workout)
-  const elapsedSec = Math.max(0, Math.floor((nowTick - store.active_workout.started_at) / 1000))
+  // --- Onboarding & Backup Handlers ---
 
-  // Toggle Deload live: recalculates working sets (-20%) on current active workout immediately!
-  const handleToggleDeload = useCallback(() => {
-    setStore((prev) => {
-      const nextDeload = !prev.active_workout.is_deload
-      const tpl =
-        prev.program.workouts.find((w) => w.id === prev.active_workout.workout_template_id) ??
-        prev.program.workouts[0]
-      const rebuilt = buildActiveWorkoutFromTemplate(
-        prev.program,
-        tpl,
-        prev.exercises,
-        prev.program.current_week_number,
-        nextDeload
-      )
-      return {
-        ...prev,
-        active_workout: {
-          ...rebuilt,
-          started_at: prev.active_workout.started_at,
-          readiness: prev.active_workout.readiness,
-        },
-        program: {
-          ...prev.program,
-          weeks: prev.program.weeks.map((w) =>
-            w.week_number === prev.program.current_week_number
-              ? { ...w, is_deload: nextDeload }
-              : w
-          ),
-        },
+  const handleCompleteOnboarding = useCallback(
+    (payload: OnboardingPayload) => {
+      const next = buildUserStateFromOnboarding(payload)
+      setStore(next)
+      setRestTimer(null)
+      setActiveTab('workout')
+      showToast('Profil eingerichtet')
+    },
+    [showToast]
+  )
+
+  const handleImportBackup = useCallback(
+    (rawJson: string) => {
+      const parsed = parseImportedBackupJson(rawJson)
+      if (!parsed) {
+        showToast('Ungültige Backup-Datei')
+        return
       }
-    })
-  }, [])
+      const nutrition = parsed.nutrition ?? createInitialNutritionState()
+      const userProfile = parsed.user_profile ?? createInitialUserProfile(nutrition.weight_logs)
+      setStore({
+        ...parsed,
+        onboarding_completed: true,
+        active_workout: parsed.active_workout ?? null,
+        nutrition,
+        user_profile: userProfile,
+      })
+      setRestTimer(null)
+      showToast('Backup wiederhergestellt')
+    },
+    [showToast]
+  )
 
-  const handleSelectWeek = useCallback((weekNumber: number) => {
-    setStore((prev) => {
-      const week = prev.program.weeks.find((w) => w.week_number === weekNumber)
-      if (!week) return prev
-      const tpl =
-        prev.program.workouts.find((w) => w.id === prev.active_workout.workout_template_id) ??
-        prev.program.workouts[0]
-      const rebuilt = buildActiveWorkoutFromTemplate(
-        prev.program,
-        tpl,
-        prev.exercises,
-        week.week_number,
-        week.is_deload
-      )
-      return {
-        ...prev,
-        program: { ...prev.program, current_week_number: weekNumber },
-        active_workout: {
-          ...rebuilt,
-          readiness: prev.active_workout.readiness,
-        },
-      }
-    })
-  }, [])
-
-  const handleSelectWorkoutTemplate = useCallback((templateId: string) => {
-    setStore((prev) => {
-      const tpl = prev.program.workouts.find((w) => w.id === templateId)
-      if (!tpl) return prev
-      const rebuilt = buildActiveWorkoutFromTemplate(
-        prev.program,
-        tpl,
-        prev.exercises,
-        prev.program.current_week_number,
-        prev.active_workout.is_deload
-      )
-      return {
-        ...prev,
-        active_workout: {
-          ...rebuilt,
-          readiness: prev.active_workout.readiness,
-        },
-      }
-    })
+  const handleResetTabulaRasa = useCallback(() => {
+    void clearPersistedState()
+    setStore(createTabulaRasaState())
     setRestTimer(null)
     setActiveTab('workout')
-  }, [])
+    showToast('Daten zurückgesetzt')
+  }, [showToast])
 
-  const handleUpdateReadiness = useCallback((next: ReadinessCheck) => {
+  // --- Manual Split & Training Day Management ---
+
+  const handleCreateDay = useCallback(
+    (name: string) => {
+      const trimmed = name.trim()
+      if (!trimmed) return
+      setStore((prev) => {
+        const nextIdx = prev.program.workouts.length + 1
+        const newDay: WorkoutTemplate = {
+          id: `wk_${Date.now().toString(36)}`,
+          group_id: null,
+          day_index: nextIdx,
+          day_label: `Tag ${nextIdx}`,
+          name: trimmed,
+          exercises: [],
+        }
+        return {
+          ...prev,
+          program: {
+            ...prev.program,
+            workouts: [...prev.program.workouts, newDay],
+          },
+        }
+      })
+      showToast(`Trainingstag „${trimmed}“ angelegt`)
+    },
+    [showToast]
+  )
+
+  const handleRenameDay = useCallback((dayId: string, name: string) => {
     setStore((prev) => ({
       ...prev,
-      active_workout: { ...prev.active_workout, readiness: next },
+      program: {
+        ...prev.program,
+        workouts: prev.program.workouts.map((w) => (w.id === dayId ? { ...w, name } : w)),
+      },
+      active_workout:
+        prev.active_workout && prev.active_workout.workout_template_id === dayId
+          ? { ...prev.active_workout, workout_name: name }
+          : prev.active_workout,
     }))
   }, [])
 
-  const handleUpdateSet = useCallback(
-    (exLogId: string, setId: string, updater: (s: SetLog) => SetLog) => {
+  const handleMoveDay = useCallback((dayId: string, direction: 'up' | 'down') => {
+    setStore((prev) => {
+      const list = [...prev.program.workouts]
+      const idx = list.findIndex((w) => w.id === dayId)
+      if (idx === -1) return prev
+      const target = direction === 'up' ? idx - 1 : idx + 1
+      if (target < 0 || target >= list.length) return prev
+      ;[list[idx], list[target]] = [list[target], list[idx]]
+      const reindexed = list.map((w, i) => ({
+        ...w,
+        day_index: i + 1,
+        day_label: `Tag ${i + 1}`,
+      }))
+      return {
+        ...prev,
+        program: { ...prev.program, workouts: reindexed },
+      }
+    })
+  }, [])
+
+  const handleDeleteDay = useCallback(
+    (dayId: string) => {
       setStore((prev) => ({
         ...prev,
-        active_workout: {
-          ...prev.active_workout,
-          exercises: prev.active_workout.exercises.map((ex) =>
-            ex.id === exLogId
-              ? { ...ex, sets: ex.sets.map((s) => (s.id === setId ? updater(s) : s)) }
-              : ex
+        program: {
+          ...prev.program,
+          workouts: prev.program.workouts
+            .filter((w) => w.id !== dayId)
+            .map((w, i) => ({ ...w, day_index: i + 1, day_label: `Tag ${i + 1}` })),
+        },
+        active_workout:
+          prev.active_workout && prev.active_workout.workout_template_id === dayId
+            ? null
+            : prev.active_workout,
+      }))
+      showToast('Trainingstag gelöscht')
+    },
+    [showToast]
+  )
+
+  const handleAddExerciseToDay = useCallback(
+    (
+      dayId: string,
+      exerciseId: string,
+      sets: number,
+      repsMin: number,
+      repsMax: number,
+      restSec: number
+    ) => {
+      const newTe: TemplateExercise = {
+        id: `te_${Date.now().toString(36)}`,
+        exercise_id: exerciseId,
+        superset_badge: null,
+        warmup_sets: 0,
+        feeder_sets: 0,
+        working_sets: Math.max(1, sets),
+        rep_format: 'range',
+        target_reps_min: repsMin,
+        target_reps_max: repsMax,
+        target_rpe: 8,
+        technique_type: 'standard',
+        rest_sec_override: restSec,
+      }
+      setStore((prev) => ({
+        ...prev,
+        program: {
+          ...prev.program,
+          workouts: prev.program.workouts.map((w) =>
+            w.id === dayId ? { ...w, exercises: [...w.exercises, newTe] } : w
+          ),
+        },
+      }))
+      showToast('Übung hinzugefügt')
+    },
+    [showToast]
+  )
+
+  const handleCreateExerciseAndAddToDay = useCallback(
+    (
+      dayId: string,
+      exercise: Exercise,
+      sets: number,
+      repsMin: number,
+      repsMax: number,
+      restSec: number
+    ) => {
+      const newTe: TemplateExercise = {
+        id: `te_${Date.now().toString(36)}`,
+        exercise_id: exercise.id,
+        superset_badge: null,
+        warmup_sets: 0,
+        feeder_sets: 0,
+        working_sets: Math.max(1, sets),
+        rep_format: 'range',
+        target_reps_min: repsMin,
+        target_reps_max: repsMax,
+        target_rpe: 8,
+        technique_type: 'standard',
+        rest_sec_override: restSec,
+      }
+      setStore((prev) => ({
+        ...prev,
+        exercises: [...prev.exercises, exercise],
+        program: {
+          ...prev.program,
+          workouts: prev.program.workouts.map((w) =>
+            w.id === dayId ? { ...w, exercises: [...w.exercises, newTe] } : w
+          ),
+        },
+      }))
+      showToast(`${exercise.name} hinzugefügt`)
+    },
+    [showToast]
+  )
+
+  const handleUpdateDayExercise = useCallback(
+    (dayId: string, templateExerciseId: string, patch: Partial<TemplateExercise>) => {
+      setStore((prev) => ({
+        ...prev,
+        program: {
+          ...prev.program,
+          workouts: prev.program.workouts.map((w) =>
+            w.id === dayId
+              ? {
+                  ...w,
+                  exercises: w.exercises.map((te) =>
+                    te.id === templateExerciseId ? { ...te, ...patch } : te
+                  ),
+                }
+              : w
           ),
         },
       }))
@@ -276,541 +362,587 @@ export function App() {
     []
   )
 
-  const handleToggleSetComplete = useCallback(
-    (exLogId: string, set: SetLog, prevSet: SetLog | null) => {
-      unlockAudio()
-      const nextCompleted = !set.completed
-      const exLog = store.active_workout.exercises.find((e) => e.id === exLogId)
-      if (!exLog) return
-      const exercise = exerciseMap.get(exLog.exercise_id)
-
-      // Auto-fill from previous week if empty when checking off
-      let nextWeight = set.weight
-      let nextReps = set.reps
-      if (nextCompleted) {
-        if (!nextWeight.trim() && prevSet) nextWeight = prevSet.weight
-        if (!nextReps.trim() && prevSet) nextReps = prevSet.reps
-      }
-
-      const parsedW = parseDecimal(nextWeight) ?? 0
-      const dropSuggested = set.technique_type === 'dropset' ? calcDropsetWeight(parsedW) : 0
-
-      handleUpdateSet(exLogId, set.id, (prev) => ({
-        ...prev,
-        weight: nextWeight,
-        reps: nextReps,
-        completed: nextCompleted,
-        completed_at: nextCompleted ? Date.now() : undefined,
-        dropset:
-          prev.technique_type === 'dropset'
-            ? {
-                suggested_weight: dropSuggested,
-                weight: prev.dropset?.weight || (dropSuggested > 0 ? formatInputWeight(dropSuggested) : ''),
-                reps: prev.dropset?.reps ?? '',
-                completed: prev.dropset?.completed ?? false,
-              }
-            : prev.dropset,
-      }))
-
-      if (!nextCompleted) return
-      vibrateDevice(16)
-
-      // ONLY working sets trigger Rest Timer + LSRPE Prompt
-      if (set.set_type === 'working') {
-        const isSupersetA1 = exLog.superset_badge === 'A1' || exLog.superset_badge === 'B1' || exLog.rest_sec === 0
-
-        // Determine Next Target Weight hint for the Floating Rest Timer
-        let nextTargetHint: string | null = null
-        if (isSupersetA1) {
-          const exIdx = store.active_workout.exercises.findIndex((e) => e.id === exLogId)
-          const partner = store.active_workout.exercises[exIdx + 1]
-          if (partner) {
-            const partnerEx = exerciseMap.get(partner.exercise_id)
-            const partnerPrev = getPreviousWorkingSet(store.workout_history, partner.exercise_id, set.set_index)
-            if (partnerEx && partnerPrev) {
-              nextTargetHint = `${partnerEx.name}: ${formatWeight(parseDecimal(partnerPrev.weight) ?? 0)} kg × ${partnerPrev.reps}`
-            } else if (partnerEx) {
-              nextTargetHint = `${partnerEx.name} (${partner.target_reps_min}–${partner.target_reps_max})`
-            }
-          }
-        } else {
-          const nextW = parseDecimal(nextWeight) ?? (prevSet ? parseDecimal(prevSet.weight) ?? 0 : 0)
-          nextTargetHint =
-            nextW > 0
-              ? `${formatWeight(nextW)} kg × ${exLog.target_reps_min}–${exLog.target_reps_max} @ RPE ${exLog.target_rpe}`
-              : `${exLog.target_reps_min}–${exLog.target_reps_max} @ RPE ${exLog.target_rpe}`
-        }
-
-        setRestTimer({
-          exerciseName: exercise?.name ?? 'Übung',
-          totalSeconds: isSupersetA1 ? 0 : exLog.rest_sec,
-          remainingSeconds: isSupersetA1 ? 0 : exLog.rest_sec,
-          endAt: Date.now() + (isSupersetA1 ? 0 : exLog.rest_sec) * 1000,
-          paused: false,
-          isSupersetTransition: isSupersetA1,
-          nextTargetHint,
-        })
-
-        // Automatic LSRPE prompt when checking the final working set
-        if (set.is_last_set) {
-          setRpeModal({ exLogId, setId: set.id, isLastSet: true })
-        }
-      }
-    },
-    [store.active_workout.exercises, store.workout_history, exerciseMap, handleUpdateSet]
-  )
-
-  const handleSelectRpe = useCallback(
-    (rpeValue: number) => {
-      if (!rpeModal) return
-      const { exLogId, setId, isLastSet } = rpeModal
+  const handleMoveDayExercise = useCallback(
+    (dayId: string, templateExerciseId: string, direction: 'up' | 'down') => {
       setStore((prev) => ({
         ...prev,
-        active_workout: {
-          ...prev.active_workout,
-          exercises: prev.active_workout.exercises.map((ex) => {
-            if (ex.id !== exLogId) return ex
-            return {
-              ...ex,
-              lsrpe: isLastSet ? rpeValue : ex.lsrpe,
-              sets: ex.sets.map((s) =>
-                s.id === setId
-                  ? {
-                      ...s,
-                      rpe_actual: rpeValue,
-                      lsrpe: isLastSet ? rpeValue : s.lsrpe,
-                    }
-                  : s
-              ),
-            }
+        program: {
+          ...prev.program,
+          workouts: prev.program.workouts.map((w) => {
+            if (w.id !== dayId) return w
+            const list = [...w.exercises]
+            const idx = list.findIndex((te) => te.id === templateExerciseId)
+            if (idx === -1) return w
+            const target = direction === 'up' ? idx - 1 : idx + 1
+            if (target < 0 || target >= list.length) return w
+            ;[list[idx], list[target]] = [list[target], list[idx]]
+            return { ...w, exercises: list }
           }),
         },
       }))
-      if (isDeload && rpeValue >= 9.5) {
-        showToast('DELOAD-WARNUNG // RPE ≥ 9,5 VERMEIDEN')
-      }
-      setRpeModal(null)
     },
-    [rpeModal, isDeload, showToast]
+    []
   )
 
-  const handleAddWorkingSet = useCallback((exLogId: string) => {
+  const handleDeleteDayExercise = useCallback((dayId: string, templateExerciseId: string) => {
     setStore((prev) => ({
       ...prev,
-      active_workout: {
-        ...prev.active_workout,
-        exercises: prev.active_workout.exercises.map((ex) => {
-          if (ex.id !== exLogId) return ex
-          const working = ex.sets.filter((s) => s.set_type === 'working')
-          const last = working[working.length - 1]
-          const nextIdx = working.length + 1
-          const updatedOld = ex.sets.map((s) =>
-            s.set_type === 'working' ? { ...s, is_last_set: false } : s
-          )
-          const newSet: SetLog = {
-            id: `${ex.id}_wk_extra_${Date.now().toString(36)}`,
-            set_type: 'working',
-            set_index: nextIdx,
-            rep_format: last?.rep_format ?? 'range',
-            technique_type: 'standard',
-            weight: last?.weight ?? '',
-            reps: last?.reps ?? '',
-            completed: false,
-            rpe_actual: null,
-            is_last_set: true,
-            lsrpe: null,
-          }
-          return { ...ex, sets: [...updatedOld, newSet] }
-        }),
+      program: {
+        ...prev.program,
+        workouts: prev.program.workouts.map((w) =>
+          w.id === dayId
+            ? { ...w, exercises: w.exercises.filter((te) => te.id !== templateExerciseId) }
+            : w
+        ),
       },
     }))
   }, [])
 
-  const handleSwapExercise = useCallback(
-    (exLogId: string, newExerciseId: string) => {
-      const targetEx = exerciseMap.get(newExerciseId)
-      if (!targetEx) return
-      setStore((prev) => ({
+  // --- Active Workout Execution Handlers ---
+
+  const handleStartWorkout = useCallback((dayId: string) => {
+    unlockAudio()
+    setRestTimer(null)
+    setStore((prev) => {
+      const tpl = prev.program.workouts.find((w) => w.id === dayId)
+      if (!tpl) return prev
+      const log = buildCleanWorkoutLog(prev.program.id, tpl, prev.exercises, prev.workout_history)
+      return { ...prev, active_workout: log }
+    })
+  }, [])
+
+  const handleFinishWorkout = useCallback(() => {
+    setRestTimer(null)
+    setStore((prev) => {
+      if (!prev.active_workout) return prev
+      const finished = { ...prev.active_workout, finished_at: Date.now() }
+      return {
+        ...prev,
+        workout_history: [finished, ...prev.workout_history],
+        active_workout: null,
+      }
+    })
+    showToast('Workout gespeichert')
+  }, [showToast])
+
+  const handleDiscardWorkout = useCallback(() => {
+    setRestTimer(null)
+    setStore((prev) => ({ ...prev, active_workout: null }))
+    showToast('Workout verworfen')
+  }, [showToast])
+
+  const handleUpdateSetField = useCallback(
+    (exLogId: string, setId: string, field: 'weight' | 'reps', value: string) => {
+      setStore((prev) => {
+        if (!prev.active_workout) return prev
+        return {
+          ...prev,
+          active_workout: {
+            ...prev.active_workout,
+            exercises: prev.active_workout.exercises.map((ex) =>
+              ex.id !== exLogId
+                ? ex
+                : {
+                    ...ex,
+                    sets: ex.sets.map((s) => (s.id === setId ? { ...s, [field]: value } : s)),
+                  }
+            ),
+          },
+        }
+      })
+    },
+    []
+  )
+
+  const handleStepSetField = useCallback(
+    (exLogId: string, setId: string, field: 'weight' | 'reps', delta: number) => {
+      setStore((prev) => {
+        if (!prev.active_workout) return prev
+        return {
+          ...prev,
+          active_workout: {
+            ...prev.active_workout,
+            exercises: prev.active_workout.exercises.map((ex) =>
+              ex.id !== exLogId
+                ? ex
+                : {
+                    ...ex,
+                    sets: ex.sets.map((s) => {
+                      if (s.id !== setId) return s
+                      const cur = parseDecimal(s[field]) ?? 0
+                      const next = Math.max(0, Math.round((cur + delta) * 100) / 100)
+                      return {
+                        ...s,
+                        [field]: field === 'weight' ? formatInputWeight(next) : String(Math.round(next)),
+                      }
+                    }),
+                  }
+            ),
+          },
+        }
+      })
+    },
+    []
+  )
+
+  const handleToggleSetComplete = useCallback(
+    (exLogId: string, setId: string) => {
+      unlockAudio()
+      if (!store.active_workout) return
+      const targetEx = store.active_workout.exercises.find((e) => e.id === exLogId)
+      const targetSet = targetEx?.sets.find((s) => s.id === setId)
+      if (!targetEx || !targetSet) return
+
+      const becomingCompleted = !targetSet.completed
+      const exMeta = exerciseMap.get(targetEx.exercise_id)
+
+      setStore((prev) => {
+        if (!prev.active_workout) return prev
+        return {
+          ...prev,
+          active_workout: {
+            ...prev.active_workout,
+            exercises: prev.active_workout.exercises.map((ex) =>
+              ex.id !== exLogId
+                ? ex
+                : {
+                    ...ex,
+                    sets: ex.sets.map((s) =>
+                      s.id === setId
+                        ? {
+                            ...s,
+                            completed: becomingCompleted,
+                            completed_at: becomingCompleted ? Date.now() : undefined,
+                          }
+                        : s
+                    ),
+                  }
+            ),
+          },
+        }
+      })
+
+      if (becomingCompleted) {
+        playDigitalBlip(false)
+        vibrateDevice(35)
+        const sec = targetEx.rest_sec || exMeta?.default_rest_sec || 120
+        setRestTimer({
+          exerciseName: exMeta?.name ?? 'Übung',
+          totalSeconds: sec,
+          remainingSeconds: sec,
+          endAt: Date.now() + sec * 1000,
+          paused: false,
+        })
+      }
+    },
+    [store.active_workout, exerciseMap]
+  )
+
+  const handleAddSetToExercise = useCallback((exLogId: string) => {
+    setStore((prev) => {
+      if (!prev.active_workout) return prev
+      return {
         ...prev,
         active_workout: {
           ...prev.active_workout,
           exercises: prev.active_workout.exercises.map((ex) => {
             if (ex.id !== exLogId) return ex
+            const working = ex.sets.filter((s) => s.set_type === 'working')
+            const last = working[working.length - 1]
+            const newSet: SetLog = {
+              id: `set_${Date.now().toString(36)}_${working.length + 1}`,
+              set_type: 'working',
+              set_index: working.length + 1,
+              rep_format: 'range',
+              technique_type: 'standard',
+              weight: last?.weight ?? '',
+              reps: last?.reps ?? String(ex.target_reps_max || 10),
+              completed: false,
+              rpe_actual: null,
+              is_last_set: true,
+              lsrpe: null,
+            }
             return {
               ...ex,
-              original_exercise_id: ex.original_exercise_id ?? ex.exercise_id,
-              exercise_id: newExerciseId,
-              is_swapped: true,
-              rest_sec:
-                ex.superset_badge === 'A1' || ex.superset_badge === 'B1'
-                  ? 0
-                  : targetEx.default_rest_sec,
+              sets: [...ex.sets.map((s) => ({ ...s, is_last_set: false })), newSet],
             }
           }),
         },
-      }))
-      showToast(`GETAUSCHT // ${targetEx.name}`)
-    },
-    [exerciseMap, showToast]
-  )
-
-  const handleFinishSession = useCallback(() => {
-    if (workingCounts.completed === 0) {
-      showToast('MINDESTENS 1 WORKING SET ABHAKEN')
-      return
-    }
-    setStore((prev) => {
-      const completedSession = { ...prev.active_workout, finished_at: Date.now() }
-      const tpl =
-        prev.program.workouts.find((w) => w.id === prev.active_workout.workout_template_id) ??
-        prev.program.workouts[0]
-      const freshSession = buildActiveWorkoutFromTemplate(
-        prev.program,
-        tpl,
-        prev.exercises,
-        prev.program.current_week_number,
-        prev.active_workout.is_deload
-      )
-      return {
-        ...prev,
-        workout_history: [completedSession, ...prev.workout_history],
-        active_workout: freshSession,
       }
     })
-    setRestTimer(null)
-    showToast('SESSION IN INDEXEDDB GESPEICHERT')
-  }, [workingCounts.completed, showToast])
+  }, [])
 
-  const handleCreateGroup = useCallback(
-    (name: string) => {
-      const id = `grp_${Date.now().toString(36)}`
-      setStore((prev) => ({
+  const handleRemoveSetFromExercise = useCallback((exLogId: string, setId: string) => {
+    setStore((prev) => {
+      if (!prev.active_workout) return prev
+      return {
         ...prev,
-        program: {
-          ...prev.program,
-          workout_groups: [...(prev.program.workout_groups ?? []), { id, name }],
+        active_workout: {
+          ...prev.active_workout,
+          exercises: prev.active_workout.exercises.map((ex) => {
+            if (ex.id !== exLogId) return ex
+            const remaining = ex.sets.filter((s) => s.id !== setId)
+            if (remaining.length === 0) return ex
+            return {
+              ...ex,
+              sets: remaining.map((s, idx) => ({
+                ...s,
+                set_index: idx + 1,
+                is_last_set: idx === remaining.length - 1,
+              })),
+            }
+          }),
         },
-      }))
-      showToast(`GRUPPE ERSTELLT // ${name}`)
+      }
+    })
+  }, [])
+
+  const handleUpdateExerciseNote = useCallback((exLogId: string, note: string) => {
+    setStore((prev) => {
+      if (!prev.active_workout) return prev
+      const targetLog = prev.active_workout.exercises.find((e) => e.id === exLogId)
+      const tplId = prev.active_workout.workout_template_id
+      return {
+        ...prev,
+        active_workout: {
+          ...prev.active_workout,
+          exercises: prev.active_workout.exercises.map((ex) =>
+            ex.id === exLogId ? { ...ex, note } : ex
+          ),
+        },
+        program: targetLog
+          ? {
+              ...prev.program,
+              workouts: prev.program.workouts.map((w) =>
+                w.id !== tplId
+                  ? w
+                  : {
+                      ...w,
+                      exercises: w.exercises.map((te) =>
+                        te.id === targetLog.template_exercise_id ? { ...te, note } : te
+                      ),
+                    }
+              ),
+            }
+          : prev.program,
+      }
+    })
+  }, [])
+
+  const handleSwapActiveExercise = useCallback(
+    (exLogId: string, newExerciseId: string) => {
+      setStore((prev) => {
+        if (!prev.active_workout) return prev
+        const newEx = prev.exercises.find((e) => e.id === newExerciseId)
+        return {
+          ...prev,
+          active_workout: {
+            ...prev.active_workout,
+            exercises: prev.active_workout.exercises.map((ex) =>
+              ex.id !== exLogId
+                ? ex
+                : {
+                    ...ex,
+                    original_exercise_id: ex.original_exercise_id ?? ex.exercise_id,
+                    exercise_id: newExerciseId,
+                    is_swapped: true,
+                    rest_sec: newEx?.default_rest_sec ?? ex.rest_sec,
+                  }
+            ),
+          },
+        }
+      })
+      showToast('Übung getauscht')
     },
     [showToast]
   )
 
-  const handleDeleteGroup = useCallback(
-    (groupId: string) => {
-      setStore((prev) => ({
-        ...prev,
-        program: {
-          ...prev.program,
-          workout_groups: (prev.program.workout_groups ?? []).filter((g) => g.id !== groupId),
-          workouts: prev.program.workouts.map((w) =>
-            w.group_id === groupId ? { ...w, group_id: null } : w
-          ),
-        },
-      }))
-      showToast('GRUPPE AUFGELÖST // TAGE SIND JETZT ISOLIERT')
+  const handleCreateAndSwapActiveExercise = useCallback(
+    (exLogId: string, newExercise: Exercise) => {
+      setStore((prev) => {
+        if (!prev.active_workout) return prev
+        return {
+          ...prev,
+          exercises: [...prev.exercises, newExercise],
+          active_workout: {
+            ...prev.active_workout,
+            exercises: prev.active_workout.exercises.map((ex) =>
+              ex.id !== exLogId
+                ? ex
+                : {
+                    ...ex,
+                    original_exercise_id: ex.original_exercise_id ?? ex.exercise_id,
+                    exercise_id: newExercise.id,
+                    is_swapped: true,
+                    rest_sec: newExercise.default_rest_sec,
+                  }
+            ),
+          },
+        }
+      })
+      showToast(`Getauscht zu ${newExercise.name}`)
     },
     [showToast]
   )
 
-  const handleAssignWorkoutGroup = useCallback(
-    (workoutId: string, groupId: string | null) => {
-      setStore((prev) => ({
-        ...prev,
-        program: {
-          ...prev.program,
-          workouts: prev.program.workouts.map((w) =>
-            w.id === workoutId ? { ...w, group_id: groupId } : w
-          ),
-        },
+  const handleAddExerciseToActive = useCallback(
+    (
+      exerciseId: string,
+      sets: number,
+      repsMin: number,
+      repsMax: number,
+      restSec: number,
+      newExercise?: Exercise
+    ) => {
+      const now = Date.now()
+      const teId = `te_${now.toString(36)}`
+      const newTe: TemplateExercise = {
+        id: teId,
+        exercise_id: exerciseId,
+        superset_badge: null,
+        warmup_sets: 0,
+        feeder_sets: 0,
+        working_sets: Math.max(1, sets),
+        rep_format: 'range',
+        target_reps_min: repsMin,
+        target_reps_max: repsMax,
+        target_rpe: 8,
+        technique_type: 'standard',
+        rest_sec_override: restSec,
+      }
+      const newSetLogs: SetLog[] = Array.from({ length: Math.max(1, sets) }, (_, idx) => ({
+        id: `set_${teId}_${idx + 1}`,
+        set_type: 'working',
+        set_index: idx + 1,
+        rep_format: 'range',
+        technique_type: 'standard',
+        weight: '',
+        reps: String(repsMax || repsMin || 10),
+        completed: false,
+        rpe_actual: null,
+        is_last_set: idx === sets - 1,
+        lsrpe: null,
       }))
-      const grpName = groupId
-        ? store.program.workout_groups?.find((g) => g.id === groupId)?.name ?? 'Gruppe'
-        : 'Isoliert'
-      showToast(`ZUGEORDNET // ${grpName}`)
+
+      setStore((prev) => {
+        if (!prev.active_workout) return prev
+        const nextExercises = newExercise ? [...prev.exercises, newExercise] : prev.exercises
+        return {
+          ...prev,
+          exercises: nextExercises,
+          program: {
+            ...prev.program,
+            workouts: prev.program.workouts.map((w) =>
+              w.id === prev.active_workout?.workout_template_id
+                ? { ...w, exercises: [...w.exercises, newTe] }
+                : w
+            ),
+          },
+          active_workout: {
+            ...prev.active_workout,
+            exercises: [
+              ...prev.active_workout.exercises,
+              {
+                id: `exlog_${teId}`,
+                template_exercise_id: teId,
+                exercise_id: exerciseId,
+                target_reps_min: repsMin,
+                target_reps_max: repsMax,
+                target_rpe: 8,
+                rest_sec: restSec,
+                note: '',
+                sets: newSetLogs,
+                lsrpe: null,
+              },
+            ],
+          },
+        }
+      })
+      showToast('Übung hinzugefügt')
     },
-    [store.program.workout_groups, showToast]
+    [showToast]
   )
 
-  const handleResetDemo = useCallback(() => {
-    setStore(createInitialStoreState())
-    setRestTimer(null)
-    showToast('DEMO-DATEN ZURÜCKGESETZT')
-  }, [showToast])
+  const handleRemoveExerciseFromActive = useCallback((exLogId: string) => {
+    setStore((prev) => {
+      if (!prev.active_workout) return prev
+      return {
+        ...prev,
+        active_workout: {
+          ...prev.active_workout,
+          exercises: prev.active_workout.exercises.filter((e) => e.id !== exLogId),
+        },
+      }
+    })
+  }, [])
 
-  // --- Nutrition / Food & Micronutrient Handlers (Adherence-Neutral) ---
+  // --- Food, Macro Calculator & Profile Energy Handlers ---
+
+  const nutritionState = useMemo(
+    () => store.nutrition ?? createInitialNutritionState(),
+    [store.nutrition]
+  )
+  const userProfile = useMemo(
+    () => store.user_profile ?? createInitialUserProfile(nutritionState.weight_logs),
+    [store.user_profile, nutritionState.weight_logs]
+  )
+
+  const checkInPause = useMemo(
+    () => shouldPauseCheckIn(userProfile.nutrition_profile.context_flags, getTodayIso()),
+    [userProfile.nutrition_profile.context_flags]
+  )
+
+  const handleChangeMacroProfile = useCallback((patch: Partial<MacroProfile>) => {
+    setStore((prev) => ({
+      ...prev,
+      macro_profile: { ...prev.macro_profile, ...patch },
+    }))
+  }, [])
+
+  const handleApplyCalculatedTargets = useCallback(
+    (kcal: number, proteinG: number, carbsG: number, fatG: number) => {
+      setStore((prev) => {
+        const curNut = prev.nutrition ?? createInitialNutritionState()
+        const curProf = prev.user_profile ?? createInitialUserProfile(curNut.weight_logs)
+        return {
+          ...prev,
+          nutrition: {
+            ...curNut,
+            expenditure: {
+              ...curNut.expenditure,
+              target_kcal: kcal,
+              target_protein_g: proteinG,
+              target_carbs_g: carbsG,
+              target_fat_g: fatG,
+            },
+          },
+          user_profile: {
+            ...curProf,
+            nutrition_profile: {
+              ...curProf.nutrition_profile,
+              coaching_mode: 'collaborative',
+              collaborative_macros: {
+                protein_g: proteinG,
+                carbs_g: carbsG,
+                fat_g: fatG,
+              },
+            },
+          },
+        }
+      })
+      showToast(`Tagesziel übernommen (${kcal} kcal)`)
+    },
+    [showToast]
+  )
+
   const handleAddFoodEntries = useCallback(
     (
       entries: FoodLogEntry[],
       newItemsToCache: FoodItem[],
       nlpCacheEntry?: { etag: string; items: ReviewFoodDraft[] }
     ) => {
-      const today = getTodayIso()
       setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const nextLogs = [...entries, ...nut.food_logs]
-
-        // Merge new items into local food cache (deduped by id or barcode)
-        const cacheMap = new Map(nut.food_cache.map((item) => [item.id, item]))
-        for (const item of newItemsToCache) {
-          cacheMap.set(item.id, item)
-        }
-
-        // Sync today's total kcal into today's weight_log (so Adaptive TDEE uses real intake)
-        const todayTotalKcal = sumDailyNutrients(nextLogs.filter((l) => l.date === today)).kcal
-        const existingIdx = nut.weight_logs.findIndex((w) => w.date === today)
-        const nextWeightLogsRaw =
-          existingIdx >= 0
-            ? nut.weight_logs.map((w, idx) =>
-                idx === existingIdx ? { ...w, logged_kcal: todayTotalKcal } : w
-              )
-            : nut.weight_logs
-
-        const recomputedLogs = recomputeWeightTrends(nextWeightLogsRaw)
-        const nextExpenditure = computeAdaptiveExpenditure({
-          weightLogs: recomputedLogs,
-          heightCm: nut.expenditure.height_cm,
-          age: nut.expenditure.age,
-          sex: nut.expenditure.sex,
-          neatFactor: nut.expenditure.neat_factor,
-          trainingFactor: nut.expenditure.training_factor,
-          targetGoal: nut.expenditure.target_goal,
-          targetRatePctPerWeek: nut.expenditure.target_rate_pct_per_week,
-          existingCheckins: nut.expenditure.weekly_checkins,
-          lastCheckinDate: nut.expenditure.last_checkin_date,
-        })
-
-        return {
-          ...prev,
-          nutrition: {
-            ...nut,
-            food_logs: nextLogs,
-            food_cache: Array.from(cacheMap.values()),
-            nlp_cache: nlpCacheEntry
-              ? {
-                  ...nut.nlp_cache,
-                  [nlpCacheEntry.etag]: {
-                    etag: nlpCacheEntry.etag,
-                    items: nlpCacheEntry.items,
-                    cached_at: Date.now(),
-                  },
-                }
-              : nut.nlp_cache,
-            weight_logs: recomputedLogs,
-            expenditure: nextExpenditure,
-          },
-        }
-      })
-    },
-    []
-  )
-
-  const handleDeleteFoodEntry = useCallback(
-    (entryId: string) => {
-      const today = getTodayIso()
-      setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const nextLogs = nut.food_logs.filter((l) => l.id !== entryId)
-        const todayTotalKcal = sumDailyNutrients(nextLogs.filter((l) => l.date === today)).kcal
-        const nextWeightLogsRaw = nut.weight_logs.map((w) =>
-          w.date === today
-            ? { ...w, logged_kcal: todayTotalKcal > 0 ? todayTotalKcal : undefined }
-            : w
+        const cur = prev.nutrition ?? createInitialNutritionState()
+        const cacheMap = new Map(cur.food_cache.map((f) => [f.id, f]))
+        for (const item of newItemsToCache) cacheMap.set(item.id, item)
+        const nextLogs = [...entries, ...cur.food_logs]
+        const today = getTodayIso()
+        const todayKcal = sumDailyNutrients(nextLogs.filter((l) => l.date === today)).kcal
+        const updatedWeights = cur.weight_logs.map((w) =>
+          w.date === today ? { ...w, logged_kcal: todayKcal } : w
         )
-        const recomputedLogs = recomputeWeightTrends(nextWeightLogsRaw)
-        const nextExpenditure = computeAdaptiveExpenditure({
-          weightLogs: recomputedLogs,
-          heightCm: nut.expenditure.height_cm,
-          age: nut.expenditure.age,
-          sex: nut.expenditure.sex,
-          neatFactor: nut.expenditure.neat_factor,
-          trainingFactor: nut.expenditure.training_factor,
-          targetGoal: nut.expenditure.target_goal,
-          targetRatePctPerWeek: nut.expenditure.target_rate_pct_per_week,
-          existingCheckins: nut.expenditure.weekly_checkins,
-          lastCheckinDate: nut.expenditure.last_checkin_date,
-        })
+        const nextNlpCache = nlpCacheEntry
+          ? {
+              ...cur.nlp_cache,
+              [nlpCacheEntry.etag]: {
+                etag: nlpCacheEntry.etag,
+                items: nlpCacheEntry.items,
+                cached_at: Date.now(),
+              },
+            }
+          : cur.nlp_cache
         return {
           ...prev,
           nutrition: {
-            ...nut,
+            ...cur,
+            food_cache: Array.from(cacheMap.values()),
             food_logs: nextLogs,
-            weight_logs: recomputedLogs,
-            expenditure: nextExpenditure,
+            weight_logs: updatedWeights,
+            nlp_cache: nextNlpCache,
           },
         }
       })
-      showToast('EINTRAG ENTFERNT', 'neutral')
+      const kcalSum = entries.reduce((s, e) => s + e.computed_nutrients.kcal, 0)
+      showToast(`Gespeichert · +${kcalSum} kcal`)
     },
     [showToast]
   )
 
-  const handleLogDailyWeight = useCallback(
-    (scaleWeightKg: number) => {
-      const today = getTodayIso()
-      setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const todayTotalKcal = sumDailyNutrients(
-          nut.food_logs.filter((l) => l.date === today)
-        ).kcal
-        const existingIdx = nut.weight_logs.findIndex((w) => w.date === today)
-        const nextWeightLogsRaw =
-          existingIdx >= 0
-            ? nut.weight_logs.map((w, idx) =>
-                idx === existingIdx
-                  ? {
-                      ...w,
-                      scale_weight_kg: scaleWeightKg,
-                      timestamp: Date.now(),
-                      logged_kcal: todayTotalKcal > 0 ? todayTotalKcal : w.logged_kcal,
-                    }
-                  : w
-              )
-            : [
-                ...nut.weight_logs,
-                {
-                  id: `wl_${Date.now().toString(36)}`,
-                  date: today,
-                  scale_weight_kg: scaleWeightKg,
-                  trend_weight_kg: scaleWeightKg,
-                  timestamp: Date.now(),
-                  logged_kcal: todayTotalKcal > 0 ? todayTotalKcal : undefined,
-                },
-              ]
-
-        const recomputedLogs = recomputeWeightTrends(nextWeightLogsRaw)
-        const nextExpenditure = computeAdaptiveExpenditure({
-          weightLogs: recomputedLogs,
-          heightCm: nut.expenditure.height_cm,
-          age: nut.expenditure.age,
-          sex: nut.expenditure.sex,
-          neatFactor: nut.expenditure.neat_factor,
-          trainingFactor: nut.expenditure.training_factor,
-          targetGoal: nut.expenditure.target_goal,
-          targetRatePctPerWeek: nut.expenditure.target_rate_pct_per_week,
-          existingCheckins: nut.expenditure.weekly_checkins,
-          lastCheckinDate: nut.expenditure.last_checkin_date,
-        })
-        return {
-          ...prev,
-          nutrition: {
-            ...nut,
-            weight_logs: recomputedLogs,
-            expenditure: nextExpenditure,
-          },
-        }
-      })
-      showToast(`GEWICHT & TREND AKTUALISIERT (${scaleWeightKg.toFixed(1)} KG)`, 'neutral')
-    },
-    [showToast]
-  )
-
-  const handleRunWeeklyCheckIn = useCallback(() => {
-    const today = getTodayIso()
+  const handleDeleteFoodEntry = useCallback((entryId: string) => {
     setStore((prev) => {
-      const nut = prev.nutrition ?? createInitialNutritionState()
-      const nextExpenditure = createWeeklyCheckIn(nut.expenditure, nut.weight_logs, today)
+      const cur = prev.nutrition ?? createInitialNutritionState()
       return {
         ...prev,
         nutrition: {
-          ...nut,
-          expenditure: nextExpenditure,
+          ...cur,
+          food_logs: cur.food_logs.filter((l) => l.id !== entryId),
         },
       }
     })
-    showToast('WOCHEN-CHECK-IN ABGESCHLOSSEN (ADHERENCE-NEUTRAL)', 'neutral')
-  }, [showToast])
+  }, [])
 
-  const handleChangeNutritionGoal = useCallback(
-    (goal: ExpenditureGoal, ratePct: number) => {
+  const handleLogDailyWeight = useCallback(
+    (scaleWeightKg: number) => {
       setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const nextExpenditure = computeAdaptiveExpenditure({
-          weightLogs: nut.weight_logs,
-          heightCm: nut.expenditure.height_cm,
-          age: nut.expenditure.age,
-          sex: nut.expenditure.sex,
-          neatFactor: nut.expenditure.neat_factor,
-          trainingFactor: nut.expenditure.training_factor,
-          targetGoal: goal,
-          targetRatePctPerWeek: ratePct,
-          existingCheckins: nut.expenditure.weekly_checkins,
-          lastCheckinDate: nut.expenditure.last_checkin_date,
-        })
-        const prof = prev.user_profile ?? createInitialUserProfile(nut.weight_logs)
-        return {
-          ...prev,
-          nutrition: {
-            ...nut,
-            expenditure: nextExpenditure,
-          },
-          user_profile: {
-            ...prof,
-            nutrition_profile: {
-              ...prof.nutrition_profile,
-              goal: expenditureGoalToPersonalGoal(goal),
-              weekly_rate_pct: ratePct,
-            },
-          },
+        const cur = prev.nutrition ?? createInitialNutritionState()
+        const curProf = prev.user_profile ?? createInitialUserProfile(cur.weight_logs)
+        const today = getTodayIso()
+        const todayKcal = sumDailyNutrients(cur.food_logs.filter((l) => l.date === today)).kcal
+        const existingIdx = cur.weight_logs.findIndex((w) => w.date === today)
+        const rawLogs = [...cur.weight_logs]
+        if (existingIdx >= 0) {
+          rawLogs[existingIdx] = {
+            ...rawLogs[existingIdx],
+            scale_weight_kg: scaleWeightKg,
+            logged_kcal: todayKcal > 0 ? todayKcal : rawLogs[existingIdx].logged_kcal,
+            timestamp: Date.now(),
+          }
+        } else {
+          rawLogs.push({
+            id: `wl_${today}`,
+            date: today,
+            scale_weight_kg: scaleWeightKg,
+            trend_weight_kg: scaleWeightKg,
+            logged_kcal: todayKcal > 0 ? todayKcal : undefined,
+            timestamp: Date.now(),
+          })
         }
-      })
-      showToast(`ZIEL AKTUALISIERT // ${goal.toUpperCase()}`, 'neutral')
-    },
-    [showToast]
-  )
-
-  const handleQueueOffContribution = useCallback(
-    (job: OfflineContributionJob) => {
-      setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        return {
-          ...prev,
-          nutrition: {
-            ...nut,
-            off_write_queue: [job, ...nut.off_write_queue],
-          },
-        }
-      })
-      showToast('OFF-BEITRAG IN OFFLINE-QUEUE GESPEICHERT', 'neutral')
-    },
-    [showToast]
-  )
-
-  // --- Personal Tab ("Single Source of Truth") Handlers ---
-  const handleUpdatePersonalGoal = useCallback(
-    (goal: PersonalNutritionGoal, weeklyRatePct: number) => {
-      setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const prof = prev.user_profile ?? createInitialUserProfile(nut.weight_logs)
-        const expGoal = personalGoalToExpenditureGoal(goal)
-        const nextProfile = {
-          ...prof.nutrition_profile,
-          goal,
-          weekly_rate_pct: weeklyRatePct,
-        }
-        const nextExpBase = computeAdaptiveExpenditure({
-          weightLogs: nut.weight_logs,
-          heightCm: nut.expenditure.height_cm,
-          age: nut.expenditure.age,
-          sex: nut.expenditure.sex,
-          neatFactor: nut.expenditure.neat_factor,
-          trainingFactor: nut.expenditure.training_factor,
-          targetGoal: expGoal,
-          targetRatePctPerWeek: weeklyRatePct,
-          existingCheckins: nut.expenditure.weekly_checkins,
-          lastCheckinDate: nut.expenditure.last_checkin_date,
+        const smoothed = recomputeWeightTrends(rawLogs)
+        const expBase = computeAdaptiveExpenditure({
+          weightLogs: smoothed,
+          heightCm: prev.macro_profile.height_cm,
+          age: prev.macro_profile.age,
+          sex: prev.macro_profile.sex,
+          neatFactor: cur.expenditure.neat_factor,
+          trainingFactor: cur.expenditure.training_factor,
+          targetGoal: cur.expenditure.target_goal,
+          targetRatePctPerWeek: cur.expenditure.target_rate_pct_per_week,
+          existingCheckins: cur.expenditure.weekly_checkins,
+          lastCheckinDate: cur.expenditure.last_checkin_date,
         })
         const macros = computeProfileMacros(
-          nextProfile,
-          nextExpBase.target_kcal,
-          nextExpBase.trend_weight_kg
+          curProf.nutrition_profile,
+          expBase.target_kcal,
+          expBase.trend_weight_kg
         )
         return {
           ...prev,
+          macro_profile: { ...prev.macro_profile, bodyweight_kg: scaleWeightKg },
           nutrition: {
-            ...nut,
+            ...cur,
+            weight_logs: smoothed,
             expenditure: {
-              ...nextExpBase,
+              ...expBase,
               target_protein_g: macros.protein_g,
               target_fat_g: macros.fat_g,
               target_carbs_g: macros.carbs_g,
@@ -818,12 +950,104 @@ export function App() {
               protein_protected: macros.protein_protected,
             },
           },
-          user_profile: { ...prof, nutrition_profile: nextProfile },
+          user_profile: {
+            ...curProf,
+            nutrition_profile: {
+              ...curProf.nutrition_profile,
+              weight_history: smoothed.map((w) => ({
+                date: w.date,
+                weight_kg: w.scale_weight_kg,
+                trend_weight: w.trend_weight_kg,
+              })),
+            },
+          },
         }
       })
-      showToast(`ZIEL SYNCHRONISIERT // ${goal.toUpperCase()}`, 'neutral')
+      showToast(`Waage gespeichert · ${scaleWeightKg} kg`)
     },
     [showToast]
+  )
+
+  const handleRunWeeklyCheckIn = useCallback(() => {
+    setStore((prev) => {
+      const cur = prev.nutrition ?? createInitialNutritionState()
+      const curProf = prev.user_profile ?? createInitialUserProfile(cur.weight_logs)
+      const pause = shouldPauseCheckIn(curProf.nutrition_profile.context_flags, getTodayIso())
+      if (pause.paused) return prev
+      const nextState = createWeeklyCheckIn(cur.expenditure, cur.weight_logs, getTodayIso())
+      const macros = computeProfileMacros(
+        curProf.nutrition_profile,
+        nextState.target_kcal,
+        nextState.trend_weight_kg
+      )
+      return {
+        ...prev,
+        nutrition: {
+          ...cur,
+          expenditure: {
+            ...nextState,
+            target_protein_g: macros.protein_g,
+            target_fat_g: macros.fat_g,
+            target_carbs_g: macros.carbs_g,
+            fat_floor_protected: macros.fat_floor_protected,
+            protein_protected: macros.protein_protected,
+          },
+        },
+      }
+    })
+    showToast('Wochen-Check-in aktualisiert')
+  }, [showToast])
+
+  const handleChangeExpenditureGoal = useCallback(
+    (goal: ExpenditureGoal, ratePct: number) => {
+      setStore((prev) => {
+        const cur = prev.nutrition ?? createInitialNutritionState()
+        const curProf = prev.user_profile ?? createInitialUserProfile(cur.weight_logs)
+        const nextNp = {
+          ...curProf.nutrition_profile,
+          goal: expenditureGoalToPersonalGoal(goal),
+          weekly_rate_pct: ratePct,
+        }
+        const expBase = computeAdaptiveExpenditure({
+          weightLogs: cur.weight_logs,
+          heightCm: prev.macro_profile.height_cm,
+          age: prev.macro_profile.age,
+          sex: prev.macro_profile.sex,
+          neatFactor: cur.expenditure.neat_factor,
+          trainingFactor: cur.expenditure.training_factor,
+          targetGoal: goal,
+          targetRatePctPerWeek: ratePct,
+          existingCheckins: cur.expenditure.weekly_checkins,
+          lastCheckinDate: cur.expenditure.last_checkin_date,
+        })
+        const macros = computeProfileMacros(nextNp, expBase.target_kcal, expBase.trend_weight_kg)
+        return {
+          ...prev,
+          macro_profile: { ...prev.macro_profile, goal },
+          nutrition: {
+            ...cur,
+            expenditure: {
+              ...expBase,
+              target_protein_g: macros.protein_g,
+              target_fat_g: macros.fat_g,
+              target_carbs_g: macros.carbs_g,
+              fat_floor_protected: macros.fat_floor_protected,
+              protein_protected: macros.protein_protected,
+            },
+          },
+          user_profile: { ...curProf, nutrition_profile: nextNp },
+        }
+      })
+      showToast('Zielbudget aktualisiert')
+    },
+    [showToast]
+  )
+
+  const handleUpdatePersonalGoal = useCallback(
+    (goal: PersonalNutritionGoal, weeklyRatePct: number) => {
+      handleChangeExpenditureGoal(personalGoalToExpenditureGoal(goal), weeklyRatePct)
+    },
+    [handleChangeExpenditureGoal]
   )
 
   const handleUpdateCoachingMode = useCallback(
@@ -833,25 +1057,26 @@ export function App() {
       collab?: { protein_g: number; fat_g: number; carbs_g: number }
     ) => {
       setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const prof = prev.user_profile ?? createInitialUserProfile(nut.weight_logs)
-        const nextProfile = {
-          ...prof.nutrition_profile,
+        const cur = prev.nutrition ?? createInitialNutritionState()
+        const curProf = prev.user_profile ?? createInitialUserProfile(cur.weight_logs)
+        const nextNp = {
+          ...curProf.nutrition_profile,
           coaching_mode: mode,
           macro_preference: macroPref,
-          collaborative_macros: collab ?? prof.nutrition_profile.collaborative_macros,
+          collaborative_macros: collab ?? curProf.nutrition_profile.collaborative_macros,
         }
         const macros = computeProfileMacros(
-          nextProfile,
-          nut.expenditure.target_kcal,
-          nut.expenditure.trend_weight_kg
+          nextNp,
+          cur.expenditure.target_kcal,
+          cur.expenditure.trend_weight_kg
         )
         return {
           ...prev,
+          user_profile: { ...curProf, nutrition_profile: nextNp },
           nutrition: {
-            ...nut,
+            ...cur,
             expenditure: {
-              ...nut.expenditure,
+              ...cur.expenditure,
               target_protein_g: macros.protein_g,
               target_fat_g: macros.fat_g,
               target_carbs_g: macros.carbs_g,
@@ -859,7 +1084,6 @@ export function App() {
               protein_protected: macros.protein_protected,
             },
           },
-          user_profile: { ...prof, nutrition_profile: nextProfile },
         }
       })
     },
@@ -869,37 +1093,37 @@ export function App() {
   const handleUpdateBaselineActivity = useCallback(
     (neat: DailyNeatLevel, freqPerWeek: number) => {
       setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const prof = prev.user_profile ?? createInitialUserProfile(nut.weight_logs)
-        const neatFactor = neatLevelToFactor(neat)
-        const trainingFactor = trainingFreqToFactor(freqPerWeek)
-        const nextProfile = {
-          ...prof.nutrition_profile,
-          baseline_activity: { daily_neat_level: neat, training_frequency_per_week: freqPerWeek },
-        }
-        const nextExpBase = computeAdaptiveExpenditure({
-          weightLogs: nut.weight_logs,
-          heightCm: nut.expenditure.height_cm,
-          age: nut.expenditure.age,
-          sex: nut.expenditure.sex,
-          neatFactor,
-          trainingFactor,
-          targetGoal: nut.expenditure.target_goal,
-          targetRatePctPerWeek: nut.expenditure.target_rate_pct_per_week,
-          existingCheckins: nut.expenditure.weekly_checkins,
-          lastCheckinDate: nut.expenditure.last_checkin_date,
+        const cur = prev.nutrition ?? createInitialNutritionState()
+        const curProf = prev.user_profile ?? createInitialUserProfile(cur.weight_logs)
+        const neatF = neatLevelToFactor(neat)
+        const trainF = trainingFreqToFactor(freqPerWeek)
+        const expBase = computeAdaptiveExpenditure({
+          weightLogs: cur.weight_logs,
+          heightCm: prev.macro_profile.height_cm,
+          age: prev.macro_profile.age,
+          sex: prev.macro_profile.sex,
+          neatFactor: neatF,
+          trainingFactor: trainF,
+          targetGoal: cur.expenditure.target_goal,
+          targetRatePctPerWeek: cur.expenditure.target_rate_pct_per_week,
+          existingCheckins: cur.expenditure.weekly_checkins,
+          lastCheckinDate: cur.expenditure.last_checkin_date,
         })
-        const macros = computeProfileMacros(
-          nextProfile,
-          nextExpBase.target_kcal,
-          nextExpBase.trend_weight_kg
-        )
+        const nextNp = {
+          ...curProf.nutrition_profile,
+          baseline_activity: {
+            daily_neat_level: neat,
+            training_frequency_per_week: freqPerWeek,
+          },
+        }
+        const macros = computeProfileMacros(nextNp, expBase.target_kcal, expBase.trend_weight_kg)
         return {
           ...prev,
+          user_profile: { ...curProf, nutrition_profile: nextNp },
           nutrition: {
-            ...nut,
+            ...cur,
             expenditure: {
-              ...nextExpBase,
+              ...expBase,
               target_protein_g: macros.protein_g,
               target_fat_g: macros.fat_g,
               target_carbs_g: macros.carbs_g,
@@ -907,84 +1131,60 @@ export function App() {
               protein_protected: macros.protein_protected,
             },
           },
-          user_profile: { ...prof, nutrition_profile: nextProfile },
         }
       })
-      showToast('BASELINE-AKTIVITÄT & TDEE AKTUALISIERT', 'neutral')
+      showToast('Alltagsaktivität aktualisiert')
     },
     [showToast]
   )
 
-  const handleUpdateContextFlags = useCallback(
-    (patch: Partial<NutritionContextFlags>) => {
-      setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const prof = prev.user_profile ?? createInitialUserProfile(nut.weight_logs)
-        const nextFlags = { ...prof.nutrition_profile.context_flags, ...patch }
-        const nextGoal = nextFlags.is_diet_break ? 'maintenance' : prof.nutrition_profile.goal
-        const nextRate = nextFlags.is_diet_break ? 0 : prof.nutrition_profile.weekly_rate_pct
-        const nextExp = computeAdaptiveExpenditure({
-          weightLogs: nut.weight_logs,
-          heightCm: nut.expenditure.height_cm,
-          age: nut.expenditure.age,
-          sex: nut.expenditure.sex,
-          neatFactor: nut.expenditure.neat_factor,
-          trainingFactor: nut.expenditure.training_factor,
-          targetGoal: personalGoalToExpenditureGoal(nextGoal),
-          targetRatePctPerWeek: nextRate,
-          existingCheckins: nut.expenditure.weekly_checkins,
-          lastCheckinDate: nut.expenditure.last_checkin_date,
-        })
-        return {
-          ...prev,
-          nutrition: { ...nut, expenditure: nextExp },
-          user_profile: {
-            ...prof,
-            nutrition_profile: {
-              ...prof.nutrition_profile,
-              goal: nextGoal,
-              weekly_rate_pct: nextRate,
-              context_flags: nextFlags,
-            },
+  const handleUpdateContextFlags = useCallback((patch: Partial<NutritionContextFlags>) => {
+    setStore((prev) => {
+      const cur = prev.nutrition ?? createInitialNutritionState()
+      const curProf = prev.user_profile ?? createInitialUserProfile(cur.weight_logs)
+      return {
+        ...prev,
+        user_profile: {
+          ...curProf,
+          nutrition_profile: {
+            ...curProf.nutrition_profile,
+            context_flags: { ...curProf.nutrition_profile.context_flags, ...patch },
           },
-        }
-      })
-      showToast('KONTEXT-FLAG AKTUALISIERT', 'neutral')
-    },
-    [showToast]
-  )
+        },
+      }
+    })
+  }, [])
 
   const handleApplyHabitsBackfill = useCallback(
     (days: number, startKg: number, endKg: number, avgKcal: number) => {
-      const today = getTodayIso()
       setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const prof = prev.user_profile ?? createInitialUserProfile(nut.weight_logs)
-        const backfilled = generateHabitsBackfill(days, startKg, endKg, avgKcal, today)
-        const nextExpBase = computeAdaptiveExpenditure({
+        const cur = prev.nutrition ?? createInitialNutritionState()
+        const curProf = prev.user_profile ?? createInitialUserProfile(cur.weight_logs)
+        const backfilled = generateHabitsBackfill(days, startKg, endKg, avgKcal, getTodayIso())
+        const expBase = computeAdaptiveExpenditure({
           weightLogs: backfilled,
-          heightCm: nut.expenditure.height_cm,
-          age: nut.expenditure.age,
-          sex: nut.expenditure.sex,
-          neatFactor: nut.expenditure.neat_factor,
-          trainingFactor: nut.expenditure.training_factor,
-          targetGoal: nut.expenditure.target_goal,
-          targetRatePctPerWeek: nut.expenditure.target_rate_pct_per_week,
-          existingCheckins: nut.expenditure.weekly_checkins,
-          lastCheckinDate: nut.expenditure.last_checkin_date,
+          heightCm: prev.macro_profile.height_cm,
+          age: prev.macro_profile.age,
+          sex: prev.macro_profile.sex,
+          neatFactor: cur.expenditure.neat_factor,
+          trainingFactor: cur.expenditure.training_factor,
+          targetGoal: cur.expenditure.target_goal,
+          targetRatePctPerWeek: cur.expenditure.target_rate_pct_per_week,
+          existingCheckins: cur.expenditure.weekly_checkins,
+          lastCheckinDate: cur.expenditure.last_checkin_date,
         })
         const macros = computeProfileMacros(
-          prof.nutrition_profile,
-          nextExpBase.target_kcal,
-          nextExpBase.trend_weight_kg
+          curProf.nutrition_profile,
+          expBase.target_kcal,
+          expBase.trend_weight_kg
         )
         return {
           ...prev,
           nutrition: {
-            ...nut,
+            ...cur,
             weight_logs: backfilled,
             expenditure: {
-              ...nextExpBase,
+              ...expBase,
               target_protein_g: macros.protein_g,
               target_fat_g: macros.fat_g,
               target_carbs_g: macros.carbs_g,
@@ -993,9 +1193,9 @@ export function App() {
             },
           },
           user_profile: {
-            ...prof,
+            ...curProf,
             nutrition_profile: {
-              ...prof.nutrition_profile,
+              ...curProf.nutrition_profile,
               weight_history: backfilled.map((w) => ({
                 date: w.date,
                 weight_kg: w.scale_weight_kg,
@@ -1005,581 +1205,215 @@ export function App() {
           },
         }
       })
-      showToast(`HABITS BACKFILL // ${days} TAGE ÜBERNOMMEN`, 'neutral')
+      showToast(`Backfill (${days} Tage) angewendet`)
     },
     [showToast]
   )
 
-  const handleUpdateOneRepMax = useCallback(
-    (liftKey: MainLiftKey, weightKg: number, reps: number) => {
-      const today = getTodayIso()
-      const est = estimate1RM(weightKg, reps)
+  const handleQueueOffContribution = useCallback(
+    (job: OfflineContributionJob) => {
       setStore((prev) => {
-        const prof = prev.user_profile ?? createInitialUserProfile(prev.nutrition?.weight_logs)
-        const cur = prof.training_profile.one_rep_maxes[liftKey]
-        if (!cur) return prev
+        const cur = prev.nutrition ?? createInitialNutritionState()
         return {
           ...prev,
-          user_profile: {
-            ...prof,
-            training_profile: {
-              ...prof.training_profile,
-              one_rep_maxes: {
-                ...prof.training_profile.one_rep_maxes,
-                [liftKey]: {
-                  ...cur,
-                  e1rm_kg: est.e1rm_kg,
-                  source_weight_kg: weightKg,
-                  source_reps: reps,
-                  updated_at: today,
-                },
-              },
-            },
+          nutrition: {
+            ...cur,
+            off_write_queue: [job, ...cur.off_write_queue],
           },
         }
       })
-      showToast(`1RM SYNCHRONISIERT // ${est.e1rm_kg} KG`, 'neutral')
+      showToast('In Offline-Queue gespeichert')
     },
     [showToast]
   )
 
-  const handleToggleWeakPoint = useCallback((muscle: MuscleGroup) => {
-    setStore((prev) => {
-      const prof = prev.user_profile ?? createInitialUserProfile(prev.nutrition?.weight_logs)
-      const cur = prof.training_profile.weak_points
-      const exists = cur.includes(muscle)
-      const next = exists ? cur.filter((m) => m !== muscle) : [...cur.slice(-2), muscle]
+  // --- Rest Timer Controls ---
+
+  const handleAdjustRest = useCallback((deltaSec: number) => {
+    setRestTimer((prev) => {
+      if (!prev) return null
+      const nextRem = Math.max(5, prev.remainingSeconds + deltaSec)
+      const nextTotal = Math.max(prev.totalSeconds, nextRem)
       return {
         ...prev,
-        user_profile: {
-          ...prof,
-          training_profile: {
-            ...prof.training_profile,
-            weak_points: next,
-          },
-        },
+        totalSeconds: nextTotal,
+        remainingSeconds: nextRem,
+        endAt: Date.now() + nextRem * 1000,
       }
     })
   }, [])
 
-  const handleUpdateSplitConfig = useCallback(
-    (daysPerWeek: number, weekdays: string[], splitLabel: string) => {
-      setStore((prev) => {
-        const nut = prev.nutrition ?? createInitialNutritionState()
-        const prof = prev.user_profile ?? createInitialUserProfile(nut.weight_logs)
-        const trainingFactor = trainingFreqToFactor(daysPerWeek)
-        const nextExp = computeAdaptiveExpenditure({
-          weightLogs: nut.weight_logs,
-          heightCm: nut.expenditure.height_cm,
-          age: nut.expenditure.age,
-          sex: nut.expenditure.sex,
-          neatFactor: nut.expenditure.neat_factor,
-          trainingFactor,
-          targetGoal: nut.expenditure.target_goal,
-          targetRatePctPerWeek: nut.expenditure.target_rate_pct_per_week,
-          existingCheckins: nut.expenditure.weekly_checkins,
-          lastCheckinDate: nut.expenditure.last_checkin_date,
-        })
-        return {
-          ...prev,
-          nutrition: { ...nut, expenditure: nextExp },
-          user_profile: {
-            ...prof,
-            nutrition_profile: {
-              ...prof.nutrition_profile,
-              baseline_activity: {
-                ...prof.nutrition_profile.baseline_activity,
-                training_frequency_per_week: daysPerWeek,
-              },
-            },
-            training_profile: {
-              ...prof.training_profile,
-              split_config: {
-                days_per_week: daysPerWeek,
-                active_weekdays: weekdays,
-                split_label: splitLabel,
-              },
-            },
-          },
-        }
-      })
-    },
-    []
-  )
-
-  const handleSaveExercisePreference = useCallback(
-    (pref: ExercisePreference) => {
-      setStore((prev) => {
-        const prof = prev.user_profile ?? createInitialUserProfile(prev.nutrition?.weight_logs)
-        const filtered = prof.training_profile.exercise_preferences.filter(
-          (p) => p.exercise_id !== pref.exercise_id
-        )
-        return {
-          ...prev,
-          user_profile: {
-            ...prof,
-            training_profile: {
-              ...prof.training_profile,
-              exercise_preferences: [pref, ...filtered],
-            },
-          },
-        }
-      })
-      showToast('FEEL & ALTERNATIVE IM WORKOUT PRIORISIERT', 'neutral')
-    },
-    [showToast]
-  )
-
-  const handleLogRecovery = useCallback(
-    (entry: Omit<RecoveryLogEntry, 'id'>) => {
-      setStore((prev) => {
-        const prof = prev.user_profile ?? createInitialUserProfile(prev.nutrition?.weight_logs)
-        const filtered = prof.recovery_state.history.filter((h) => h.date !== entry.date)
-        return {
-          ...prev,
-          user_profile: {
-            ...prof,
-            recovery_state: {
-              ...prof.recovery_state,
-              history: [{ ...entry, id: `rec_${Date.now().toString(36)}` }, ...filtered].slice(
-                0,
-                30
-              ),
-            },
-          },
-        }
-      })
-      showToast('RECOVERY-STATUS GESPEICHERT', 'neutral')
-    },
-    [showToast]
-  )
-
-  const handleUpdateIntraPreset = useCallback((preset: IntraWorkoutPreset) => {
-    setStore((prev) => {
-      const prof = prev.user_profile ?? createInitialUserProfile(prev.nutrition?.weight_logs)
-      return {
-        ...prev,
-        user_profile: {
-          ...prof,
-          intra_workout_preset: preset,
-        },
+  const handleToggleRestPause = useCallback(() => {
+    setRestTimer((prev) => {
+      if (!prev) return null
+      if (prev.paused) {
+        return { ...prev, paused: false, endAt: Date.now() + prev.remainingSeconds * 1000 }
       }
+      const rem = Math.max(0, Math.ceil((prev.endAt - Date.now()) / 1000))
+      return { ...prev, paused: true, remainingSeconds: rem }
     })
   }, [])
 
-  const handleTransferIntraToFoodLog = useCallback(() => {
-    const today = getTodayIso()
-    const preset = store.user_profile?.intra_workout_preset ?? {
-      name: 'Intra-Workout Formel',
-      eaas_g: 6,
-      carbs_g: 25,
-      sodium_mg: 400,
-      potassium_mg: 200,
-      magnesium_mg: 60,
-    }
-    const { entry, foodItem } = createIntraLogEntry(preset, today)
-    handleAddFoodEntries([entry], [foodItem])
-    showToast(
-      `INTRA-WORKOUT GELOGGT // ${preset.eaas_g}G EAA + ${preset.carbs_g}G CARBS`,
-      'neutral'
+  // --- Hydration & Onboarding Gate ---
+
+  if (!hydrated) {
+    return <div className="min-h-screen bg-[#000000]" />
+  }
+
+  if (!store.onboarding_completed) {
+    return (
+      <OnboardingSetupView
+        onComplete={handleCompleteOnboarding}
+        onImportBackup={handleImportBackup}
+      />
     )
-  }, [store.user_profile?.intra_workout_preset, handleAddFoodEntries, showToast])
-
-  const checkInPause = store.user_profile
-    ? shouldPauseCheckIn(store.user_profile.nutrition_profile.context_flags, getTodayIso())
-    : { paused: false, reason: null, days_remaining: null, resume_date: null }
-
-  const e1rmByExerciseId = useMemo(() => {
-    const map = new Map<string, number>()
-    if (!store.user_profile) return map
-    for (const entry of Object.values(store.user_profile.training_profile.one_rep_maxes)) {
-      if (entry.exercise_id) map.set(entry.exercise_id, entry.e1rm_kg)
-    }
-    return map
-  }, [store.user_profile])
-
-  const preferenceByExerciseId = useMemo(() => {
-    const map = new Map<string, ExercisePreference>()
-    if (!store.user_profile) return map
-    for (const pref of store.user_profile.training_profile.exercise_preferences) {
-      map.set(pref.exercise_id, pref)
-    }
-    return map
-  }, [store.user_profile])
-
-  const activeTemplate = store.program.workouts.find(
-    (w) => w.id === store.active_workout.workout_template_id
-  )
-  const activeGroup = activeTemplate?.group_id
-    ? (store.program.workout_groups ?? []).find((g) => g.id === activeTemplate.group_id) ?? null
-    : null
-
-  const rpeModalContext = rpeModal
-    ? (() => {
-        const exLog = store.active_workout.exercises.find((e) => e.id === rpeModal.exLogId)
-        const ex = exLog ? exerciseMap.get(exLog.exercise_id) : null
-        const set = exLog?.sets.find((s) => s.id === rpeModal.setId)
-        if (!exLog || !ex || !set) return null
-        return {
-          exerciseName: ex.name,
-          isLastSet: rpeModal.isLastSet,
-          currentRpe: set.lsrpe ?? set.rpe_actual,
-        }
-      })()
-    : null
-
-  const progressPct =
-    workingCounts.total > 0 ? Math.round((workingCounts.completed / workingCounts.total) * 100) : 0
+  }
 
   return (
     <div className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center">
       <div className="w-full max-w-md min-h-screen bg-[#000000] relative sm:border-x sm:border-white/[0.1]">
-        {/* Toast */}
+        {/* Toast Feedback */}
         {toast && (
           <div className="fixed top-4 inset-x-0 z-50 flex justify-center px-4 pointer-events-none">
-            <div
-              className={`w-full max-w-md rounded-full px-5 py-3 font-tech font-bold text-xs tracking-wider uppercase text-center shadow-2xl animate-pop ${
-                toast.tone === 'neutral'
-                  ? 'bg-[#FFFFFF] text-[#000000] border border-white/[0.2]'
-                  : 'bg-[#D71921] text-[#FFFFFF]'
-              }`}
-            >
-              {toast.msg}
+            <div className="px-4 py-2 rounded-full bg-[#1C1C1C]/95 backdrop-blur-md border border-white/[0.18] text-xs font-semibold text-[#FFFFFF] shadow-2xl animate-pop">
+              {toast}
             </div>
           </div>
         )}
 
+        {/* TAB 1: WORKOUT */}
         {activeTab === 'workout' && (
-          <div className={restTimer ? 'pb-48' : 'pb-28'}>
-            {/* Sticky Header: Block/Week/Wave + Group Badge + Deload Badge + Total Time + Working Sets Progress */}
-            <header className="sticky top-0 z-20 bg-[#000000]/95 backdrop-blur-xl border-b border-white/[0.14] pt-safe">
-              <div className="px-3.5 py-2.5 space-y-2">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap font-tech text-[11px] text-[#8E8E8E]">
-                      <span className="w-2 h-2 rounded-full bg-[#D71921] n-pulse" />
-                      <span>
-                        {store.program.periodization_type.toUpperCase()} · W
-                        {store.program.current_week_number}
-                      </span>
-                      <span>//</span>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('volume')}
-                        className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase truncate max-w-[175px] ${
-                          activeGroup
-                            ? 'bg-white/[0.1] text-[#FFFFFF]'
-                            : 'bg-[#D71921]/20 text-[#D71921]'
-                        }`}
-                      >
-                        {activeGroup ? activeGroup.name : 'ISOLIERT'}
-                      </button>
-                    </div>
-                    <h1 className="text-base font-bold tracking-tight text-[#FFFFFF] truncate mt-0.5">
-                      {store.active_workout.workout_name}
-                    </h1>
-                    {currentWeek && (
-                      <div className="font-tech text-[10px] text-[#7D7D7D] truncate">
-                        {currentWeek.block_name} · {currentWeek.wave_label}
-                      </div>
-                    )}
-                  </div>
-
-                  <div className="flex items-center gap-1.5 shrink-0">
-                    <button
-                      id="header-deload-toggle"
-                      type="button"
-                      onClick={handleToggleDeload}
-                      className={`touch-btn px-2.5 py-1 rounded-full font-tech text-[10px] font-bold border ${
-                        isDeload
-                          ? 'bg-[#D71921] border-[#D71921] text-[#FFFFFF]'
-                          : 'bg-[#161616] border-white/[0.14] text-[#9E9E9E]'
-                      }`}
-                    >
-                      {isDeload ? 'DELOAD -20%' : 'DELOAD'}
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Backup exportieren"
-                      onClick={() => exportStateJson(store)}
-                      className="touch-btn w-8 h-8 rounded-full bg-[#161616] border border-white/[0.12] flex items-center justify-center text-[#CCCCCC]"
-                    >
-                      <Download className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                {/* Live Telemetry Bar: Total Time + Working Sets Progress */}
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between font-tech text-xs">
-                    <span className="text-[#9E9E9E]">
-                      TIME <strong className="text-[#FFFFFF]">{formatClock(elapsedSec)}</strong>
-                    </span>
-                    <span id="working-sets-counter" className="font-bold text-[#FFFFFF]">
-                      {workingCounts.completed} / {workingCounts.total} WORKING SETS
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full rounded-full bg-white/[0.12] overflow-hidden">
-                    <div
-                      className={`h-full transition-all duration-300 ${
-                        isDeload ? 'bg-[#D71921]' : 'bg-[#FFFFFF]'
-                      }`}
-                      style={{ width: `${progressPct}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            </header>
-
-            <main className="px-3.5 pt-3.5 space-y-3.5">
-              {/* Deload Failure Warning */}
-              {isDeload && (
-                <div className="rounded-2xl bg-[#1A0809] border border-[#D71921] p-3 flex items-start gap-2.5 text-xs animate-pop">
-                  <AlertTriangle className="w-4 h-4 text-[#D71921] mt-0.5 shrink-0" />
-                  <div>
-                    <div className="font-tech font-bold text-[#FFFFFF] uppercase">
-                      DELOAD-MODUS AKTIV (-20 % WORKING SETS)
-                    </div>
-                    <p className="text-[#CCCCCC] mt-0.5">
-                      Geplantes Arbeitssatz-Volumen automatisch reduziert. Keine Sätze bis zum
-                      Muskelversagen (Ziel RPE ≤ 7,5).
-                    </p>
-                  </div>
-                </div>
-              )}
-
-              {/* Pre-Session Bar (Readiness + Optional Warm-up Timer + Calm Deficit Cue) */}
-              <PreSessionBar
-                readiness={store.active_workout.readiness}
-                sustainedDeficitKcal={store.nutrition?.expenditure.sustained_deficit_kcal ?? 0}
-                onChangeReadiness={handleUpdateReadiness}
-              />
-
-              {/* Exercise Cards */}
-              {store.active_workout.exercises.map((exLog, idx) => {
-                const exercise = exerciseMap.get(exLog.exercise_id)
-                if (!exercise) return null
-                return (
-                  <ExerciseCard
-                    key={exLog.id}
-                    index={idx}
-                    exLog={exLog}
-                    exercise={exercise}
-                    allExercises={store.exercises}
-                    history={store.workout_history}
-                    isDeload={isDeload}
-                    linkedE1rmKg={e1rmByExerciseId.get(exLog.exercise_id)}
-                    exercisePreference={preferenceByExerciseId.get(exLog.exercise_id)}
-                    onUpdateSet={(setId, updater) => handleUpdateSet(exLog.id, setId, updater)}
-                    onToggleSetComplete={(set, prevSet) =>
-                      handleToggleSetComplete(exLog.id, set, prevSet)
-                    }
-                    onOpenRpePicker={(setId, isLastSet) =>
-                      setRpeModal({ exLogId: exLog.id, setId, isLastSet })
-                    }
-                    onAddWorkingSet={() => handleAddWorkingSet(exLog.id)}
-                    onSwapExercise={(newId) => handleSwapExercise(exLog.id, newId)}
-                  />
-                )
-              })}
-
-              {/* Finish & Reset Row */}
-              <div className="space-y-2 pt-1">
-                <button
-                  id="finish-session-btn"
-                  type="button"
-                  onClick={handleFinishSession}
-                  className="touch-btn w-full h-14 rounded-full bg-[#D71921] hover:bg-[#E51D26] text-[#FFFFFF] font-tech text-sm font-bold tracking-[0.14em] uppercase"
-                >
-                  SESSION ABSCHLIESSEN & LOGGEN
-                </button>
-                <button
-                  type="button"
-                  onClick={handleResetDemo}
-                  className="touch-btn w-full h-10 rounded-full bg-[#111111] border border-white/[0.12] font-tech text-xs text-[#8E8E8E] flex items-center justify-center gap-1.5"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>DEMO-SESSION ZURÜCKSETZEN</span>
-                </button>
-              </div>
-            </main>
-          </div>
+          <WorkoutView
+            workouts={store.program.workouts}
+            exercises={store.exercises}
+            activeWorkout={store.active_workout}
+            workoutHistory={store.workout_history}
+            elapsedSec={elapsedSec}
+            onCreateDay={handleCreateDay}
+            onRenameDay={handleRenameDay}
+            onMoveDay={handleMoveDay}
+            onDeleteDay={handleDeleteDay}
+            onAddExerciseToDay={handleAddExerciseToDay}
+            onCreateExerciseAndAddToDay={handleCreateExerciseAndAddToDay}
+            onUpdateDayExercise={handleUpdateDayExercise}
+            onMoveDayExercise={handleMoveDayExercise}
+            onDeleteDayExercise={handleDeleteDayExercise}
+            onStartWorkout={handleStartWorkout}
+            onFinishWorkout={handleFinishWorkout}
+            onDiscardWorkout={handleDiscardWorkout}
+            onUpdateSetField={handleUpdateSetField}
+            onStepSetField={handleStepSetField}
+            onToggleSetComplete={handleToggleSetComplete}
+            onAddSetToExercise={handleAddSetToExercise}
+            onRemoveSetFromExercise={handleRemoveSetFromExercise}
+            onUpdateExerciseNote={handleUpdateExerciseNote}
+            onSwapActiveExercise={handleSwapActiveExercise}
+            onCreateAndSwapActiveExercise={handleCreateAndSwapActiveExercise}
+            onAddExerciseToActive={(exId, sets, rMin, rMax, rest) =>
+              handleAddExerciseToActive(exId, sets, rMin, rMax, rest)
+            }
+            onCreateAndAddExerciseToActive={(ex, sets, rMin, rMax, rest) =>
+              handleAddExerciseToActive(ex.id, sets, rMin, rMax, rest, ex)
+            }
+            onRemoveExerciseFromActive={handleRemoveExerciseFromActive}
+          />
         )}
 
-        {activeTab === 'food' && store.nutrition && (
+        {/* TAB 2: FOOD (+ INTEGRIERTER MAKRO-RECHNER) */}
+        {activeTab === 'food' && (
           <FoodLogView
-            nutrition={store.nutrition}
-            workoutContextLabel={store.active_workout.workout_name}
-            isDeloadWeek={isDeload}
-            intraPreset={store.user_profile?.intra_workout_preset}
+            nutrition={nutritionState}
+            macroProfile={store.macro_profile}
             checkInPauseNote={checkInPause.paused ? checkInPause.reason : null}
-            onQuickLogIntra={handleTransferIntraToFoodLog}
+            onChangeMacroProfile={handleChangeMacroProfile}
+            onApplyCalculatedTargets={handleApplyCalculatedTargets}
             onAddFoodEntries={handleAddFoodEntries}
             onDeleteFoodEntry={handleDeleteFoodEntry}
             onLogDailyWeight={handleLogDailyWeight}
             onRunWeeklyCheckIn={handleRunWeeklyCheckIn}
-            onChangeGoal={handleChangeNutritionGoal}
+            onChangeGoal={handleChangeExpenditureGoal}
             onQueueOffContribution={handleQueueOffContribution}
-            onNotify={(msg) => showToast(msg, 'neutral')}
+            onNotify={showToast}
           />
         )}
 
+        {/* TAB 3: VOLUMEN */}
         {activeTab === 'volume' && (
           <VolumeOverviewView
             program={store.program}
             exercises={store.exercises}
             activeWorkout={store.active_workout}
-            isDeload={isDeload}
-            weakPoints={store.user_profile?.training_profile.weak_points ?? []}
-            onChangePeriodization={(type: PeriodizationType) =>
-              setStore((prev) => ({
-                ...prev,
-                program: { ...prev.program, periodization_type: type },
-              }))
-            }
-            onSelectWeek={handleSelectWeek}
-            onToggleDeload={handleToggleDeload}
-            onSelectWorkoutTemplate={handleSelectWorkoutTemplate}
-            onCreateGroup={handleCreateGroup}
-            onDeleteGroup={handleDeleteGroup}
-            onAssignWorkoutGroup={handleAssignWorkoutGroup}
+            workoutHistory={store.workout_history}
+            nowMs={nowTick}
           />
         )}
 
-        {activeTab === 'macros' && (
-          <MacroCalculatorView
-            profile={store.macro_profile}
-            onChangeProfile={(patch) =>
-              setStore((prev) => ({
-                ...prev,
-                macro_profile: { ...prev.macro_profile, ...patch },
-              }))
-            }
-          />
-        )}
-
-        {activeTab === 'personal' && store.user_profile && store.nutrition && (
+        {/* TAB 4: PROFIL */}
+        {activeTab === 'personal' && (
           <PersonalTabView
-            profile={store.user_profile}
-            nutrition={store.nutrition}
-            exercises={store.exercises}
-            activeWorkoutName={store.active_workout.workout_name}
-            activeReadiness={store.active_workout.readiness}
-            isDeload={isDeload}
+            profile={userProfile}
+            nutrition={nutritionState}
             onLogDailyWeight={handleLogDailyWeight}
             onUpdateNutritionGoal={handleUpdatePersonalGoal}
             onUpdateCoachingMode={handleUpdateCoachingMode}
             onUpdateBaselineActivity={handleUpdateBaselineActivity}
             onUpdateContextFlags={handleUpdateContextFlags}
             onApplyHabitsBackfill={handleApplyHabitsBackfill}
-            onUpdateOneRepMax={handleUpdateOneRepMax}
-            onToggleWeakPoint={handleToggleWeakPoint}
-            onUpdateSplitConfig={handleUpdateSplitConfig}
-            onSaveExercisePreference={handleSaveExercisePreference}
-            onLogRecovery={handleLogRecovery}
-            onToggleDeload={handleToggleDeload}
-            onUpdateIntraPreset={handleUpdateIntraPreset}
-            onTransferIntraToFoodLog={handleTransferIntraToFoodLog}
+            onExportBackup={() => {
+              exportStateJson(store)
+              showToast('Backup exportiert')
+            }}
+            onImportBackup={handleImportBackup}
+            onResetTabulaRasa={handleResetTabulaRasa}
           />
         )}
 
         {/* Floating Rest Timer */}
-        {restTimer && (
+        {restTimer && activeTab === 'workout' && store.active_workout && (
           <FloatingRestTimer
             timer={restTimer}
-            onAdjust={(delta) =>
-              setRestTimer((prev) => {
-                if (!prev) return null
-                const base = prev.paused
-                  ? prev.remainingSeconds
-                  : Math.max(0, Math.ceil((prev.endAt - Date.now()) / 1000))
-                const next = Math.max(0, base + delta)
-                if (next <= 0) return null
-                return {
-                  ...prev,
-                  totalSeconds: Math.max(prev.totalSeconds, next),
-                  remainingSeconds: next,
-                  endAt: Date.now() + next * 1000,
-                }
-              })
-            }
-            onTogglePause={() =>
-              setRestTimer((prev) => {
-                if (!prev) return null
-                if (prev.paused) {
-                  return {
-                    ...prev,
-                    paused: false,
-                    endAt: Date.now() + prev.remainingSeconds * 1000,
-                  }
-                }
-                return {
-                  ...prev,
-                  paused: true,
-                  remainingSeconds: Math.max(1, Math.ceil((prev.endAt - Date.now()) / 1000)),
-                }
-              })
-            }
+            onAdjust={handleAdjustRest}
+            onTogglePause={handleToggleRestPause}
             onSkip={() => setRestTimer(null)}
           />
         )}
 
-        {/* LSRPE / RPE 6.0-13.0 Picker Modal */}
-        {rpeModalContext && (
-          <RpePickerModal
-            exerciseName={rpeModalContext.exerciseName}
-            isLastSet={rpeModalContext.isLastSet}
-            isDeload={isDeload}
-            currentRpe={rpeModalContext.currentRpe}
-            onSelect={handleSelectRpe}
-            onClose={() => setRpeModal(null)}
-          />
-        )}
-
-        {/* Floating Bottom Navigation Dock (5 Tabs) */}
+        {/* Bottom Navigation: Strictly 4 Tabs (Workout, Food, Volumen, Profil) */}
         <nav
           aria-label="Hauptnavigation"
-          className="fixed bottom-0 inset-x-0 z-30 flex justify-center pointer-events-none px-2.5 pb-safe"
+          className="fixed inset-x-0 bottom-0 z-30 flex justify-center bg-[#000000]/94 backdrop-blur-xl border-t border-white/[0.1] pb-safe"
         >
-          <div className="w-full max-w-md pointer-events-auto rounded-full bg-[#111111]/95 backdrop-blur-xl border border-white/[0.15] p-1.5 shadow-[0_12px_32px_rgba(0,0,0,0.85)]">
-            <div className="grid grid-cols-5 gap-1">
-              {(
-                [
-                  { id: 'workout', label: 'WORKOUT', icon: Dumbbell },
-                  { id: 'food', label: 'FOOD', icon: Utensils },
-                  { id: 'volume', label: 'VOL', icon: BarChart3 },
-                  { id: 'macros', label: 'MAKRO', icon: Flame },
-                  { id: 'personal', label: 'PROFIL', icon: User },
-                ] as const
-              ).map(({ id, label, icon: Icon }) => {
-                const active = activeTab === id
-                return (
-                  <button
-                    key={id}
-                    id={`nav-${id}`}
-                    type="button"
-                    onClick={() => setActiveTab(id)}
-                    className={`touch-btn relative flex flex-col items-center justify-center gap-1 py-2 rounded-full min-h-[50px] ${
-                      active
-                        ? 'bg-[#FFFFFF] text-[#000000]'
-                        : 'text-[#8E8E8E] hover:text-[#FFFFFF]'
+          <div className="w-full max-w-md grid grid-cols-4 px-2 pt-1.5">
+            {(
+              [
+                { id: 'workout', label: 'Workout', icon: Dumbbell },
+                { id: 'food', label: 'Food', icon: Utensils },
+                { id: 'volume', label: 'Volumen', icon: BarChart3 },
+                { id: 'personal', label: 'Profil', icon: User },
+              ] as const
+            ).map(({ id, label, icon: Icon }) => {
+              const active = activeTab === id
+              return (
+                <button
+                  key={id}
+                  id={`nav-tab-${id}`}
+                  type="button"
+                  onClick={() => setActiveTab(id)}
+                  className={`touch-btn py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 ${
+                    active ? 'text-[#FFFFFF]' : 'text-[#707070]'
+                  }`}
+                >
+                  <span
+                    className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
+                      active ? 'bg-white/[0.14]' : 'bg-transparent'
                     }`}
                   >
-                    <Icon className="w-4 h-4" strokeWidth={active ? 2.2 : 1.75} />
-                    <span className="font-tech text-[9px] font-bold tracking-wider leading-none">
-                      {label}
-                    </span>
-                    {active && (
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full absolute top-1.5 right-2 ${
-                          id === 'food' || id === 'personal' ? 'bg-[#000000]' : 'bg-[#D71921]'
-                        }`}
-                      />
-                    )}
-                  </button>
-                )
-              })}
-            </div>
+                    <Icon className="w-[18px] h-[18px]" />
+                  </span>
+                  <span className="text-[11px] font-medium">{label}</span>
+                </button>
+              )
+            })}
           </div>
         </nav>
       </div>
