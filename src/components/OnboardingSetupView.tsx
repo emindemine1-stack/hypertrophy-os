@@ -77,6 +77,10 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
 
   return (
     <div className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center">
+      <div
+        aria-hidden="true"
+        className="fixed top-0 inset-x-0 z-40 bg-[#000000] pointer-events-none notch-shield"
+      />
       <div className="w-full max-w-md min-h-screen flex flex-col sm:border-x sm:border-white/[0.1]">
         {/* Safe-Area Sticky Header with DE / EN Language Toggle */}
         <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header space-y-3">

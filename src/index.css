@@ -99,15 +99,19 @@ input[type="number"] {
 }
 
 .pb-safe {
-  padding-bottom: max(0.85rem, env(safe-area-inset-bottom));
+  padding-bottom: calc(env(safe-area-inset-bottom, 0px) + 0.5rem);
 }
 
 .pt-safe {
-  padding-top: max(0.85rem, env(safe-area-inset-top));
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
 }
 
 .pt-safe-header {
-  padding-top: max(0.75rem, env(safe-area-inset-top));
+  padding-top: calc(env(safe-area-inset-top, 0px) + 0.75rem);
+}
+
+.notch-shield {
+  height: env(safe-area-inset-top, 0px);
 }
 
 @keyframes slideUp {

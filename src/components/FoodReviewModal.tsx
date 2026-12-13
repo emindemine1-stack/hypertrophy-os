@@ -75,8 +75,8 @@ export function FoodReviewModal({
       style={{
         top: vp.offsetTop,
         height: vp.height,
-        paddingTop: 'max(0.75rem, env(safe-area-inset-top))',
-        paddingBottom: '0.75rem',
+        paddingTop: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)',
+        paddingBottom: 'calc(env(safe-area-inset-bottom, 0px) + 0.75rem)',
       }}
       className="fixed inset-x-0 z-50 flex items-start sm:items-center justify-center bg-black/85 backdrop-blur-sm px-3 overflow-hidden"
       onClick={onClose}

@@ -1307,14 +1307,22 @@ export function App() {
 
   return (
     <LanguageContext.Provider value={langContextValue}>
+      {/* Solid top shield covering the iPhone notch / status bar area */}
       <div
-        className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center overflow-x-clip"
+        aria-hidden="true"
+        className="fixed top-0 inset-x-0 z-40 bg-[#000000] pointer-events-none notch-shield"
+      />
+      <div
+        className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center"
         style={vp.isKeyboardOpen ? { paddingBottom: vp.keyboardHeight } : undefined}
       >
-        <div className="w-full max-w-md min-h-screen bg-[#000000] relative overflow-x-clip sm:border-x sm:border-white/[0.1]">
-          {/* Toast Feedback */}
+        <div className="w-full max-w-md min-h-screen bg-[#000000] relative sm:border-x sm:border-white/[0.1]">
+          {/* Toast Feedback (always safely below the notch) */}
           {toast && (
-            <div className="fixed top-4 inset-x-0 z-50 flex justify-center px-4 pointer-events-none">
+            <div
+              style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.75rem)' }}
+              className="fixed inset-x-0 z-50 flex justify-center px-4 pointer-events-none"
+            >
               <div className="px-4 py-2 rounded-full bg-[#1C1C1C]/95 backdrop-blur-md border border-white/[0.18] text-xs font-semibold text-[#FFFFFF] shadow-2xl animate-pop">
                 {toast}
               </div>
