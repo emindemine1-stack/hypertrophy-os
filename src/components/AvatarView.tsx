@@ -219,7 +219,7 @@ export function AvatarView({
 
       ctx.fillStyle = '#FFFFFF'
       ctx.font = '700 26px "Space Mono", monospace'
-      ctx.fillText('HYPERTROPHY OS', 128, 123)
+      ctx.fillText('LEMURMIN · HYPERTROPHY', 128, 123)
 
       ctx.fillStyle = '#8E8E8E'
       ctx.font = '400 24px "Space Mono", monospace'
@@ -363,13 +363,13 @@ export function AvatarView({
       )
       if (!blob) throw new Error('PNG export failed')
 
-      const filename = `hypertrophy-lvl${avatar.physiqueLevel}-${metrics.weekKey}.png`
+      const filename = `lemurmin-lvl${avatar.physiqueLevel}-${metrics.weekKey}.png`
       const file = new File([blob], filename, { type: 'image/png' })
 
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
         await navigator.share({
           files: [file],
-          title: `HYPERTROPHY OS · LVL ${avatar.physiqueLevel}`,
+          title: `LEMURMIN · LVL ${avatar.physiqueLevel}`,
         })
         onNotify(tr('Share Card bereit', 'Share card ready'))
       } else {
@@ -394,7 +394,7 @@ export function AvatarView({
       <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header">
         <div className="flex items-center justify-between gap-2">
           <div>
-            <h1 className="text-xl font-extrabold tracking-tight text-[#FFFFFF]">Avatar</h1>
+            <h1 className="text-xl font-extrabold tracking-tight text-[#FFFFFF]">Lemurmin</h1>
             <p className="font-tech text-[11px] text-[#8E8E8E]">
               {metrics.weekKey} · {tr('Auto-Sync (Mo–So)', 'Auto-sync (Mon–Sun)')}
             </p>
@@ -454,7 +454,7 @@ export function AvatarView({
                   {/* Layer 1: Grounded Organic Breathing Artwork */}
                   <img
                     src={meta.imagePath}
-                    alt={`Lemur Avatar Level ${avatar.physiqueLevel} — ${levelTitle}`}
+                    alt={`Lemurmin Level ${avatar.physiqueLevel} — ${levelTitle}`}
                     className="w-full h-full object-cover lemur-idle select-none"
                     draggable={false}
                   />

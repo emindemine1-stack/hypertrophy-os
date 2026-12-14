@@ -1554,7 +1554,7 @@ export function App() {
                     { id: 'workout', label: 'Workout', icon: Dumbbell },
                     { id: 'food', label: 'Food', icon: Utensils },
                     { id: 'volume', label: tr('Volumen', 'Volume'), icon: BarChart3 },
-                    { id: 'avatar', label: 'Avatar', icon: Award },
+                    { id: 'avatar', label: 'Lemurmin', icon: Award },
                     { id: 'personal', label: tr('Profil', 'Profile'), icon: User },
                   ] as const
                 ).map(({ id, label, icon: Icon }) => {
