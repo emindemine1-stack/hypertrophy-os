@@ -205,6 +205,7 @@ export interface MacroProfile {
   fat_per_kg: number
 }
 
+import type { AvatarState } from './avatar'
 import type { NutritionState } from './nutrition'
 import type { UserProfile } from './personal'
 
@@ -223,6 +224,7 @@ export interface HypertrophyStoreState {
   macro_profile: MacroProfile
   nutrition?: NutritionState
   user_profile?: UserProfile
+  avatar?: AvatarState
 }
 
-export type MainViewTab = 'workout' | 'food' | 'volume' | 'personal'
+export type MainViewTab = 'workout' | 'food' | 'volume' | 'avatar' | 'personal'

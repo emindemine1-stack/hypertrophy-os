@@ -1,5 +1,6 @@
-import { BarChart3, Dumbbell, User, Utensils } from 'lucide-react'
+import { Award, BarChart3, Dumbbell, User, Utensils } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AvatarView } from './components/AvatarView'
 import { FloatingRestTimer, type ActiveRestState } from './components/FloatingRestTimer'
 import { FoodLogView } from './components/FoodLogView'
 import { OnboardingSetupView } from './components/OnboardingSetupView'
@@ -49,6 +50,7 @@ import type {
 } from './types/personal'
 import { buildAiCoachSummary } from './utils/aiSummaryExport'
 import { playDigitalBlip, unlockAudio, vibrateDevice } from './utils/audioFeedback'
+import { createInitialAvatarState, evaluateAvatarWeekRollover } from './utils/avatarEngine'
 import { formatInputWeight, parseDecimal } from './utils/hypertrophyEngine'
 import {
   computeAdaptiveExpenditure,
@@ -107,7 +109,7 @@ export function App() {
     window.setTimeout(() => setToast(null), 2600)
   }, [])
 
-  // Load persisted IndexedDB state on mount
+  // Load persisted IndexedDB state on mount (+ automatic Avatar week rollover)
   useEffect(() => {
     let mounted = true
     loadPersistedState().then((loaded) => {
@@ -115,6 +117,14 @@ export function App() {
         const nutrition = loaded.nutrition ?? createInitialNutritionState()
         const userProfile = loaded.user_profile ?? createInitialUserProfile(nutrition.weight_logs)
         const resolvedLang = loaded.language ?? readStoredLanguage()
+        const baseAvatar = loaded.avatar ?? createInitialAvatarState()
+        const { nextAvatar } = evaluateAvatarWeekRollover({
+          avatar: baseAvatar,
+          workoutHistory: loaded.workout_history ?? [],
+          foodLogs: nutrition.food_logs,
+          dailyProteinTargetG: nutrition.expenditure.target_protein_g,
+          contextFlags: userProfile.nutrition_profile.context_flags,
+        })
         writeStoredLanguage(resolvedLang)
         setStore({
           ...loaded,
@@ -123,6 +133,7 @@ export function App() {
           active_workout: loaded.active_workout ?? null,
           nutrition,
           user_profile: userProfile,
+          avatar: nextAvatar,
         })
       }
       if (mounted) setHydrated(true)
@@ -825,6 +836,28 @@ export function App() {
     () => store.user_profile ?? createInitialUserProfile(nutritionState.weight_logs),
     [store.user_profile, nutritionState.weight_logs]
   )
+  const avatarState = useMemo(() => store.avatar ?? createInitialAvatarState(), [store.avatar])
+
+  const handleUpdateAvatarGoals = useCallback(
+    (patch: { weeklyGymGoal?: number; weeklyFoodGoal?: number }) => {
+      setStore((prev) => {
+        const cur = prev.avatar ?? createInitialAvatarState()
+        return {
+          ...prev,
+          avatar: {
+            ...cur,
+            ...(patch.weeklyGymGoal !== undefined
+              ? { weeklyGymGoal: Math.max(1, Math.min(7, patch.weeklyGymGoal)) }
+              : {}),
+            ...(patch.weeklyFoodGoal !== undefined
+              ? { weeklyFoodGoal: Math.max(1, Math.min(7, patch.weeklyFoodGoal)) }
+              : {}),
+          },
+        }
+      })
+    },
+    []
+  )
 
   const checkInPause = useMemo(
     () => shouldPauseCheckIn(userProfile.nutrition_profile.context_flags, getTodayIso()),
@@ -1436,7 +1469,21 @@ export function App() {
             />
           )}
 
-          {/* TAB 4: PROFILE */}
+          {/* TAB 4: AVATAR (100% Read-Only Observer) */}
+          {activeTab === 'avatar' && (
+            <AvatarView
+              avatar={avatarState}
+              workoutHistory={store.workout_history}
+              foodLogs={nutritionState.food_logs}
+              dailyProteinTargetG={nutritionState.expenditure.target_protein_g}
+              contextFlags={userProfile.nutrition_profile.context_flags}
+              displayName={userProfile.display_name}
+              onUpdateGoals={handleUpdateAvatarGoals}
+              onNotify={showToast}
+            />
+          )}
+
+          {/* TAB 5: PROFILE */}
           {activeTab === 'personal' && (
             <PersonalTabView
               profile={userProfile}
@@ -1495,18 +1542,19 @@ export function App() {
             />
           )}
 
-          {/* Bottom Navigation: Strictly 4 Tabs (hidden while soft keyboard is open) */}
+          {/* Bottom Navigation: 5 Tabs (hidden while soft keyboard is open) */}
           {!vp.isKeyboardOpen && (
             <nav
               aria-label={tr('Hauptnavigation', 'Main navigation')}
               className="fixed inset-x-0 bottom-0 z-30 flex justify-center bg-[#000000]/94 backdrop-blur-xl border-t border-white/[0.1] pb-safe"
             >
-              <div className="w-full max-w-md grid grid-cols-4 px-2 pt-1.5">
+              <div className="w-full max-w-md grid grid-cols-5 px-1.5 pt-1.5">
                 {(
                   [
                     { id: 'workout', label: 'Workout', icon: Dumbbell },
                     { id: 'food', label: 'Food', icon: Utensils },
                     { id: 'volume', label: tr('Volumen', 'Volume'), icon: BarChart3 },
+                    { id: 'avatar', label: 'Avatar', icon: Award },
                     { id: 'personal', label: tr('Profil', 'Profile'), icon: User },
                   ] as const
                 ).map(({ id, label, icon: Icon }) => {
@@ -1522,13 +1570,13 @@ export function App() {
                       }`}
                     >
                       <span
-                        className={`w-11 h-7 rounded-full flex items-center justify-center transition-colors ${
+                        className={`w-10 h-7 rounded-full flex items-center justify-center transition-colors ${
                           active ? 'bg-white/[0.14]' : 'bg-transparent'
                         }`}
                       >
                         <Icon className="w-[18px] h-[18px]" />
                       </span>
-                      <span className="text-[11px] font-medium">{label}</span>
+                      <span className="text-[10px] font-medium truncate max-w-full">{label}</span>
                     </button>
                   )
                 })}

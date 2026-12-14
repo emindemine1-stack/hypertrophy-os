@@ -157,3 +157,31 @@ input[type="number"] {
 .n-pulse {
   animation: redPulse 1.6s ease-in-out infinite;
 }
+
+/* Subtle Nothing-OS dot-matrix background accent for Avatar stage */
+.n-dot-matrix {
+  background-image: radial-gradient(rgba(255, 255, 255, 0.08) 1px, transparent 1px);
+  background-size: 14px 14px;
+}
+
+/* Subtle idle breathing/floating animation for the Lemur mascot */
+@keyframes lemurIdle {
+  0%,
+  100% {
+    transform: translateY(0px) scale(1);
+  }
+  50% {
+    transform: translateY(-4px) scale(1.015);
+  }
+}
+
+.lemur-idle {
+  animation: lemurIdle 3.6s ease-in-out infinite;
+  will-change: transform;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lemur-idle {
+    animation: none;
+  }
+}
