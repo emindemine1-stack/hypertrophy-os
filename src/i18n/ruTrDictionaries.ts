@@ -330,6 +330,15 @@ export const RU_DICT: Record<string, string> = {
     'Действительный EAN/UPC не найден. Сделай более чёткое фото поближе.',
   'AI Food Assistant': 'AI-помощник питания',
   'AI Ask': 'AI-помощник',
+  'AI Log': 'AI-запись',
+  'Text · Photo · Barcode': 'Текст · Фото · Штрихкод',
+  'TEXT · PHOTO · BARCODE': 'ТЕКСТ · ФОТО · ШТРИХКОД',
+  'QUICK START': 'БЫСТРЫЙ СТАРТ',
+  'Scan Barcode (no key needed)': 'Сканировать штрихкод (без ключа)',
+  'Describe your meal, scan a barcode, or snap a nutrition label.':
+    'Опиши приём пищи, отсканируй штрихкод или сфотографируй этикетку.',
+  'Barcode lookup failed. Snap a quick photo of the nutrition label instead.':
+    'Не удалось найти штрихкод. Сфотографируй этикетку с составом.',
   'TEXT · PHOTO · LIVE WEB SEARCH': 'ТЕКСТ · ФОТО · ПОИСК В СЕТИ',
   'TAP AN EXAMPLE': 'НАЖМИ НА ПРИМЕР',
   'Describe your meal, supplements, or snap a nutrition label.':
@@ -961,6 +970,15 @@ export const TR_DICT: Record<string, string> = {
     'Fotoğrafta geçerli EAN/UPC bulunamadı. Daha yakın ve net bir fotoğraf çek.',
   'AI Food Assistant': 'AI Beslenme Asistanı',
   'AI Ask': 'AI Asistan',
+  'AI Log': 'AI Kayıt',
+  'Text · Photo · Barcode': 'Metin · Foto · Barkod',
+  'TEXT · PHOTO · BARCODE': 'METİN · FOTOĞRAF · BARKOD',
+  'QUICK START': 'HIZLI BAŞLANGIÇ',
+  'Scan Barcode (no key needed)': 'Barkod Tara (anahtar gerekmez)',
+  'Describe your meal, scan a barcode, or snap a nutrition label.':
+    'Öğününü yaz, barkod tara veya besin etiketini çek.',
+  'Barcode lookup failed. Snap a quick photo of the nutrition label instead.':
+    'Barkod sorgusu başarısız. Bunun yerine besin etiketinin fotoğrafını çek.',
   'TEXT · PHOTO · LIVE WEB SEARCH': 'METİN · FOTOĞRAF · CANLI ARAMA',
   'TAP AN EXAMPLE': 'BİR ÖRNEĞE DOKUN',
   'Describe your meal, supplements, or snap a nutrition label.':

@@ -6,12 +6,13 @@ import {
   ExternalLink,
   KeyRound,
   RotateCcw,
+  ScanBarcode,
   ShieldCheck,
   Sparkles,
   Trash2,
   X,
 } from 'lucide-react'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { FoodItem, FoodLogEntry, MealSlot } from '../types/nutrition'
 import {
@@ -25,6 +26,7 @@ import {
 } from '../utils/aiFoodAssistant'
 import {
   getGeminiApiKey,
+  lookupBarcode,
   saveCustomNamedFood,
   setGeminiApiKey,
 } from '../utils/foodWaterfall'
@@ -36,8 +38,15 @@ import {
 } from '../utils/soundEngine'
 import { useVisualViewport } from '../utils/useVisualViewport'
 
+const CameraBarcodeScannerModal = lazy(() =>
+  import('./CameraBarcodeScannerModal').then((m) => ({
+    default: m.CameraBarcodeScannerModal,
+  }))
+)
+
 interface AiFoodAssistantModalProps {
   dateIso: string
+  catalog?: FoodItem[]
   onLogItems: (entries: FoodLogEntry[], cachedItems: FoodItem[]) => void
   onClose: () => void
 }
@@ -71,6 +80,7 @@ function parseGramsInput(raw: string): number {
 
 export function AiFoodAssistantModal({
   dateIso,
+  catalog = [],
   onLogItems,
   onClose,
 }: AiFoodAssistantModalProps) {
@@ -94,6 +104,8 @@ export function AiFoodAssistantModal({
   const [busy, setBusy] = useState(false)
   const [compressing, setCompressing] = useState(false)
   const [usedPhotoInSession, setUsedPhotoInSession] = useState(false)
+  const [cameraOpen, setCameraOpen] = useState(false)
+  const [barcodeBusy, setBarcodeBusy] = useState(false)
 
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const scrollEndRef = useRef<HTMLDivElement | null>(null)
@@ -101,7 +113,108 @@ export function AiFoodAssistantModal({
 
   useEffect(() => {
     scrollEndRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
-  }, [messages, items.length, busy])
+  }, [messages, items.length, busy, barcodeBusy])
+
+  const handleBarcodeDetected = async (rawCode: string) => {
+    const code = rawCode.trim()
+    setCameraOpen(false)
+    if (!code) return
+    setShowKeySetup(false)
+    playUiTick()
+
+    setMessages((prev) => [
+      ...prev,
+      { id: `u_bc_${Date.now()}`, role: 'user', text: `Barcode: ${code}` },
+    ])
+    setBarcodeBusy(true)
+
+    try {
+      const res = await lookupBarcode(code, catalog)
+      if (res.found && res.item) {
+        const food = res.item
+        const n = food.nutrients_per_100g
+        const grams = Math.max(1, Math.round(food.default_grams || 100))
+        const newItem: EditableAiItem = {
+          uiId: `bc_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+          selected: true,
+          gramsText: String(grams),
+          name: food.name,
+          brand: food.brand,
+          grams,
+          serving: food.serving_grams,
+          isSupplement: food.is_supplement,
+          confidence: 'verified',
+          per100g: {
+            kcal: n.kcal,
+            p: n.protein_g,
+            c: n.carbs_g,
+            f: n.fat_g,
+          },
+          microsPer100g: {
+            fiber_g: n.fiber_g || undefined,
+            sodium_mg: n.sodium_mg || undefined,
+            potassium_mg: n.potassium_mg || undefined,
+            magnesium_mg: n.magnesium_mg || undefined,
+            iron_mg: n.iron_mg || undefined,
+            zinc_mg: n.zinc_mg || undefined,
+            vitamin_d_ug: n.vitamin_d_ug || undefined,
+            vitamin_b12_ug: n.vitamin_b12_ug || undefined,
+            vitamin_c_mg: n.vitamin_c_mg || undefined,
+            caffeine_mg: n.caffeine_mg || undefined,
+          },
+          extendedMicrosPer100g: n.extended_micros,
+        }
+
+        setItems((prev) => [...prev, newItem])
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `m_bc_${Date.now()}`,
+            role: 'model',
+            text: tr(
+              `„${food.name}“ erkannt (${grams}g). Passe die Gramm an, scanne noch etwas oder tippe auf „Auswahl loggen“.`,
+              `"${food.name}" detected (${grams}g). Adjust grams, scan more, or tap "Log Selected".`
+            ),
+          },
+        ])
+        setApiHistory((prev) => [
+          ...prev,
+          { role: 'user', text: `Scanned barcode ${code}` },
+          { role: 'model', text: `Added ${food.name} (${grams}g)` },
+        ])
+        playSetComplete()
+      } else {
+        playDeleteOrError()
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `m_bc_miss_${Date.now()}`,
+            role: 'model',
+            text: tr(
+              `Barcode ${code} wurde nicht in der Datenbank gefunden. Fotografiere einfach die Nährwerttabelle über das Kamera-Icon unten — die KI liest sie direkt aus!`,
+              `Barcode ${code} was not found in the database. Just snap a photo of the nutrition label with the camera icon below — AI will read it automatically!`
+            ),
+          },
+        ])
+      }
+    } catch {
+      playDeleteOrError()
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `m_bc_err_${Date.now()}`,
+          role: 'model',
+          isError: true,
+          text: tr(
+            'Barcode-Abfrage fehlgeschlagen. Fotografiere stattdessen kurz das Nährwert-Label.',
+            'Barcode lookup failed. Snap a quick photo of the nutrition label instead.'
+          ),
+        },
+      ])
+    } finally {
+      setBarcodeBusy(false)
+    }
+  }
 
   const quickExamples = useMemo(
     () =>
@@ -539,6 +652,17 @@ export function AiFoodAssistantModal({
                     {tr('Key speichern & starten', 'Save Key & Start')}
                   </button>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    playUiTick()
+                    setCameraOpen(true)
+                  }}
+                  className="touch-btn w-full h-10 rounded-full bg-[#161616] border border-white/[0.16] hover:border-white/[0.3] font-tech text-xs font-bold text-[#FFFFFF] flex items-center justify-center gap-1.5"
+                >
+                  <ScanBarcode className="w-4 h-4 text-[#D71921]" />
+                  <span>{tr('Barcode scannen (ohne Key)', 'Scan Barcode (no key needed)')}</span>
+                </button>
               </div>
             </div>
           </div>
@@ -550,12 +674,12 @@ export function AiFoodAssistantModal({
                 <div className="py-4 space-y-4">
                   <div className="space-y-1.5 px-1">
                     <div className="font-tech text-[10px] tracking-[0.14em] uppercase text-[#8E8E8E]">
-                      {tr('TEXT · FOTO · LIVE-WEB-SUCHE', 'TEXT · PHOTO · LIVE WEB SEARCH')}
+                      {tr('TEXT · FOTO · BARCODE', 'TEXT · PHOTO · BARCODE')}
                     </div>
                     <p className="text-sm font-semibold text-[#FFFFFF] leading-snug">
                       {tr(
-                        'Beschreib deine Mahlzeit, Supplements oder fotografier ein Nährwert-Label.',
-                        'Describe your meal, supplements, or snap a nutrition label.'
+                        'Beschreib deine Mahlzeit, scanne einen Barcode oder fotografier ein Nährwert-Label.',
+                        'Describe your meal, scan a barcode, or snap a nutrition label.'
                       )}
                     </p>
                     <p className="text-xs text-[#8E8E8E]">
@@ -569,19 +693,20 @@ export function AiFoodAssistantModal({
                   {/* Quick Example Chips */}
                   <div className="space-y-1.5">
                     <div className="font-tech text-[10px] tracking-[0.12em] uppercase text-[#6E6E6E] px-1">
-                      {tr('BEISPIELE ANTIPPEN', 'TAP AN EXAMPLE')}
+                      {tr('SCHNELLSTART', 'QUICK START')}
                     </div>
                     <div className="flex flex-wrap gap-1.5">
-                      {quickExamples.map((example) => (
-                        <button
-                          key={example}
-                          type="button"
-                          onClick={() => void handleSend(example)}
-                          className="touch-btn text-left px-3 py-2 rounded-2xl bg-[#141414] border border-white/[0.12] hover:border-white/[0.28] text-xs text-[#E5E5E5]"
-                        >
-                          {example}
-                        </button>
-                      ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playUiTick()
+                          setCameraOpen(true)
+                        }}
+                        className="touch-btn px-3 py-2 rounded-2xl bg-[#FFFFFF] text-[#000000] text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <ScanBarcode className="w-3.5 h-3.5" />
+                        <span>{tr('Barcode scannen', 'Scan barcode')}</span>
+                      </button>
                       <button
                         type="button"
                         onClick={() => {
@@ -593,6 +718,16 @@ export function AiFoodAssistantModal({
                         <Camera className="w-3.5 h-3.5 text-[#D71921]" />
                         <span>{tr('Foto von Label / Mahlzeit', 'Photo of label / meal')}</span>
                       </button>
+                      {quickExamples.map((example) => (
+                        <button
+                          key={example}
+                          type="button"
+                          onClick={() => void handleSend(example)}
+                          className="touch-btn text-left px-3 py-2 rounded-2xl bg-[#141414] border border-white/[0.12] hover:border-white/[0.28] text-xs text-[#E5E5E5]"
+                        >
+                          {example}
+                        </button>
+                      ))}
                     </div>
                   </div>
                 </div>
@@ -852,6 +987,19 @@ export function AiFoodAssistantModal({
                   }}
                 />
                 <button
+                  id="ai-assistant-barcode-btn"
+                  type="button"
+                  disabled={busy || barcodeBusy}
+                  aria-label={tr('Barcode scannen', 'Scan barcode')}
+                  onClick={() => {
+                    playUiTick()
+                    setCameraOpen(true)
+                  }}
+                  className="touch-btn w-10 h-10 rounded-full border bg-[#161616] border-white/[0.14] text-[#CCCCCC] hover:text-[#FFFFFF] flex items-center justify-center shrink-0"
+                >
+                  <ScanBarcode className="w-4 h-4" />
+                </button>
+                <button
                   id="ai-assistant-photo-btn"
                   type="button"
                   disabled={busy || compressing}
@@ -875,7 +1023,7 @@ export function AiFoodAssistantModal({
                   type="text"
                   enterKeyHint="send"
                   value={inputText}
-                  disabled={busy}
+                  disabled={busy || barcodeBusy}
                   onChange={(e) => setInputText(e.target.value)}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
@@ -900,7 +1048,7 @@ export function AiFoodAssistantModal({
                 <button
                   id="ai-assistant-send-btn"
                   type="button"
-                  disabled={busy || compressing || (!inputText.trim() && !attachment)}
+                  disabled={busy || barcodeBusy || compressing || (!inputText.trim() && !attachment)}
                   aria-label={tr('Senden', 'Send')}
                   onClick={() => void handleSend()}
                   className="touch-btn w-10 h-10 rounded-full bg-[#D71921] disabled:bg-[#222222] disabled:text-[#555555] text-[#FFFFFF] flex items-center justify-center shrink-0"
@@ -912,6 +1060,22 @@ export function AiFoodAssistantModal({
           </>
         )}
       </div>
+
+      {/* Built-in Live Camera Barcode Scanner */}
+      {cameraOpen && (
+        <Suspense
+          fallback={
+            <div className="fixed inset-0 z-[70] bg-[#000000]/95 flex items-center justify-center font-tech text-xs text-[#CCCCCC]">
+              {tr('Lade Scanner…', 'Loading scanner…')}
+            </div>
+          }
+        >
+          <CameraBarcodeScannerModal
+            onDetected={(code) => void handleBarcodeDetected(code)}
+            onClose={() => setCameraOpen(false)}
+          />
+        </Suspense>
+      )}
     </div>
   )
 }
