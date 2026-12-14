@@ -389,7 +389,7 @@ export function AiFoodAssistantModal({
                   busy ? 'n-pulse' : ''
                 }`}
               />
-              <span>GEMINI 2.5 · LIVE SEARCH</span>
+              <span>GEMINI FLASH · LIVE SEARCH</span>
             </div>
             <h2 className="text-base font-extrabold tracking-tight text-[#FFFFFF] mt-0.5 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-[#D71921] shrink-0" />

@@ -847,6 +847,13 @@ async function fileToBase64(file: File): Promise<{ base64: string; mimeType: str
   })
 }
 
+const OCR_GEMINI_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+  'gemini-2.5-flash',
+] as const
+
 export async function extractNutritionLabelWithGemini(
   imageFile: File,
   apiKey: string
@@ -857,9 +864,6 @@ export async function extractNutritionLabelWithGemini(
   }
 
   const { base64, mimeType } = await fileToBase64(imageFile)
-  const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(
-    key
-  )}`
 
   const prompt =
     'Extract the nutrition facts PER 100g (or per 100ml) from this product/nutrition label photo. ' +
@@ -868,27 +872,35 @@ export async function extractNutritionLabelWithGemini(
     'p = protein g per 100g, c = carbs g per 100g, f = fat g per 100g, serving = serving size in grams if shown (otherwise null). ' +
     'Use 0 if a macro is not readable. No markdown, no explanation.'
 
-  const res = await fetch(endpoint, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      contents: [
-        {
-          parts: [
-            { text: prompt },
-            { inline_data: { mime_type: mimeType, data: base64 } },
-          ],
+  let res: Response | null = null
+  for (const model of OCR_GEMINI_MODELS) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(
+      key
+    )}`
+    res = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        contents: [
+          {
+            parts: [
+              { text: prompt },
+              { inline_data: { mime_type: mimeType, data: base64 } },
+            ],
+          },
+        ],
+        generationConfig: {
+          responseMimeType: 'application/json',
         },
-      ],
-      generationConfig: {
-        responseMimeType: 'application/json',
-        temperature: 0.1,
-      },
-    }),
-  })
+      }),
+    })
+    if (res.ok || res.status !== 404) {
+      break
+    }
+  }
 
-  if (!res.ok) {
-    throw new Error(`Gemini API error (${res.status})`)
+  if (!res || !res.ok) {
+    throw new Error(`Gemini API error (${res?.status ?? 0})`)
   }
 
   const data = (await res.json()) as {

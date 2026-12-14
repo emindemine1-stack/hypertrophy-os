@@ -46,8 +46,16 @@ export interface ScaledAiMacros {
   f: number
 }
 
-const GEMINI_ENDPOINT_BASE =
-  'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent'
+const GEMINI_API_BASE = 'https://generativelanguage.googleapis.com/v1beta/models'
+const GEMINI_FLASH_MODELS = [
+  'gemini-3.8-flash',
+  'gemini-3.5-flash-lite',
+  'gemini-flash-latest',
+  'gemini-2.5-flash',
+] as const
+
+// Cache the first model that succeeds for this API key during the session
+let cachedWorkingModel: string | null = null
 
 const MAX_IMAGE_DIM = 1024
 const JPEG_QUALITY = 0.8
@@ -325,21 +333,21 @@ function buildRequestContents(
 }
 
 async function callGeminiOnce(params: {
+  model: string
   apiKey: string
   systemPrompt: string
   contents: GeminiContent[]
   useSearchGrounding: boolean
 }): Promise<{ ok: boolean; status: number; text: string; errorMessage: string }> {
-  const endpoint = `${GEMINI_ENDPOINT_BASE}?key=${encodeURIComponent(params.apiKey)}`
+  const endpoint = `${GEMINI_API_BASE}/${params.model}:generateContent?key=${encodeURIComponent(
+    params.apiKey
+  )}`
 
   const body: Record<string, unknown> = {
     system_instruction: {
       parts: [{ text: params.systemPrompt }],
     },
     contents: params.contents,
-    generationConfig: {
-      temperature: 0.2,
-    },
   }
 
   // IMPORTANT: Never attach responseMimeType: "application/json" alongside google_search tools
@@ -385,8 +393,9 @@ async function callGeminiOnce(params: {
 
 /**
  * Sends a conversational turn (with optional compressed photo and chat history)
- * to Gemini 2.5 Flash with Google Search Grounding enabled.
- * Automatically retries once without tools if the grounded call returns a 400/tool error.
+ * to Gemini Flash with Google Search Grounding enabled.
+ * Automatically falls back across current Flash models on 404/model-unavailable,
+ * and retries once without tools if a grounded call returns a 400/tool error.
  */
 export async function askAiFoodAssistant(params: {
   apiKey: string
@@ -409,37 +418,71 @@ export async function askAiFoodAssistant(params: {
     params.image
   )
 
-  // First attempt: with Google Search Grounding enabled
-  let result = await callGeminiOnce({
-    apiKey: key,
-    systemPrompt,
-    contents,
-    useSearchGrounding: true,
-  })
+  const candidates = cachedWorkingModel
+    ? [cachedWorkingModel, ...GEMINI_FLASH_MODELS.filter((m) => m !== cachedWorkingModel)]
+    : [...GEMINI_FLASH_MODELS]
 
-  // Safeguard: if grounded request fails with 400 or a tool error, retry once without tools
-  if (
-    !result.ok &&
-    (result.status === 400 ||
-      /tool|search|grounding/i.test(result.errorMessage))
-  ) {
-    result = await callGeminiOnce({
+  let lastResult: { ok: boolean; status: number; text: string; errorMessage: string } = {
+    ok: false,
+    status: 0,
+    text: '',
+    errorMessage: 'No Gemini model responded',
+  }
+
+  for (const model of candidates) {
+    // First attempt: with Google Search Grounding enabled
+    let result = await callGeminiOnce({
+      model,
       apiKey: key,
       systemPrompt,
       contents,
-      useSearchGrounding: false,
+      useSearchGrounding: true,
     })
+
+    // Safeguard: if grounded request fails with 400 or a tool error, retry once without tools
+    if (
+      !result.ok &&
+      (result.status === 400 ||
+        /tool|search|grounding/i.test(result.errorMessage))
+    ) {
+      result = await callGeminiOnce({
+        model,
+        apiKey: key,
+        systemPrompt,
+        contents,
+        useSearchGrounding: false,
+      })
+    }
+
+    lastResult = result
+
+    if (result.ok) {
+      cachedWorkingModel = model
+      break
+    }
+
+    // If this model is 404 / retired / unavailable to new users, try the next Flash model
+    if (
+      result.status === 404 ||
+      /no longer available|not found/i.test(result.errorMessage)
+    ) {
+      if (cachedWorkingModel === model) cachedWorkingModel = null
+      continue
+    }
+
+    // Any other error (401/403 key error, 429 rate limit, etc.) stops immediately
+    break
   }
 
-  if (!result.ok) {
-    throw new Error(result.errorMessage)
+  if (!lastResult.ok) {
+    throw new Error(lastResult.errorMessage)
   }
 
-  if (!result.text) {
+  if (!lastResult.text) {
     throw new Error('Empty response from Gemini')
   }
 
-  const jsonStr = extractJsonObject(result.text)
+  const jsonStr = extractJsonObject(lastResult.text)
   const parsed = JSON.parse(jsonStr) as unknown
   return sanitizeAiResponse(parsed, params.lang)
 }
