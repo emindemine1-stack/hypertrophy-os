@@ -1,5 +1,5 @@
 import { Dumbbell, Flame, Minus, Plus, Share2, ShieldCheck, Utensils } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
 import {
   AVATAR_LEVEL_META,
@@ -9,7 +9,18 @@ import {
 import type { WorkoutLog } from '../types/hypertrophy'
 import type { FoodLogEntry } from '../types/nutrition'
 import type { NutritionContextFlags } from '../types/personal'
+import { vibrateDevice } from '../utils/audioFeedback'
 import { computeWeekMetrics, getMondayOfWeek } from '../utils/avatarEngine'
+
+const CUTE_REACTIONS: { de: string; en: string }[] = [
+  { de: 'fieps! ♥', en: 'eep! ♥' },
+  { de: 'boop! ✦', en: 'boop! ✦' },
+  { de: 'schnurr… ♥', en: 'purr… ♥' },
+  { de: 'noch ’ne Banane?', en: 'more bananas?' },
+  { de: 'stolz auf dich ♥', en: 'proud of you ♥' },
+  { de: 'bereit fürs Gym!', en: 'ready to lift!' },
+  { de: 'weiter so! ✦', en: 'let’s grow! ✦' },
+]
 
 interface LevelSceneFx {
   sun?: { x: string; y: string; size: number }
@@ -124,6 +135,56 @@ export function AvatarView({
   const { lang, tr } = useLanguage()
   const [sharing, setSharing] = useState(false)
   const [nowMs] = useState(() => Date.now())
+  const [isBooping, setIsBooping] = useState(false)
+  const [boopCount, setBoopCount] = useState(0)
+  const [reactionText, setReactionText] = useState<string | null>(null)
+  const [heartBursts, setHeartBursts] = useState<
+    { id: number; left: string; top: string; symbol: string; color: string; delay: string }[]
+  >([])
+  const boopTimerRef = useRef<number | null>(null)
+  const bubbleTimerRef = useRef<number | null>(null)
+  const heartTimerRef = useRef<number | null>(null)
+  const burstSeqRef = useRef(0)
+
+  useEffect(() => {
+    return () => {
+      if (boopTimerRef.current) window.clearTimeout(boopTimerRef.current)
+      if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current)
+      if (heartTimerRef.current) window.clearTimeout(heartTimerRef.current)
+    }
+  }, [])
+
+  const handleBoopLemur = () => {
+    vibrateDevice(12)
+    const nextCount = boopCount + 1
+    setBoopCount(nextCount)
+
+    // Re-trigger squish-hop & happy tail wag even on rapid taps
+    setIsBooping(false)
+    window.requestAnimationFrame(() => setIsBooping(true))
+    if (boopTimerRef.current) window.clearTimeout(boopTimerRef.current)
+    boopTimerRef.current = window.setTimeout(() => setIsBooping(false), 580)
+
+    // Pick a cute reaction (extra ticklish reaction every 5th tap!)
+    if (nextCount % 5 === 0) {
+      setReactionText(tr('hehe, das kitzelt! ♥', 'hehe, that tickles! ♥'))
+    } else {
+      const pick = CUTE_REACTIONS[(nextCount - 1) % CUTE_REACTIONS.length]
+      setReactionText(lang === 'en' ? pick.en : pick.de)
+    }
+    if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current)
+    bubbleTimerRef.current = window.setTimeout(() => setReactionText(null), 2200)
+
+    // Spawn 3 tiny cute floating hearts/sparkles around Lemurmin's head/ears
+    const seq = ++burstSeqRef.current
+    setHeartBursts([
+      { id: seq * 10 + 1, left: '41%', top: '26%', symbol: '♥', color: '#D71921', delay: '0ms' },
+      { id: seq * 10 + 2, left: '53%', top: '18%', symbol: '✦', color: '#FFE380', delay: '90ms' },
+      { id: seq * 10 + 3, left: '61%', top: '28%', symbol: '♥', color: '#FFFFFF', delay: '160ms' },
+    ])
+    if (heartTimerRef.current) window.clearTimeout(heartTimerRef.current)
+    heartTimerRef.current = window.setTimeout(() => setHeartBursts([]), 1150)
+  }
 
   const metrics = useMemo(() => {
     const now = new Date(nowMs)
@@ -450,22 +511,31 @@ export function AvatarView({
             {(() => {
               const fx = SCENE_FX[avatar.physiqueLevel]
               return (
-                <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-[#000000] border border-white/[0.1]">
-                  {/* Layer 1: Grounded Organic Breathing Artwork */}
+                <button
+                  type="button"
+                  onClick={handleBoopLemur}
+                  aria-label={tr('Lemurmin antippen', 'Tap Lemurmin')}
+                  className="relative block w-full aspect-video rounded-2xl overflow-hidden bg-[#000000] border border-white/[0.1] cursor-pointer focus:outline-none active:border-white/[0.24] transition-colors text-left"
+                >
+                  {/* Layer 1: Grounded Organic Breathing (or Cute Squish-Hop on Tap) */}
                   <img
                     src={meta.imagePath}
                     alt={`Lemurmin Level ${avatar.physiqueLevel} — ${levelTitle}`}
-                    className="w-full h-full object-cover lemur-idle select-none"
+                    className={`w-full h-full object-cover select-none ${
+                      isBooping ? 'lemur-boop' : 'lemur-idle'
+                    }`}
                     draggable={false}
                   />
 
-                  {/* Layer 2: Feathered Masked Tail Overlay with Independent Subtle Sway */}
+                  {/* Layer 2: Feathered Masked Tail Overlay (Subtle Sway or Happy Wag on Tap) */}
                   <img
                     src={meta.imagePath}
                     alt=""
                     aria-hidden="true"
                     draggable={false}
-                    className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover lemur-tail-sway"
+                    className={`pointer-events-none select-none absolute inset-0 w-full h-full object-cover ${
+                      isBooping ? 'lemur-tail-wag' : 'lemur-tail-sway'
+                    }`}
                     style={{
                       transformOrigin: fx.tailOrigin,
                       WebkitMaskImage: fx.tailMask,
@@ -560,7 +630,37 @@ export function AvatarView({
                       />
                     ))}
                   </div>
-                </div>
+
+                  {/* Layer 5: Cute Tap Heart & Sparkle Bursts */}
+                  {heartBursts.length > 0 && (
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
+                      {heartBursts.map((h) => (
+                        <span
+                          key={h.id}
+                          className="absolute font-tech text-sm font-bold lemur-heart-pop drop-shadow-[0_1px_4px_rgba(0,0,0,0.85)]"
+                          style={{
+                            left: h.left,
+                            top: h.top,
+                            color: h.color,
+                            animationDelay: h.delay,
+                          }}
+                        >
+                          {h.symbol}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Layer 6: Cute Minimal Speech Bubble on Tap */}
+                  {reactionText && (
+                    <div
+                      aria-live="polite"
+                      className="pointer-events-none absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-[#0D0D0D]/90 backdrop-blur-md border border-white/[0.18] font-tech text-[11px] font-bold text-[#FFFFFF] shadow-lg animate-pop"
+                    >
+                      {reactionText}
+                    </div>
+                  )}
+                </button>
               )
             })()}
 

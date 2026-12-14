@@ -282,13 +282,89 @@ input[type="number"] {
   will-change: transform, opacity;
 }
 
+/* Cute squishy joy-hop when user taps Lemurmin */
+@keyframes lemurBoop {
+  0% {
+    transform: translateY(0px) scaleX(1) scaleY(1) rotate(0deg);
+  }
+  18% {
+    transform: translateY(2px) scaleX(1.045) scaleY(0.94) rotate(-0.8deg);
+  }
+  48% {
+    transform: translateY(-9px) scaleX(0.97) scaleY(1.045) rotate(1.4deg);
+  }
+  74% {
+    transform: translateY(1px) scaleX(1.02) scaleY(0.98) rotate(-0.6deg);
+  }
+  100% {
+    transform: translateY(0px) scaleX(1) scaleY(1) rotate(0deg);
+  }
+}
+
+.lemur-boop {
+  transform-origin: 50% 88%;
+  animation: lemurBoop 560ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  will-change: transform;
+}
+
+/* Excited happy tail wag on tap */
+@keyframes lemurTailWag {
+  0% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(-8deg);
+  }
+  45% {
+    transform: rotate(9deg);
+  }
+  70% {
+    transform: rotate(-6deg);
+  }
+  88% {
+    transform: rotate(4deg);
+  }
+  100% {
+    transform: rotate(0deg);
+  }
+}
+
+.lemur-tail-wag {
+  animation: lemurTailWag 580ms ease-in-out;
+  will-change: transform;
+}
+
+/* Cute floating hearts / sparkles popping from Lemurmin on tap */
+@keyframes lemurHeartPop {
+  0% {
+    transform: translate(-50%, 4px) scale(0.4);
+    opacity: 0;
+  }
+  22% {
+    transform: translate(-50%, -10px) scale(1.15);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, -44px) scale(0.85);
+    opacity: 0;
+  }
+}
+
+.lemur-heart-pop {
+  animation: lemurHeartPop 950ms cubic-bezier(0.2, 0.8, 0.2, 1) forwards;
+  will-change: transform, opacity;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .lemur-idle,
   .lemur-tail-sway,
   .lemur-sun-glow,
   .lemur-sun-rays,
   .lemur-rain,
-  .lemur-mote {
+  .lemur-mote,
+  .lemur-boop,
+  .lemur-tail-wag,
+  .lemur-heart-pop {
     animation: none;
   }
 }
