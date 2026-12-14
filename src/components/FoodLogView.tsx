@@ -1,17 +1,21 @@
 import {
   AlertTriangle,
   Camera,
+  Check,
   CheckCircle2,
   ChevronDown,
+  Copy,
   Database,
   Globe,
   MessageSquareText,
   Mic,
+  Pill,
   Plus,
   RefreshCw,
   ScanBarcode,
   Scale,
   Search,
+  Settings,
   ShieldCheck,
   Sparkles,
   Trash2,
@@ -41,6 +45,13 @@ import type {
   ReviewFoodDraft,
 } from '../types/nutrition'
 import {
+  buildSuppStackLogEntries,
+  loadDailySuppStack,
+  saveDailySuppStack,
+  sumSuppStack,
+  type SuppStackItem,
+} from '../utils/dailySuppStack'
+import {
   ensureSeedLoaded,
   lookupBarcode,
   searchLocalFoods,
@@ -48,9 +59,12 @@ import {
   type OnlineSearchHit,
 } from '../utils/foodWaterfall'
 import { scaleNutrients, sumDailyNutrients } from '../utils/nutritionEngine'
-import { playUiTick } from '../utils/soundEngine'
+import { playSetComplete, playUiTick } from '../utils/soundEngine'
 import { BarcodeQuickEntryModal } from './BarcodeQuickEntryModal'
+import { CopyYesterdayModal } from './CopyYesterdayModal'
 import { FoodReviewModal } from './FoodReviewModal'
+import { QuickMacroModal } from './QuickMacroModal'
+import { SuppStackModal } from './SuppStackModal'
 import { WeightTrendChart } from './WeightTrendChart'
 
 const CameraBarcodeScannerModal = lazy(() =>
@@ -115,6 +129,12 @@ export function FoodLogView({
     nlpEtag?: string
   } | null>(null)
 
+  // Phase 4 daily-logging state
+  const [suppStack, setSuppStack] = useState<SuppStackItem[]>(() => loadDailySuppStack())
+  const [suppStackModalOpen, setSuppStackModalOpen] = useState(false)
+  const [copyYesterdayOpen, setCopyYesterdayOpen] = useState(false)
+  const [quickMacroOpen, setQuickMacroOpen] = useState(false)
+
   // Lazy-load local DE food seed once at runtime and cache in memory
   useEffect(() => {
     let mounted = true
@@ -134,6 +154,23 @@ export function FoodLogView({
   const todayLogs = useMemo(
     () => nutrition.food_logs.filter((l) => l.date === today),
     [nutrition.food_logs, today]
+  )
+
+  const yesterdayIso = useMemo(() => {
+    const [y, m, d] = today.split('-').map(Number)
+    const dt = new Date(y, m - 1, d - 1)
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`
+  }, [today])
+
+  const yesterdayLogs = useMemo(
+    () => nutrition.food_logs.filter((l) => l.date === yesterdayIso),
+    [nutrition.food_logs, yesterdayIso]
+  )
+
+  const suppStackTotals = useMemo(() => sumSuppStack(suppStack), [suppStack])
+  const stackLoggedToday = useMemo(
+    () => todayLogs.some((entry) => entry.food_item_id.startsWith('supp_stack_')),
+    [todayLogs]
   )
   const dailyTotals = useMemo(() => sumDailyNutrients(todayLogs), [todayLogs])
   const extendedMicroTotals = useMemo(() => computeDailyExtendedMicros(todayLogs), [todayLogs])
@@ -385,6 +422,75 @@ export function FoodLogView({
     setNlpText('')
   }
 
+  const handleLogSuppStack = (itemsToLog: SuppStackItem[] = suppStack) => {
+    if (itemsToLog.length === 0) {
+      playUiTick()
+      setSuppStackModalOpen(true)
+      return
+    }
+    if (stackLoggedToday && itemsToLog === suppStack) {
+      playUiTick()
+      onNotify(
+        tr(
+          'Daily Supp Stack heute bereits geloggt · Zahnrad zum Bearbeiten',
+          'Daily Supp Stack already logged today · tap gear to edit'
+        )
+      )
+      return
+    }
+    const entries = buildSuppStackLogEntries(itemsToLog, today)
+    onAddFoodEntries(entries, [])
+    playSetComplete()
+    const totals = sumSuppStack(itemsToLog)
+    onNotify(
+      `Supp Stack · +${Math.round(totals.p)}g P · ${totals.kcal} kcal (${itemsToLog.length})`
+    )
+  }
+
+  const handleSaveSuppStack = (nextItems: SuppStackItem[]) => {
+    setSuppStack(nextItems)
+    saveDailySuppStack(nextItems)
+    setSuppStackModalOpen(false)
+    onNotify(tr('Daily Supp Stack gespeichert', 'Daily Supp Stack saved'))
+  }
+
+  const handleSaveAndLogSuppStack = (nextItems: SuppStackItem[]) => {
+    setSuppStack(nextItems)
+    saveDailySuppStack(nextItems)
+    setSuppStackModalOpen(false)
+    if (nextItems.length > 0) {
+      const entries = buildSuppStackLogEntries(nextItems, today)
+      onAddFoodEntries(entries, [])
+      const totals = sumSuppStack(nextItems)
+      onNotify(
+        `Supp Stack · +${Math.round(totals.p)}g P · ${totals.kcal} kcal (${nextItems.length})`
+      )
+    }
+  }
+
+  const handleCopyYesterdayConfirm = (selectedEntries: FoodLogEntry[]) => {
+    const now = Date.now()
+    const cloned: FoodLogEntry[] = selectedEntries.map((e, idx) => ({
+      ...e,
+      id: `fl_copy_${now.toString(36)}_${idx}`,
+      date: today,
+      timestamp: now + idx,
+    }))
+    onAddFoodEntries(cloned, [])
+    setCopyYesterdayOpen(false)
+    onNotify(
+      `${cloned.length} ${tr('Einträge von gestern kopiert', 'entries copied from yesterday')}`
+    )
+  }
+
+  const handleQuickMacroLog = (entry: FoodLogEntry) => {
+    onAddFoodEntries([entry], [])
+    setQuickMacroOpen(false)
+    onNotify(
+      `${entry.name} · ${entry.computed_nutrients.kcal} kcal · P ${entry.computed_nutrients.protein_g}g`
+    )
+  }
+
   return (
     <div className="pb-28">
       <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header">
@@ -405,6 +511,64 @@ export function FoodLogView({
       </header>
 
       <div className="px-3.5 pt-4 space-y-4">
+        {/* Phase 4 Compact Daily Quick-Action Bar: Daily Supp Stack + Copy Yesterday */}
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+          <div className="inline-flex items-center rounded-full bg-[#121212] border border-white/[0.14] p-0.5 shrink-0">
+            <button
+              id="food-supp-stack-btn"
+              type="button"
+              onClick={() => handleLogSuppStack()}
+              className={`touch-btn h-8 px-3 rounded-full font-tech text-[11px] font-bold flex items-center gap-1.5 whitespace-nowrap ${
+                stackLoggedToday && suppStack.length > 0
+                  ? 'bg-[#1A1A1A] text-[#CCCCCC]'
+                  : 'bg-[#000000] text-[#FFFFFF]'
+              }`}
+            >
+              {stackLoggedToday && suppStack.length > 0 ? (
+                <Check className="w-3.5 h-3.5 text-[#D71921] shrink-0" strokeWidth={2.8} />
+              ) : (
+                <Pill className="w-3.5 h-3.5 text-[#D71921] shrink-0" />
+              )}
+              <span>
+                {suppStack.length === 0
+                  ? `Supp Stack · ${tr('Setup', 'Setup')}`
+                  : stackLoggedToday
+                    ? `Supp Stack · ${tr('Geloggt', 'Logged')}`
+                    : suppStackTotals.p > 0
+                      ? `Supp Stack · +${Math.round(suppStackTotals.p)}g P`
+                      : `Supp Stack · +${suppStackTotals.kcal} kcal`}
+              </span>
+            </button>
+            <button
+              id="food-supp-stack-edit-btn"
+              type="button"
+              aria-label={tr('Supp Stack bearbeiten', 'Edit Supp Stack')}
+              onClick={() => {
+                playUiTick()
+                setSuppStackModalOpen(true)
+              }}
+              className="touch-btn w-8 h-8 rounded-full flex items-center justify-center text-[#8E8E8E] hover:text-[#FFFFFF] shrink-0"
+            >
+              <Settings className="w-3.5 h-3.5" />
+            </button>
+          </div>
+
+          {yesterdayLogs.length > 0 && (
+            <button
+              id="food-copy-yesterday-btn"
+              type="button"
+              onClick={() => {
+                playUiTick()
+                setCopyYesterdayOpen(true)
+              }}
+              className="touch-btn h-9 px-3 rounded-full bg-[#121212] border border-white/[0.14] font-tech text-[11px] font-bold text-[#E5E5E5] hover:border-white/[0.26] flex items-center gap-1.5 whitespace-nowrap shrink-0"
+            >
+              <Copy className="w-3.5 h-3.5 text-[#9E9E9E]" />
+              <span>{tr('Gestern kopieren', 'Copy Yesterday')}</span>
+            </button>
+          )}
+        </div>
+
         {/* Non-Shaming Macro Dashboard */}
         <section aria-label={tr('Tages-Makros', 'Daily macros')} className="n-card p-4 space-y-3.5">
           <div className="flex items-baseline justify-between gap-2">
@@ -473,29 +637,46 @@ export function FoodLogView({
           )}
         </section>
 
-        {/* Central 3-Mode Quick-Input Bar */}
+        {/* Central 3-Mode Quick-Input Bar + Quick-Macro Button */}
         <section aria-label={tr('Schnelle Erfassung', 'Quick log')} className="n-card p-3.5 space-y-3">
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.12]">
-            {(
-              [
-                { id: 'nlp', label: tr('Text', 'Text'), icon: MessageSquareText },
-                { id: 'barcode', label: 'Barcode', icon: ScanBarcode },
-                { id: 'photo', label: tr('Foto', 'Photo'), icon: Camera },
-              ] as const
-            ).map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                id={`food-mode-${id}`}
-                type="button"
-                onClick={() => setInputMode(id)}
-                className={`touch-btn h-9 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 ${
-                  inputMode === id ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                <span>{label}</span>
-              </button>
-            ))}
+          <div className="flex items-center gap-1.5">
+            <div className="flex-1 min-w-0 grid grid-cols-3 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.12]">
+              {(
+                [
+                  { id: 'nlp', label: tr('Text', 'Text'), icon: MessageSquareText },
+                  { id: 'barcode', label: 'Barcode', icon: ScanBarcode },
+                  { id: 'photo', label: tr('Foto', 'Photo'), icon: Camera },
+                ] as const
+              ).map(({ id, label, icon: Icon }) => (
+                <button
+                  key={id}
+                  id={`food-mode-${id}`}
+                  type="button"
+                  onClick={() => {
+                    if (inputMode !== id) playUiTick()
+                    setInputMode(id)
+                  }}
+                  className={`touch-btn h-9 rounded-full text-xs font-semibold flex items-center justify-center gap-1 px-1 ${
+                    inputMode === id ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">{label}</span>
+                </button>
+              ))}
+            </div>
+            <button
+              id="food-quick-macro-btn"
+              type="button"
+              onClick={() => {
+                playUiTick()
+                setQuickMacroOpen(true)
+              }}
+              className="touch-btn h-11 px-3 rounded-full bg-[#151515] border border-white/[0.16] hover:border-[#D71921] font-tech text-[11px] font-bold text-[#FFFFFF] flex items-center gap-1 whitespace-nowrap shrink-0"
+            >
+              <span className="text-[#D71921]">+</span>
+              <span>{tr('Makros', 'Macros')}</span>
+            </button>
           </div>
 
           {inputMode === 'nlp' && (
@@ -1391,6 +1572,33 @@ export function FoodLogView({
               ],
             })
           }}
+        />
+      )}
+
+      {suppStackModalOpen && (
+        <SuppStackModal
+          initialItems={suppStack}
+          mergedCatalog={mergedCatalog}
+          foodLogs={nutrition.food_logs}
+          onSave={handleSaveSuppStack}
+          onSaveAndLog={handleSaveAndLogSuppStack}
+          onClose={() => setSuppStackModalOpen(false)}
+        />
+      )}
+
+      {copyYesterdayOpen && yesterdayLogs.length > 0 && (
+        <CopyYesterdayModal
+          yesterdayLogs={yesterdayLogs}
+          onConfirm={handleCopyYesterdayConfirm}
+          onClose={() => setCopyYesterdayOpen(false)}
+        />
+      )}
+
+      {quickMacroOpen && (
+        <QuickMacroModal
+          dateIso={today}
+          onLog={handleQuickMacroLog}
+          onClose={() => setQuickMacroOpen(false)}
         />
       )}
     </div>

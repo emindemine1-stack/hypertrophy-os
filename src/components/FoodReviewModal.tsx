@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { FoodItem, MealSlot, NutrientProfile, ReviewFoodDraft, ServingUnit } from '../types/nutrition'
 import { scaleNutrients } from '../utils/nutritionEngine'
+import { playSetComplete, playUiTick } from '../utils/soundEngine'
 import { useVisualViewport } from '../utils/useVisualViewport'
 import { BarcodeQuickEntryModal } from './BarcodeQuickEntryModal'
 
@@ -60,6 +61,44 @@ function getSupplementMicroHighlights(n: NutrientProfile): string[] {
   if (ext?.calcium_mg && ext.calcium_mg > 0) out.push(`Ca ${Math.round(ext.calcium_mg)} mg`)
   if (ext?.selenium_ug && ext.selenium_ug > 0) out.push(`Se ${Math.round(ext.selenium_ug)} µg`)
   return out.slice(0, 3)
+}
+
+interface PortionChip {
+  label: string
+  grams: number
+}
+
+function formatChipGrams(n: number): string {
+  const rounded = Math.round(n * 10) / 10
+  return Number.isInteger(rounded) ? String(rounded) : String(rounded)
+}
+
+function getPortionQuickChips(item: FoodItem): PortionChip[] {
+  const hasKnownServing = typeof item.serving_grams === 'number' && item.serving_grams > 0
+  const isSupplementOrPowder =
+    Boolean(item.is_supplement) ||
+    item.serving_unit === 'scoop' ||
+    /\b(whey|protein|isolat|isolate|casein|kreatin|creatine|eaas?|bcaas?|collagen|kollagen|clear\s*whey|pulver|powder)\b/i.test(
+      item.name
+    )
+
+  if (hasKnownServing || isSupplementOrPowder) {
+    const s = hasKnownServing ? Math.round(item.serving_grams! * 10) / 10 : 30
+    const s15 = Math.round(s * 1.5 * 10) / 10
+    const s2 = Math.round(s * 2 * 10) / 10
+    return [
+      { label: `1 Scoop · ${formatChipGrams(s)}g`, grams: s },
+      { label: `1.5x · ${formatChipGrams(s15)}g`, grams: s15 },
+      { label: `2 Scoops · ${formatChipGrams(s2)}g`, grams: s2 },
+      { label: '100g', grams: 100 },
+    ]
+  }
+
+  const suffix = item.serving_unit === 'ml' ? 'ml' : 'g'
+  return [50, 100, 150, 250].map((g) => ({
+    label: `${g}${suffix}`,
+    grams: g,
+  }))
 }
 
 export function FoodReviewModal({
@@ -283,7 +322,8 @@ export function FoodReviewModal({
                     <div className="flex items-center h-10 rounded-full bg-[#000000] border border-white/[0.16] p-1 w-40 shrink-0">
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          playUiTick()
                           updateDraft(draft.draft_id, (d) => {
                             if (inCountMode) {
                               const nextCnt = Math.max(1, Math.round(currentCount) - 1)
@@ -291,7 +331,7 @@ export function FoodReviewModal({
                             }
                             return { ...d, grams: Math.max(5, Math.round(d.grams) - stepSize) }
                           })
-                        }
+                        }}
                         aria-label={tr('Menge verringern', 'Decrease amount')}
                         className="touch-btn w-7 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0"
                       >
@@ -321,7 +361,8 @@ export function FoodReviewModal({
                       </div>
                       <button
                         type="button"
-                        onClick={() =>
+                        onClick={() => {
+                          playUiTick()
                           updateDraft(draft.draft_id, (d) => {
                             if (inCountMode) {
                               const nextCnt = Math.round(currentCount) + 1
@@ -329,7 +370,7 @@ export function FoodReviewModal({
                             }
                             return { ...d, grams: Math.round(d.grams) + stepSize }
                           })
-                        }
+                        }}
                         aria-label={tr('Menge erhöhen', 'Increase amount')}
                         className="touch-btn w-7 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0"
                       >
@@ -357,6 +398,33 @@ export function FoodReviewModal({
                     </div>
                   </div>
 
+                  {/* Scoop & Portion Quick-Chips */}
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {getPortionQuickChips(draft.food_item).map((chip) => {
+                      const isActive = Math.abs(draft.grams - chip.grams) < 0.05
+                      return (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          onClick={() => {
+                            playUiTick()
+                            updateDraft(draft.draft_id, (d) => ({
+                              ...d,
+                              grams: chip.grams,
+                            }))
+                          }}
+                          className={`touch-btn px-2.5 py-1 rounded-full font-tech text-[10px] font-bold border whitespace-nowrap ${
+                            isActive
+                              ? 'bg-[#D71921]/18 border-[#D71921] text-[#FFFFFF]'
+                              : 'bg-[#0C0C0C] border-white/[0.12] text-[#A8A8A8] hover:text-[#FFFFFF] hover:border-white/[0.24]'
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      )
+                    })}
+                  </div>
+
                   {/* Prep / Sauce Alternatives (AI Photo Hybrid Mode) */}
                   {draft.prep_alternatives && draft.prep_alternatives.length > 0 && (
                     <div className="pt-2 border-t border-dashed border-white/[0.12] space-y-1.5">
@@ -370,12 +438,13 @@ export function FoodReviewModal({
                             <button
                               key={alt.id}
                               type="button"
-                              onClick={() =>
+                              onClick={() => {
+                                playUiTick()
                                 updateDraft(draft.draft_id, (d) => ({
                                   ...d,
                                   selected_prep_id: alt.id,
                                 }))
-                              }
+                              }}
                               className={`touch-btn px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
                                 sel
                                   ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
@@ -411,7 +480,10 @@ export function FoodReviewModal({
             id="confirm-food-review-btn"
             type="button"
             disabled={drafts.length === 0}
-            onClick={() => onConfirm(drafts, mealSlot)}
+            onClick={() => {
+              playSetComplete()
+              onConfirm(drafts, mealSlot)
+            }}
             className="touch-btn w-full h-12 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] font-tech text-xs font-bold tracking-[0.14em] uppercase flex items-center justify-center gap-2"
           >
             <Check className="w-4 h-4" strokeWidth={2.6} />
