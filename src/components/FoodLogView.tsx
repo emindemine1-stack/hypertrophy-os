@@ -92,9 +92,14 @@ export function FoodLogView({
   }, [])
 
   const latestWeight = nutrition.weight_logs[nutrition.weight_logs.length - 1]
+  const todayWeightLog = useMemo(
+    () => nutrition.weight_logs.find((w) => w.date === today) ?? null,
+    [nutrition.weight_logs, today]
+  )
   const [weightInput, setWeightInput] = useState(
     latestWeight ? String(latestWeight.scale_weight_kg) : String(nutrition.expenditure.trend_weight_kg)
   )
+  const [editingTodayWeight, setEditingTodayWeight] = useState(false)
 
   const todayLogs = useMemo(
     () => nutrition.food_logs.filter((l) => l.date === today),
@@ -412,6 +417,76 @@ export function FoodLogView({
               <span>{tr('Makros', 'Macros')}</span>
             </button>
           </div>
+        </section>
+
+        {/* Compact Weight Today Quick-Log Card (collapses once logged) */}
+        <section
+          aria-label={tr('Gewicht heute', 'Weight today')}
+          className="n-card px-3.5 py-2.5"
+        >
+          {todayWeightLog && !editingTodayWeight ? (
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Scale className="w-3.5 h-3.5 text-[#FFFFFF] shrink-0" />
+                <span className="font-tech text-xs font-bold text-[#FFFFFF] truncate">
+                  {tr('Heute', 'Today')}: {todayWeightLog.scale_weight_kg.toFixed(1)} kg ✓
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  playUiTick()
+                  setWeightInput(String(todayWeightLog.scale_weight_kg))
+                  setEditingTodayWeight(true)
+                }}
+                className="touch-btn px-2.5 py-1 rounded-full bg-[#181818] border border-white/[0.12] font-tech text-[10px] text-[#A3A3A3] hover:text-[#FFFFFF] shrink-0"
+              >
+                {tr('Ändern', 'Edit')}
+              </button>
+            </div>
+          ) : (
+            <div className="flex items-center gap-2">
+              <div className="flex items-center gap-1.5 text-xs font-semibold text-[#A3A3A3] shrink-0">
+                <Scale className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                <span>{tr('Gewicht heute', 'Weight today')}</span>
+              </div>
+              <input
+                id="food-quick-weight-input"
+                type="text"
+                inputMode="decimal"
+                value={weightInput}
+                onChange={(e) => setWeightInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    const parsed = Number(weightInput.replace(',', '.'))
+                    if (Number.isFinite(parsed) && parsed >= 35 && parsed <= 250) {
+                      onLogDailyWeight(Math.round(parsed * 100) / 100)
+                      playSetComplete()
+                      setEditingTodayWeight(false)
+                    }
+                  }
+                }}
+                placeholder="78.0"
+                aria-label={tr('Gewicht heute in kg', 'Today weight in kg')}
+                className="flex-1 min-w-0 h-8 px-3 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-xs font-bold text-[#FFFFFF] focus:outline-none focus:border-[#FFFFFF]"
+              />
+              <button
+                id="food-quick-weight-save-btn"
+                type="button"
+                onClick={() => {
+                  const parsed = Number(weightInput.replace(',', '.'))
+                  if (Number.isFinite(parsed) && parsed >= 35 && parsed <= 250) {
+                    onLogDailyWeight(Math.round(parsed * 100) / 100)
+                    playSetComplete()
+                    setEditingTodayWeight(false)
+                  }
+                }}
+                className="touch-btn h-8 px-3.5 rounded-full bg-[#FFFFFF] text-[#000000] font-tech text-[11px] font-bold shrink-0"
+              >
+                {tr('Loggen', 'Log')}
+              </button>
+            </div>
+          )}
         </section>
 
         {/* 3 Sub-Tabs: Tagebuch/Diary | Mikros/Micros | TDEE */}

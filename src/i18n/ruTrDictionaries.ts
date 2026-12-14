@@ -642,6 +642,23 @@ export const RU_DICT: Record<string, string> = {
   'Delete all local data and start fresh?': 'Удалить все локальные данные и начать заново?',
   'Reset app': 'Сбросить данные',
   'Reset all data': 'Сбросить все данные',
+  '14-Day Adaptive TDEE Calibration': '14-дневная адаптивная калибровка TDEE',
+  '40 pts max': 'макс. 40 очк.',
+  '60 pts max': 'макс. 60 очк.',
+  '> 14d': '> 14 дн.',
+  'Backup recommended': 'Рекомендуется бэкап',
+  'Custom Lemur voices active': 'Свои звуки Lemurmin активны',
+  'Edit goals': 'Цели',
+  'Last backup': 'Последний бэкап',
+  Never: 'Никогда',
+  'Open settings': 'Открыть настройки',
+  Settings: 'Настройки',
+  Voice: 'Голос',
+  'Weight today': 'Вес сегодня',
+  'Weight, energy & goal': 'Вес, энергия и цель',
+  'Your TDEE is actively calculated from your EWMA weight trend and logged calorie intake.':
+    'Твой TDEE рассчитывается на основе тренда веса (EWMA) и записанных калорий.',
+  'last 7d': 'за 7 дн.',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1282,6 +1299,23 @@ export const TR_DICT: Record<string, string> = {
   'Delete all local data and start fresh?': 'Tüm yerel veriler silinip sıfırdan başlansın mı?',
   'Reset app': 'Uygulamayı sıfırla',
   'Reset all data': 'Tüm verileri sıfırla',
+  '14-Day Adaptive TDEE Calibration': '14 Günlük Adaptif TDEE Kalibrasyonu',
+  '40 pts max': 'maks. 40 puan',
+  '60 pts max': 'maks. 60 puan',
+  '> 14d': '> 14g',
+  'Backup recommended': 'Yedek önerilir',
+  'Custom Lemur voices active': 'Özel Lemurmin sesleri aktif',
+  'Edit goals': 'Hedefler',
+  'Last backup': 'Son yedek',
+  Never: 'Hiç',
+  'Open settings': 'Ayarları aç',
+  Settings: 'Ayarlar',
+  Voice: 'Ses',
+  'Weight today': 'Bugünkü kilo',
+  'Weight, energy & goal': 'Kilo, enerji ve hedef',
+  'Your TDEE is actively calculated from your EWMA weight trend and logged calorie intake.':
+    'TDEE değerin, EWMA kilo trendin ve kaydettiğin kalorilerden canlı olarak hesaplanır.',
+  'last 7d': 'son 7g',
 }
 
 /**

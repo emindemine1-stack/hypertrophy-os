@@ -1,5 +1,6 @@
 import {
   Activity,
+  AlertTriangle,
   Calendar,
   ChevronDown,
   ChevronUp,
@@ -7,15 +8,18 @@ import {
   Copy,
   Download,
   Globe,
+  Info,
   KeyRound,
   RefreshCw,
   RotateCcw,
   Scale,
+  Settings,
   ShieldCheck,
   SlidersHorizontal,
   Upload,
   Volume2,
   VolumeX,
+  X,
   Zap,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
@@ -36,10 +40,33 @@ import { calculateTrendWeight, shouldPauseCheckIn } from '../utils/personalEngin
 import { playUiTick, useSoundEnabled } from '../utils/soundEngine'
 import { WeightTrendChart } from './WeightTrendChart'
 
+const LAST_BACKUP_STORAGE_KEY = 'hypertrophy_os_last_backup_at'
+const BACKUP_WARN_MS = 14 * 24 * 60 * 60 * 1000
+
+function readLastBackupAt(): number | null {
+  try {
+    const raw = window.localStorage.getItem(LAST_BACKUP_STORAGE_KEY)
+    if (!raw) return null
+    const n = Number(raw)
+    return Number.isFinite(n) && n > 0 ? n : null
+  } catch {
+    return null
+  }
+}
+
+function writeLastBackupAt(ts: number): void {
+  try {
+    window.localStorage.setItem(LAST_BACKUP_STORAGE_KEY, String(ts))
+  } catch {
+    // ignore storage errors
+  }
+}
+
 interface PersonalTabViewProps {
   profile: UserProfile
   nutrition: NutritionState
   macroProfile: MacroProfile
+  loggedDaysCount?: number
   onLogDailyWeight: (weightKg: number) => void
   onUpdateNutritionGoal: (goal: PersonalNutritionGoal, weeklyRatePct: number) => void
   onUpdateCoachingMode: (
@@ -62,6 +89,7 @@ export function PersonalTabView({
   profile,
   nutrition,
   macroProfile,
+  loggedDaysCount = 0,
   onLogDailyWeight,
   onUpdateNutritionGoal,
   onUpdateCoachingMode,
@@ -83,9 +111,30 @@ export function PersonalTabView({
   const [contextOpen, setContextOpen] = useState(false)
   const [backfillOpen, setBackfillOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [tdeePopoverOpen, setTdeePopoverOpen] = useState(false)
+  const [lastBackupAt, setLastBackupAt] = useState<number | null>(() => readLastBackupAt())
   const [geminiKey, setGeminiKeyState] = useState(() => getGeminiApiKey())
   const [geminiSaved, setGeminiSaved] = useState(false)
   const importFileRef = useRef<HTMLInputElement | null>(null)
+
+  const backupWarningNeeded =
+    loggedDaysCount >= 3 && (!lastBackupAt || todayBaseMs - lastBackupAt > BACKUP_WARN_MS)
+
+  const handleExportWithTimestamp = () => {
+    const now = Date.now()
+    writeLastBackupAt(now)
+    setLastBackupAt(now)
+    onExportBackup()
+  }
+
+  const lastBackupLabel = lastBackupAt
+    ? new Date(lastBackupAt).toLocaleDateString(locale, {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
+    : tr('Nie', 'Never')
 
   const np = profile.nutrition_profile
   const exp = nutrition.expenditure
@@ -239,21 +288,86 @@ export function PersonalTabView({
     <div className="pb-28">
       <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header">
         <div className="flex items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <h1 className="text-xl font-extrabold tracking-tight text-[#FFFFFF]">
               {tr('Profil', 'Profile')}
             </h1>
-            <p className="text-xs text-[#8E8E8E]">
+            <p className="text-xs text-[#8E8E8E] truncate">
               {profile.display_name ? `${profile.display_name} · ` : ''}
-              {tr('Energie, Ziel & Backup', 'Energy, goal & backup')}
+              {tr('Gewicht, Energie & Ziel', 'Weight, energy & goal')}
             </p>
           </div>
-          <span className="px-2.5 py-1 rounded-full bg-[#161616] border border-white/[0.12] font-tech text-[10px] text-[#CCCCCC] shrink-0">
-            {exp.is_adaptive_active
-              ? tr('TDEE adaptiv', 'Adaptive TDEE')
-              : `${exp.data_days_count}/14 ${tr('Tage', 'days')}`}
-          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              id="profile-tdee-calib-btn"
+              type="button"
+              onClick={() => {
+                playUiTick()
+                setTdeePopoverOpen((v) => !v)
+              }}
+              className={`touch-btn px-2.5 h-8 rounded-full border font-tech text-[10px] inline-flex items-center gap-1 transition-colors ${
+                tdeePopoverOpen
+                  ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000] font-bold'
+                  : 'bg-[#161616] border-white/[0.12] text-[#CCCCCC]'
+              }`}
+            >
+              <span>
+                {exp.is_adaptive_active
+                  ? tr('TDEE adaptiv', 'Adaptive TDEE')
+                  : `TDEE Calib: ${exp.data_days_count}/14d`}
+              </span>
+              <Info className="w-3 h-3 opacity-70" />
+            </button>
+            <button
+              id="profile-settings-btn"
+              type="button"
+              aria-label={tr('Einstellungen öffnen', 'Open settings')}
+              onClick={() => {
+                playUiTick()
+                setSettingsOpen(true)
+              }}
+              className="relative touch-btn w-8 h-8 rounded-full bg-[#161616] border border-white/[0.14] flex items-center justify-center text-[#FFFFFF]"
+            >
+              <Settings className="w-4 h-4" />
+              {backupWarningNeeded && (
+                <span
+                  aria-label={tr('Backup empfohlen', 'Backup recommended')}
+                  className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-[#000000]"
+                />
+              )}
+            </button>
+          </div>
         </div>
+
+        {/* TDEE Calibration Tap Popover */}
+        {tdeePopoverOpen && (
+          <div className="mt-2.5 rounded-2xl bg-[#111111] border border-white/[0.16] p-3 text-xs text-[#CCCCCC] space-y-1.5 animate-pop">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-tech text-[10px] uppercase tracking-[0.12em] text-[#FFFFFF]">
+                {tr('14-Tage Adaptive TDEE Kalibrierung', '14-Day Adaptive TDEE Calibration')}
+              </span>
+              <button
+                type="button"
+                onClick={() => setTdeePopoverOpen(false)}
+                aria-label={tr('Schließen', 'Close')}
+                className="text-[#8E8E8E] hover:text-[#FFFFFF]"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+            <p className="text-[11px] text-[#9E9E9E] leading-relaxed">
+              {exp.is_adaptive_active
+                ? tr(
+                    'Dein TDEE wird live aus deinem Gewichtstrend (EWMA) und deinen geloggten Kalorien berechnet.',
+                    'Your TDEE is actively calculated from your EWMA weight trend and logged calorie intake.'
+                  )
+                : tr(
+                    `Aktuell ${exp.data_days_count} von 14 Tagen gesammelt. Sobald 14 Tage Gewichts- & Kaloriendaten vorliegen, wechselt die App von der Formel auf deinen echten, adaptiven Energieverbrauch.`,
+                    `Currently ${exp.data_days_count} of 14 days collected. Once 14 days of weight & calorie data are logged, the app switches from the starting formula to your true adaptive TDEE.`
+                  )}
+            </p>
+          </div>
+        )}
       </header>
 
       <div className="px-3.5 pt-4 space-y-4">
@@ -1117,266 +1231,322 @@ export function PersonalTabView({
             </div>
           </div>
         </section>
+      </div>
 
-        {/* Language Selector Card */}
-        <section className="n-card p-4 space-y-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
-              <Globe className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-[#FFFFFF]">{tr('Sprache', 'Language')}</div>
-              <div className="text-xs text-[#8E8E8E] truncate">
-                English · Deutsch · Русский · Türkçe
+      {/* Settings Modal / Sheet (Language, App Guide, Sound & Haptics, Gemini API Key, Backup & data) */}
+      {settingsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={tr('Einstellungen', 'Settings')}
+          className="fixed inset-0 z-50 bg-[#000000]/92 backdrop-blur-md flex justify-center animate-pop"
+        >
+          <div className="w-full max-w-md h-full bg-[#000000] flex flex-col sm:border-x sm:border-white/[0.1]">
+            <header className="shrink-0 bg-[#000000]/95 border-b border-white/[0.08] px-4 pb-3 pt-safe-header flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Settings className="w-4 h-4 text-[#FFFFFF]" />
+                <h2 className="text-base font-extrabold tracking-tight text-[#FFFFFF]">
+                  {tr('Einstellungen', 'Settings')}
+                </h2>
               </div>
-            </div>
-          </div>
-          <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.14]">
-            {(
-              [
-                { id: 'en', label: 'EN' },
-                { id: 'de', label: 'DE' },
-                { id: 'ru', label: 'RU' },
-                { id: 'tr', label: 'TR' },
-              ] as const
-            ).map((opt) => (
               <button
-                key={opt.id}
                 type="button"
+                aria-label={tr('Schließen', 'Close')}
                 onClick={() => {
                   playUiTick()
-                  setLang(opt.id)
+                  setSettingsOpen(false)
                 }}
-                className={`touch-btn h-8 rounded-full font-tech text-xs font-bold ${
-                  lang === opt.id ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
-                }`}
+                className="touch-btn w-8 h-8 rounded-full bg-[#161616] border border-white/[0.14] flex items-center justify-center text-[#FFFFFF]"
               >
-                {opt.label}
+                <X className="w-4 h-4" />
               </button>
-            ))}
-          </div>
-        </section>
+            </header>
 
-        {/* App Explain / Guided Walkthrough Card */}
-        <section className="n-card p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
-              <Compass className="w-4 h-4" />
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-[#FFFFFF]">
-                {tr('App erklären', 'App Guide')}
-              </div>
-              <div className="text-xs text-[#8E8E8E]">
-                {tr(
-                  'Interaktive Tour durch alle Tabs & Buttons',
-                  'Interactive walkthrough of all tabs & buttons'
-                )}
-              </div>
-            </div>
-          </div>
-          <button
-            id="profile-explain-app-btn"
-            type="button"
-            onClick={() => {
-              playUiTick()
-              onStartAppTour()
-            }}
-            className="touch-btn px-3.5 h-8 rounded-full bg-[#FFFFFF] text-[#000000] font-tech text-xs font-bold shrink-0"
-          >
-            {tr('Explain', 'Explain')}
-          </button>
-        </section>
-
-        {/* Global Sound & Haptics Toggle Card */}
-        <section className="n-card p-4 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
-              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#7D7D7D]" />}
-            </div>
-            <div className="min-w-0">
-              <div className="text-sm font-bold text-[#FFFFFF]">
-                {tr('Sound & Haptik', 'Sound & Haptics')}
-              </div>
-              <div className="text-xs text-[#8E8E8E]">
-                {soundEnabled
-                  ? tr('Mikro-Sounds & Vibration aktiv', 'Micro-sounds & haptics on')
-                  : tr('Stummgeschaltet', 'Muted')}
-              </div>
-            </div>
-          </div>
-          <button
-            id="profile-sound-toggle"
-            type="button"
-            role="switch"
-            aria-checked={soundEnabled}
-            aria-label={tr('Sound & Haptik umschalten', 'Toggle Sound & Haptics')}
-            onClick={() => {
-              const next = !soundEnabled
-              setSoundEnabledState(next)
-              if (next) playUiTick()
-            }}
-            className={`w-12 h-7 rounded-full p-1 transition-colors border shrink-0 ${
-              soundEnabled
-                ? 'bg-[#FFFFFF] border-[#FFFFFF]'
-                : 'bg-[#1C1C1C] border-white/[0.16]'
-            }`}
-          >
-            <span
-              className={`block w-[18px] h-[18px] rounded-full transition-transform ${
-                soundEnabled ? 'translate-x-5 bg-[#000000]' : 'translate-x-0 bg-[#FFFFFF]'
-              }`}
-            />
-          </button>
-        </section>
-
-        {/* Optional Gemini API Key (Label OCR) */}
-        <section className="n-card p-4 space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
-                <KeyRound className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-sm font-bold text-[#FFFFFF]">
-                  {tr('Gemini API-Key (Label-OCR)', 'Gemini API Key (Label OCR)')}
+            <div className="flex-1 overflow-y-auto px-3.5 py-4 space-y-3.5 pb-12">
+              {/* Language Selector Card */}
+              <section className="n-card p-4 space-y-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
+                    <Globe className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[#FFFFFF]">
+                      {tr('Sprache', 'Language')}
+                    </div>
+                    <div className="text-xs text-[#8E8E8E] truncate">
+                      English · Deutsch · Русский · Türkçe
+                    </div>
+                  </div>
                 </div>
-                <div className="text-xs text-[#8E8E8E]">
-                  {tr(
-                    'Optional · nur lokal gespeichert für Nährwert-Foto-Scan',
-                    'Optional · stored locally for nutrition label photo scan'
+                <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.14]">
+                  {(
+                    [
+                      { id: 'en', label: 'EN' },
+                      { id: 'de', label: 'DE' },
+                      { id: 'ru', label: 'RU' },
+                      { id: 'tr', label: 'TR' },
+                    ] as const
+                  ).map((opt) => (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        playUiTick()
+                        setLang(opt.id)
+                      }}
+                      className={`touch-btn h-8 rounded-full font-tech text-xs font-bold ${
+                        lang === opt.id ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              {/* App Explain / Guided Walkthrough Card */}
+              <section className="n-card p-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
+                    <Compass className="w-4 h-4" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[#FFFFFF]">
+                      {tr('App erklären', 'App Guide')}
+                    </div>
+                    <div className="text-xs text-[#8E8E8E]">
+                      {tr(
+                        'Interaktive Tour durch alle Tabs & Buttons',
+                        'Interactive walkthrough of all tabs & buttons'
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  id="profile-explain-app-btn"
+                  type="button"
+                  onClick={() => {
+                    playUiTick()
+                    setSettingsOpen(false)
+                    onStartAppTour()
+                  }}
+                  className="touch-btn px-3.5 h-8 rounded-full bg-[#FFFFFF] text-[#000000] font-tech text-xs font-bold shrink-0"
+                >
+                  {tr('Explain', 'Explain')}
+                </button>
+              </section>
+
+              {/* Global Sound & Haptics Toggle Card */}
+              <section className="n-card p-4 flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
+                    {soundEnabled ? (
+                      <Volume2 className="w-4 h-4" />
+                    ) : (
+                      <VolumeX className="w-4 h-4 text-[#7D7D7D]" />
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-sm font-bold text-[#FFFFFF]">
+                      {tr('Sound & Haptik', 'Sound & Haptics')}
+                    </div>
+                    <div className="text-xs text-[#8E8E8E]">
+                      {soundEnabled
+                        ? tr('Mikro-Sounds & Vibration aktiv', 'Micro-sounds & haptics on')
+                        : tr('Stummgeschaltet', 'Muted')}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  id="profile-sound-toggle"
+                  type="button"
+                  role="switch"
+                  aria-checked={soundEnabled}
+                  aria-label={tr('Sound & Haptik umschalten', 'Toggle Sound & Haptics')}
+                  onClick={() => {
+                    const next = !soundEnabled
+                    setSoundEnabledState(next)
+                    if (next) playUiTick()
+                  }}
+                  className={`w-12 h-7 rounded-full p-1 transition-colors border shrink-0 ${
+                    soundEnabled
+                      ? 'bg-[#FFFFFF] border-[#FFFFFF]'
+                      : 'bg-[#1C1C1C] border-white/[0.16]'
+                  }`}
+                >
+                  <span
+                    className={`block w-[18px] h-[18px] rounded-full transition-transform ${
+                      soundEnabled ? 'translate-x-5 bg-[#000000]' : 'translate-x-0 bg-[#FFFFFF]'
+                    }`}
+                  />
+                </button>
+              </section>
+
+              {/* Optional Gemini API Key */}
+              <section className="n-card p-4 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
+                      <KeyRound className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#FFFFFF]">
+                        {tr('Gemini API-Key (Label-OCR)', 'Gemini API Key (Label OCR)')}
+                      </div>
+                      <div className="text-xs text-[#8E8E8E]">
+                        {tr(
+                          'Optional · nur lokal gespeichert für Nährwert-Foto-Scan',
+                          'Optional · stored locally for nutrition label photo scan'
+                        )}
+                      </div>
+                    </div>
+                  </div>
+                  {geminiKey.trim() !== '' && (
+                    <span className="font-tech text-[10px] px-2 py-0.5 rounded-full bg-white/[0.1] text-[#CCCCCC] shrink-0">
+                      {tr('AKTIV', 'ACTIVE')}
+                    </span>
                   )}
                 </div>
-              </div>
-            </div>
-            {geminiKey.trim() !== '' && (
-              <span className="font-tech text-[10px] px-2 py-0.5 rounded-full bg-white/[0.1] text-[#CCCCCC] shrink-0">
-                {tr('AKTIV', 'ACTIVE')}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-2">
-            <input
-              id="profile-gemini-api-key"
-              type="password"
-              value={geminiKey}
-              onChange={(e) => {
-                setGeminiKeyState(e.target.value)
-                setGeminiSaved(false)
-              }}
-              placeholder="AIza…"
-              autoComplete="off"
-              className="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-xs text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none focus:border-[#FFFFFF]"
-            />
-            <button
-              type="button"
-              onClick={() => {
-                playUiTick()
-                setGeminiApiKey(geminiKey)
-                setGeminiSaved(true)
-              }}
-              className="touch-btn h-10 px-4 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold shrink-0"
-            >
-              {geminiSaved ? tr('Gespeichert', 'Saved') : tr('Speichern', 'Save')}
-            </button>
-          </div>
-        </section>
-
-        {/* Simple JSON Backup (Export / Import + Reset) */}
-        <section className="n-card p-4 space-y-3.5">
-          <div>
-            <h2 className="text-sm font-bold text-[#FFFFFF]">{tr('Backup & Daten', 'Backup & data')}</h2>
-            <p className="text-xs text-[#8E8E8E] mt-0.5 leading-relaxed">
-              {tr(
-                'Alle Daten liegen lokal auf diesem Gerät. Exportiere oder importiere jederzeit dein JSON-Backup.',
-                'All data is stored locally on this device. Export or import your JSON backup anytime.'
-              )}
-            </p>
-          </div>
-
-          <button
-            type="button"
-            onClick={onCopyAiSummary}
-            className="touch-btn w-full h-11 rounded-full bg-[#181818] border border-white/[0.16] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-1.5"
-          >
-            <Copy className="w-3.5 h-3.5" />
-            <span>{tr('Für Gemini / KI kopieren', 'Copy summary for Gemini / AI')}</span>
-          </button>
-
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={onExportBackup}
-              className="touch-btn h-11 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold flex items-center justify-center gap-1.5"
-            >
-              <Download className="w-4 h-4" />
-              <span>Export (.json)</span>
-            </button>
-
-            <input
-              ref={importFileRef}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0]
-                if (!f) return
-                f.text().then((txt) => onImportBackup(txt))
-                e.target.value = ''
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => importFileRef.current?.click()}
-              className="touch-btn h-11 rounded-full bg-[#161616] border border-white/[0.15] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-1.5"
-            >
-              <Upload className="w-4 h-4" />
-              <span>Import (.json)</span>
-            </button>
-          </div>
-
-          <div className="pt-2.5 n-divider">
-            {!confirmReset ? (
-              <button
-                type="button"
-                onClick={() => setConfirmReset(true)}
-                className="touch-btn w-full h-10 rounded-full bg-[#141414] border border-white/[0.1] text-xs text-[#8E8E8E] flex items-center justify-center gap-1.5"
-              >
-                <RotateCcw className="w-3.5 h-3.5" />
-                <span>{tr('Alle Daten zurücksetzen', 'Reset all data')}</span>
-              </button>
-            ) : (
-              <div className="n-card-soft p-3 space-y-2.5 animate-pop">
-                <p className="text-xs text-[#CCCCCC]">
-                  {tr(
-                    'Alle lokalen Daten löschen und frisch starten?',
-                    'Delete all local data and start fresh?'
-                  )}
-                </p>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setConfirmReset(false)}
-                    className="touch-btn h-9 rounded-full bg-[#222222] text-xs font-semibold text-[#FFFFFF]"
-                  >
-                    {tr('Abbrechen', 'Cancel')}
-                  </button>
+                <div className="flex items-center gap-2">
+                  <input
+                    id="profile-gemini-api-key"
+                    type="password"
+                    value={geminiKey}
+                    onChange={(e) => {
+                      setGeminiKeyState(e.target.value)
+                      setGeminiSaved(false)
+                    }}
+                    placeholder="AIza…"
+                    autoComplete="off"
+                    className="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-xs text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none focus:border-[#FFFFFF]"
+                  />
                   <button
                     type="button"
                     onClick={() => {
-                      setConfirmReset(false)
-                      onResetTabulaRasa()
+                      playUiTick()
+                      setGeminiApiKey(geminiKey)
+                      setGeminiSaved(true)
                     }}
-                    className="touch-btn h-9 rounded-full bg-[#D71921] text-xs font-bold text-[#FFFFFF]"
+                    className="touch-btn h-10 px-4 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold shrink-0"
                   >
-                    {tr('Zurücksetzen', 'Reset')}
+                    {geminiSaved ? tr('Gespeichert', 'Saved') : tr('Speichern', 'Save')}
                   </button>
                 </div>
-              </div>
-            )}
+              </section>
+
+              {/* Simple JSON Backup (Export / Import + Last Backup + Reset) */}
+              <section className="n-card p-4 space-y-3.5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <h2 className="text-sm font-bold text-[#FFFFFF]">
+                      {tr('Backup & Daten', 'Backup & data')}
+                    </h2>
+                    <p className="font-tech text-[11px] text-[#9E9E9E] mt-0.5">
+                      {tr('Letztes Backup', 'Last backup')}: {lastBackupLabel}
+                    </p>
+                  </div>
+                  {backupWarningNeeded && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-400/15 border border-amber-400/40 font-tech text-[10px] text-amber-300 shrink-0">
+                      <AlertTriangle className="w-3 h-3" />
+                      <span>{tr('> 14T', '> 14d')}</span>
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-xs text-[#8E8E8E] leading-relaxed">
+                  {tr(
+                    'Alle Daten liegen lokal auf diesem Gerät. Exportiere oder importiere jederzeit dein JSON-Backup.',
+                    'All data is stored locally on this device. Export or import your JSON backup anytime.'
+                  )}
+                </p>
+
+                <button
+                  type="button"
+                  onClick={onCopyAiSummary}
+                  className="touch-btn w-full h-11 rounded-full bg-[#181818] border border-white/[0.16] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-1.5"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  <span>{tr('Für Gemini / KI kopieren', 'Copy summary for Gemini / AI')}</span>
+                </button>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={handleExportWithTimestamp}
+                    className="touch-btn h-11 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold flex items-center justify-center gap-1.5"
+                  >
+                    <Download className="w-4 h-4" />
+                    <span>Export (.json)</span>
+                  </button>
+
+                  <input
+                    ref={importFileRef}
+                    type="file"
+                    accept=".json,application/json"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0]
+                      if (!f) return
+                      f.text().then((txt) => onImportBackup(txt))
+                      e.target.value = ''
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => importFileRef.current?.click()}
+                    className="touch-btn h-11 rounded-full bg-[#161616] border border-white/[0.15] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-1.5"
+                  >
+                    <Upload className="w-4 h-4" />
+                    <span>Import (.json)</span>
+                  </button>
+                </div>
+
+                <div className="pt-2.5 n-divider">
+                  {!confirmReset ? (
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(true)}
+                      className="touch-btn w-full h-10 rounded-full bg-[#141414] border border-white/[0.1] text-xs text-[#8E8E8E] flex items-center justify-center gap-1.5"
+                    >
+                      <RotateCcw className="w-3.5 h-3.5" />
+                      <span>{tr('Alle Daten zurücksetzen', 'Reset all data')}</span>
+                    </button>
+                  ) : (
+                    <div className="n-card-soft p-3 space-y-2.5 animate-pop">
+                      <p className="text-xs text-[#CCCCCC]">
+                        {tr(
+                          'Alle lokalen Daten löschen und frisch starten?',
+                          'Delete all local data and start fresh?'
+                        )}
+                      </p>
+                      <div className="grid grid-cols-2 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setConfirmReset(false)}
+                          className="touch-btn h-9 rounded-full bg-[#222222] text-xs font-semibold text-[#FFFFFF]"
+                        >
+                          {tr('Abbrechen', 'Cancel')}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setConfirmReset(false)
+                            setSettingsOpen(false)
+                            onResetTabulaRasa()
+                          }}
+                          className="touch-btn h-9 rounded-full bg-[#D71921] text-xs font-bold text-[#FFFFFF]"
+                        >
+                          {tr('Zurücksetzen', 'Reset')}
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </section>
+            </div>
           </div>
-        </section>
-      </div>
+        </div>
+      )}
     </div>
   )
 }

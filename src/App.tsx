@@ -140,6 +140,8 @@ export function App() {
           workoutHistory: loaded.workout_history ?? [],
           foodLogs: nutrition.food_logs,
           dailyProteinTargetG: nutrition.expenditure.target_protein_g,
+          dailyKcalTarget: nutrition.expenditure.target_kcal,
+          nutritionGoal: userProfile.nutrition_profile.goal,
           contextFlags: userProfile.nutrition_profile.context_flags,
         })
         writeStoredLanguage(resolvedLang)
@@ -1594,6 +1596,8 @@ export function App() {
               workoutHistory={store.workout_history}
               foodLogs={nutritionState.food_logs}
               dailyProteinTargetG={nutritionState.expenditure.target_protein_g}
+              dailyKcalTarget={nutritionState.expenditure.target_kcal}
+              nutritionGoal={userProfile.nutrition_profile.goal}
               contextFlags={userProfile.nutrition_profile.context_flags}
               displayName={userProfile.display_name}
               onUpdateGoals={handleUpdateAvatarGoals}
@@ -1607,6 +1611,15 @@ export function App() {
               profile={userProfile}
               nutrition={nutritionState}
               macroProfile={store.macro_profile}
+              loggedDaysCount={
+                new Set([
+                  ...nutritionState.food_logs.map((f) => f.date),
+                  ...nutritionState.weight_logs.map((w) => w.date),
+                  ...store.workout_history.map((w) =>
+                    new Date(w.finished_at ?? w.started_at).toISOString().slice(0, 10)
+                  ),
+                ]).size
+              }
               onLogDailyWeight={handleLogDailyWeight}
               onUpdateNutritionGoal={handleUpdatePersonalGoal}
               onUpdateCoachingMode={handleUpdateCoachingMode}

@@ -1,12 +1,21 @@
 import type { AvatarPhysiqueLevel, AvatarState, AvatarWeekHistoryEntry } from '../types/avatar'
 import type { WorkoutLog } from '../types/hypertrophy'
 import type { FoodLogEntry } from '../types/nutrition'
-import type { NutritionContextFlags } from '../types/personal'
+import type { NutritionContextFlags, PersonalNutritionGoal } from '../types/personal'
 
 // ============================================================================
 // HYPERTROPHY OS — Read-Only Avatar Auto-Sync & Week Rollover Engine
 // Week runs Mon–Sun (consistent with VolumeOverviewView)
 // ============================================================================
+
+export function getFoodHitCalorieRange(goal: PersonalNutritionGoal = 'maintenance'): {
+  minPct: number
+  maxPct: number
+} {
+  if (goal === 'deficit') return { minPct: 80, maxPct: 105 }
+  if (goal === 'surplus') return { minPct: 95, maxPct: 115 }
+  return { minPct: 90, maxPct: 110 }
+}
 
 function toLocalIsoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -57,7 +66,7 @@ export function parseIsoWeekToMonday(weekKey: string): Date | null {
 export function createInitialAvatarState(now: Date = new Date()): AvatarState {
   return {
     weeklyGymGoal: 3,
-    weeklyFoodGoal: 5,
+    weeklyFoodGoal: 4,
     physiqueLevel: 3,
     streakWeeks: 0,
     lastEvaluatedWeek: getIsoWeekKey(now),
@@ -74,10 +83,8 @@ export interface WeeklyAvatarMetrics {
   weekKey: string
   workoutsCompleted: number
   gymScore: number // 0–60
-  ptsPerWorkout: number
   foodDaysHit: number
   foodScore: number // 0–40
-  ptsPerFoodDay: number
   totalScore: number // 0–100
   recoveryActive: boolean
   projectedOutcome: 'level_up' | 'hold' | 'decay' | 'protected'
@@ -88,9 +95,9 @@ export interface WeeklyAvatarMetrics {
  * Pure read-only computation of Gym Score (max 60), Food Score (max 40),
  * and Total Score (0–100) for the Mon–Sun week starting at `weekMonday`.
  *
- * When `isCurrentWeek` is true, Food Score checks completed past days in the
- * current week (plus today if today already hits >= 90% protein target, so
- * users see live progress without penalizing an unfinished day).
+ * Food Hit is goal-aware:
+ * >= 1 meal logged, >= 90% daily protein target, AND calories in mode range
+ * (Cut: 80%–105%, Maintain: 90%–110%, Bulk: 95%–115%).
  */
 export function computeWeekMetrics(params: {
   weekMonday: Date
@@ -98,6 +105,8 @@ export function computeWeekMetrics(params: {
   workoutHistory: WorkoutLog[]
   foodLogs: FoodLogEntry[]
   dailyProteinTargetG: number
+  dailyKcalTarget?: number
+  nutritionGoal?: PersonalNutritionGoal
   contextFlags?: NutritionContextFlags | null
   now?: Date
 }): WeeklyAvatarMetrics {
@@ -107,6 +116,8 @@ export function computeWeekMetrics(params: {
     workoutHistory,
     foodLogs,
     dailyProteinTargetG,
+    dailyKcalTarget = 0,
+    nutritionGoal = 'maintenance',
     contextFlags,
     now = new Date(),
   } = params
@@ -129,46 +140,48 @@ export function computeWeekMetrics(params: {
   }).length
 
   const safeGymGoal = Math.max(1, Math.min(7, avatar.weeklyGymGoal))
-  const gymScore = Math.min(60, Math.round((workoutsCompleted / safeGymGoal) * 60))
-  const ptsPerWorkout = Math.round((60 / safeGymGoal) * 10) / 10
+  const gymScore = Math.round((Math.min(workoutsCompleted, safeGymGoal) / safeGymGoal) * 60)
 
-  // 2) Food Score (max 40 pts, non-shaming):
-  // A day counts as a "Hit" if >= 1 meal was logged AND protein >= 90% of daily target.
+  // 2) Food Score (max 40 pts, goal-aware & non-shaming):
+  // A day counts as a "Hit" if >= 1 meal was logged, protein >= 90% target,
+  // AND calories are within the active goal's target band.
   const weekDateSet = new Set<string>()
   for (let i = 0; i < 7; i++) {
     const d = new Date(weekMonday)
     d.setDate(weekMonday.getDate() + i)
     const iso = toLocalIsoDate(d)
-    // For current week, include completed past days (and today if already hit)
     if (weekKey === currentWeekKey && iso > todayIso) continue
     weekDateSet.add(iso)
   }
 
-  const proteinByDay = new Map<string, { protein: number; meals: number }>()
+  const statsByDay = new Map<string, { protein: number; kcal: number; meals: number }>()
   for (const entry of foodLogs) {
     if (!weekDateSet.has(entry.date)) continue
-    const cur = proteinByDay.get(entry.date) ?? { protein: 0, meals: 0 }
+    const cur = statsByDay.get(entry.date) ?? { protein: 0, kcal: 0, meals: 0 }
     cur.protein += entry.computed_nutrients.protein_g
+    cur.kcal += entry.computed_nutrients.kcal
     cur.meals += 1
-    proteinByDay.set(entry.date, cur)
+    statsByDay.set(entry.date, cur)
   }
 
   const proteinThreshold = Math.max(1, dailyProteinTargetG) * 0.9
+  const { minPct, maxPct } = getFoodHitCalorieRange(nutritionGoal)
+  const hasKcalBudget = Number.isFinite(dailyKcalTarget) && dailyKcalTarget > 0
+  const minKcal = hasKcalBudget ? dailyKcalTarget * (minPct / 100) : 0
+  const maxKcal = hasKcalBudget ? dailyKcalTarget * (maxPct / 100) : Infinity
+
   let foodDaysHit = 0
-  for (const [dateIso, stats] of proteinByDay.entries()) {
+  for (const [, stats] of statsByDay.entries()) {
     if (stats.meals < 1) continue
-    const isHit = stats.protein >= proteinThreshold
-    if (weekKey === currentWeekKey && dateIso === todayIso) {
-      // Only count today once the target is actually met (completed past days already checked)
-      if (isHit) foodDaysHit += 1
-    } else if (isHit) {
+    const proteinOk = stats.protein >= proteinThreshold
+    const kcalOk = !hasKcalBudget || (stats.kcal >= minKcal && stats.kcal <= maxKcal)
+    if (proteinOk && kcalOk) {
       foodDaysHit += 1
     }
   }
 
   const safeFoodGoal = Math.max(1, Math.min(7, avatar.weeklyFoodGoal))
-  const foodScore = Math.min(40, Math.round((foodDaysHit / safeFoodGoal) * 40))
-  const ptsPerFoodDay = Math.round((40 / safeFoodGoal) * 10) / 10
+  const foodScore = Math.round((Math.min(foodDaysHit, safeFoodGoal) / safeFoodGoal) * 40)
 
   const totalScore = Math.min(100, gymScore + foodScore)
   const recoveryActive = isAvatarRecoveryModeActive(contextFlags)
@@ -194,10 +207,8 @@ export function computeWeekMetrics(params: {
     weekKey,
     workoutsCompleted,
     gymScore,
-    ptsPerWorkout,
     foodDaysHit,
     foodScore,
-    ptsPerFoodDay,
     totalScore,
     recoveryActive,
     projectedOutcome,
@@ -216,6 +227,8 @@ export function evaluateAvatarWeekRollover(params: {
   workoutHistory: WorkoutLog[]
   foodLogs: FoodLogEntry[]
   dailyProteinTargetG: number
+  dailyKcalTarget?: number
+  nutritionGoal?: PersonalNutritionGoal
   contextFlags?: NutritionContextFlags | null
   now?: Date
 }): { nextAvatar: AvatarState; rolledOver: boolean } {
@@ -224,6 +237,8 @@ export function evaluateAvatarWeekRollover(params: {
     workoutHistory,
     foodLogs,
     dailyProteinTargetG,
+    dailyKcalTarget,
+    nutritionGoal,
     contextFlags,
     now = new Date(),
   } = params
@@ -253,6 +268,8 @@ export function evaluateAvatarWeekRollover(params: {
     workoutHistory,
     foodLogs,
     dailyProteinTargetG,
+    dailyKcalTarget,
+    nutritionGoal,
     contextFlags,
     now,
   })

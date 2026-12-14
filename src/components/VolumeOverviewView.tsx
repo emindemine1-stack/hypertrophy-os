@@ -303,9 +303,12 @@ export function VolumeOverviewView({
           ) : (
             <div className="space-y-3.5">
               {rows.map((row) => {
-                const scaleMax = Math.max(row.targetMax + 2, row.totalPlanned + 2, 16)
-                const directPct = Math.min(100, (row.directPlanned / scaleMax) * 100)
-                const indirectPct = Math.min(100 - directPct, (row.indirectPlanned / scaleMax) * 100)
+                const plannedDenom = Math.max(1, row.totalPlanned)
+                const directPct = Math.min(100, (row.directCompleted / plannedDenom) * 100)
+                const indirectPct = Math.min(
+                  Math.max(0, 100 - directPct),
+                  (row.indirectCompleted / plannedDenom) * 100
+                )
 
                 return (
                   <div key={row.muscle} className="space-y-1.5">
@@ -315,35 +318,32 @@ export function VolumeOverviewView({
                       </span>
                       <div className="font-tech text-[11px] flex items-center gap-1.5">
                         <span className="text-[#FFFFFF] font-bold">
-                          {row.totalPlanned} {tr('Sets', 'sets')}
-                        </span>
-                        <span className="text-[#7D7D7D]">
-                          ({row.directPlanned}D
-                          {row.indirectPlanned > 0 ? ` + ${row.indirectPlanned}I` : ''})
+                          {row.totalCompleted} / {row.totalPlanned} {tr('Sets', 'sets')}
                         </span>
                       </div>
                     </div>
 
-                    <div className="h-2.5 w-full rounded-full bg-white/[0.08] overflow-hidden flex">
+                    <div
+                      role="progressbar"
+                      aria-valuenow={Math.round(Math.min(100, directPct + indirectPct))}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      className="h-2.5 w-full rounded-full bg-white/[0.08] overflow-hidden flex"
+                    >
                       <div
                         className="h-full bg-[#FFFFFF] transition-all duration-300"
                         style={{ width: `${directPct}%` }}
                       />
                       <div
-                        className="h-full bg-[#666666] transition-all duration-300"
+                        className="h-full bg-[#777777] transition-all duration-300"
                         style={{ width: `${indirectPct}%` }}
                       />
                     </div>
 
-                    {row.totalCompleted > 0 && (
-                      <div className="text-[11px] text-[#8E8E8E]">
-                        {tr('Letzte 7 Tage geloggt', 'Logged last 7d')}: {row.directCompleted}{' '}
-                        {tr('direkt', 'direct')}
-                        {row.indirectCompleted > 0
-                          ? ` + ${row.indirectCompleted} ${tr('indirekt', 'indirect')}`
-                          : ''}
-                      </div>
-                    )}
+                    <div className="font-tech text-[11px] text-[#8E8E8E]">
+                      {row.directCompleted}D · {row.indirectCompleted}I{' '}
+                      {tr('letzte 7T', 'last 7d')}
+                    </div>
                   </div>
                 )
               })}

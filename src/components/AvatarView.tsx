@@ -6,6 +6,7 @@ import {
   Plus,
   Share2,
   ShieldCheck,
+  SlidersHorizontal,
   Utensils,
   Volume2,
   VolumeX,
@@ -20,8 +21,13 @@ import {
 } from '../types/avatar'
 import type { WorkoutLog } from '../types/hypertrophy'
 import type { FoodLogEntry } from '../types/nutrition'
-import type { NutritionContextFlags } from '../types/personal'
-import { computeWeekMetrics, getMondayOfWeek } from '../utils/avatarEngine'
+import type { NutritionContextFlags, PersonalNutritionGoal } from '../types/personal'
+import {
+  computeWeekMetrics,
+  getFoodHitCalorieRange,
+  getIsoWeekKey,
+  getMondayOfWeek,
+} from '../utils/avatarEngine'
 import {
   getCachedLemurClips,
   playCustomLemurVoice,
@@ -143,6 +149,8 @@ interface AvatarViewProps {
   workoutHistory: WorkoutLog[]
   foodLogs: FoodLogEntry[]
   dailyProteinTargetG: number
+  dailyKcalTarget: number
+  nutritionGoal: PersonalNutritionGoal
   contextFlags?: NutritionContextFlags | null
   displayName?: string
   onUpdateGoals: (patch: { weeklyGymGoal?: number; weeklyFoodGoal?: number }) => void
@@ -181,6 +189,8 @@ export function AvatarView({
   workoutHistory,
   foodLogs,
   dailyProteinTargetG,
+  dailyKcalTarget,
+  nutritionGoal,
   contextFlags,
   displayName,
   onUpdateGoals,
@@ -189,6 +199,7 @@ export function AvatarView({
   const { lang, tr } = useLanguage()
   const [soundEnabled, setSoundEnabledState] = useSoundEnabled()
   const [voiceModalOpen, setVoiceModalOpen] = useState(false)
+  const [editingGoals, setEditingGoals] = useState(false)
   const [customVoiceCount, setCustomVoiceCount] = useState(() => getCachedLemurClips().length)
   const [sharing, setSharing] = useState(false)
   const [nowMs] = useState(() => Date.now())
@@ -292,14 +303,26 @@ export function AvatarView({
       workoutHistory,
       foodLogs,
       dailyProteinTargetG,
+      dailyKcalTarget,
+      nutritionGoal,
       contextFlags,
       now,
     })
-  }, [avatar, workoutHistory, foodLogs, dailyProteinTargetG, contextFlags, nowMs])
+  }, [
+    avatar,
+    workoutHistory,
+    foodLogs,
+    dailyProteinTargetG,
+    dailyKcalTarget,
+    nutritionGoal,
+    contextFlags,
+    nowMs,
+  ])
 
   const meta = AVATAR_LEVEL_META[avatar.physiqueLevel]
   const levelTitle = getAvatarLevelTitle(avatar.physiqueLevel, lang)
   const filledSegments = Math.min(20, Math.floor(metrics.totalScore / 5))
+  const calRange = getFoodHitCalorieRange(nutritionGoal)
 
   const projectionText = useMemo(() => {
     const nextTitle = getAvatarLevelTitle(metrics.projectedLevel, lang)
@@ -331,9 +354,21 @@ export function AvatarView({
   }, [avatar.physiqueLevel, lang, metrics, tr])
 
   const historySlots = useMemo(() => {
-    const recent = avatar.history.slice(0, 4)
-    return Array.from({ length: 4 }, (_, idx) => recent[idx] ?? null)
-  }, [avatar.history])
+    const historyByWeek = new Map(avatar.history.map((h) => [h.week, h]))
+    const currentMonday = getMondayOfWeek(new Date(nowMs))
+    // 4 preceding ISO weeks in chronological order (e.g. W47, W48, W49, W50)
+    return [4, 3, 2, 1].map((weeksAgo) => {
+      const monday = new Date(currentMonday)
+      monday.setDate(currentMonday.getDate() - weeksAgo * 7)
+      const weekKey = getIsoWeekKey(monday)
+      const shortLabel = weekKey.split('-')[1] ?? weekKey
+      return {
+        weekKey,
+        shortLabel,
+        entry: historyByWeek.get(weekKey) ?? null,
+      }
+    })
+  }, [avatar.history, nowMs])
 
   const handleShareCard = async () => {
     if (sharing) return
@@ -562,20 +597,31 @@ export function AvatarView({
               id="avatar-voice-studio-btn"
               type="button"
               aria-label={tr('Lemur Custom Sounds einsprechen', 'Record custom Lemur sounds')}
-              title={tr('Lemur Voice Studio', 'Lemur Voice Studio')}
+              title={
+                customVoiceCount > 0
+                  ? tr('Eigene Lemur-Sounds aktiv', 'Custom Lemur voices active')
+                  : tr('Eigene Lemur-Sounds aufnehmen', 'Record custom Lemur sounds')
+              }
               onClick={() => {
                 playUiTick()
                 setVoiceModalOpen(true)
               }}
-              className="relative touch-btn w-7 h-7 rounded-full bg-[#161616] border border-white/[0.12] flex items-center justify-center text-[#CCCCCC]"
+              className={`relative touch-btn h-7 px-2 rounded-full border flex items-center gap-1 font-tech text-[10px] font-semibold transition-colors ${
+                customVoiceCount > 0
+                  ? 'bg-[#1D1213] border-[#D71921]/60 text-[#FFFFFF]'
+                  : 'bg-[#161616] border-white/[0.12] text-[#B8B8B8] hover:text-[#FFFFFF]'
+              }`}
             >
-              <Mic className="w-3.5 h-3.5 text-[#FFFFFF]" />
-              {customVoiceCount > 0 && (
-                <span
-                  aria-hidden="true"
-                  className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#D71921] ring-2 ring-[#000000]"
-                />
-              )}
+              <Mic
+                className={`w-3 h-3 shrink-0 ${
+                  customVoiceCount > 0 ? 'text-[#D71921]' : 'text-[#FFFFFF]'
+                }`}
+              />
+              <span>
+                {customVoiceCount > 0
+                  ? `${tr('Stimme', 'Voice')} · ${customVoiceCount}`
+                  : tr('Stimme', 'Voice')}
+              </span>
             </button>
             <button
               id="avatar-quick-mute-btn"
@@ -991,7 +1037,7 @@ export function AvatarView({
 
         {/* 2. Auto-Sync Weekly Score Card */}
         <section className="n-card p-4 space-y-4">
-          <div className="flex items-baseline justify-between gap-2">
+          <div className="flex items-start justify-between gap-2">
             <div>
               <div className="font-tech text-[10px] uppercase tracking-[0.12em] text-[#8E8E8E]">
                 {tr('Wochen-Score (Auto-Sync)', 'Weekly score (Auto-sync)')}
@@ -1003,24 +1049,123 @@ export function AvatarView({
                 <span className="font-tech text-xs text-[#7D7D7D]">/ 100</span>
               </div>
             </div>
-            <span
-              className={`px-2.5 py-1 rounded-full font-tech text-[10px] font-bold ${
-                metrics.projectedOutcome === 'level_up'
-                  ? 'bg-[#D71921] text-[#FFFFFF]'
-                  : metrics.projectedOutcome === 'hold' || metrics.projectedOutcome === 'protected'
-                    ? 'bg-white/[0.14] text-[#FFFFFF]'
-                    : 'bg-[#181818] border border-white/[0.12] text-[#9E9E9E]'
-              }`}
-            >
-              {metrics.projectedOutcome === 'level_up'
-                ? 'LEVEL UP'
-                : metrics.projectedOutcome === 'protected'
-                  ? tr('GESCHÜTZT', 'PROTECTED')
-                  : metrics.projectedOutcome === 'hold'
-                    ? 'HOLD'
-                    : tr('AUFBAU', 'BUILDING')}
-            </span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                id="avatar-edit-goals-btn"
+                type="button"
+                onClick={() => {
+                  playUiTick()
+                  setEditingGoals((v) => !v)
+                }}
+                className={`touch-btn h-7 px-2.5 rounded-full border font-tech text-[10px] font-semibold inline-flex items-center gap-1 transition-colors ${
+                  editingGoals
+                    ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
+                    : 'bg-[#161616] border-white/[0.14] text-[#CCCCCC] hover:text-[#FFFFFF]'
+                }`}
+              >
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>{editingGoals ? tr('Fertig', 'Done') : tr('Ziele', 'Edit goals')}</span>
+              </button>
+              <span
+                className={`px-2.5 py-1 rounded-full font-tech text-[10px] font-bold ${
+                  metrics.projectedOutcome === 'level_up'
+                    ? 'bg-[#D71921] text-[#FFFFFF]'
+                    : metrics.projectedOutcome === 'hold' || metrics.projectedOutcome === 'protected'
+                      ? 'bg-white/[0.14] text-[#FFFFFF]'
+                      : 'bg-[#181818] border border-white/[0.12] text-[#9E9E9E]'
+                }`}
+              >
+                {metrics.projectedOutcome === 'level_up'
+                  ? 'LEVEL UP'
+                  : metrics.projectedOutcome === 'protected'
+                    ? tr('GESCHÜTZT', 'PROTECTED')
+                    : metrics.projectedOutcome === 'hold'
+                      ? 'HOLD'
+                      : tr('AUFBAU', 'BUILDING')}
+              </span>
+            </div>
           </div>
+
+          {/* Anti-Misclick Goal Editor Drawer */}
+          {editingGoals && (
+            <div className="rounded-2xl bg-[#0B0B0B] border border-white/[0.14] p-3 space-y-2.5 animate-pop">
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <div className="text-xs font-semibold text-[#FFFFFF]">
+                    {tr('Workouts pro Woche', 'Weekly gym goal')}
+                  </div>
+                  <div className="font-tech text-[10px] text-[#7D7D7D]">
+                    {tr('60 Pkt max', '60 pts max')}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={tr('Wochenziel Workouts verringern', 'Decrease weekly gym goal')}
+                    onClick={() => {
+                      playUiTick()
+                      onUpdateGoals({ weeklyGymGoal: Math.max(1, avatar.weeklyGymGoal - 1) })
+                    }}
+                    className="touch-btn w-7 h-7 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="font-tech text-sm font-bold text-[#FFFFFF] w-5 text-center">
+                    {avatar.weeklyGymGoal}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={tr('Wochenziel Workouts erhöhen', 'Increase weekly gym goal')}
+                    onClick={() => {
+                      playUiTick()
+                      onUpdateGoals({ weeklyGymGoal: Math.min(7, avatar.weeklyGymGoal + 1) })
+                    }}
+                    className="touch-btn w-7 h-7 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.08]">
+                <div>
+                  <div className="text-xs font-semibold text-[#FFFFFF]">
+                    {tr('Food-Hit-Tage pro Woche', 'Weekly food goal')}
+                  </div>
+                  <div className="font-tech text-[10px] text-[#7D7D7D]">
+                    {tr('40 Pkt max', '40 pts max')}
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <button
+                    type="button"
+                    aria-label={tr('Wochenziel Food-Tage verringern', 'Decrease weekly food goal')}
+                    onClick={() => {
+                      playUiTick()
+                      onUpdateGoals({ weeklyFoodGoal: Math.max(1, avatar.weeklyFoodGoal - 1) })
+                    }}
+                    className="touch-btn w-7 h-7 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
+                  >
+                    <Minus className="w-3.5 h-3.5" />
+                  </button>
+                  <span className="font-tech text-sm font-bold text-[#FFFFFF] w-5 text-center">
+                    {avatar.weeklyFoodGoal}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label={tr('Wochenziel Food-Tage erhöhen', 'Increase weekly food goal')}
+                    onClick={() => {
+                      playUiTick()
+                      onUpdateGoals({ weeklyFoodGoal: Math.min(7, avatar.weeklyFoodGoal + 1) })
+                    }}
+                    className="touch-btn w-7 h-7 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
 
           {/* 20-Segment Progress Bar with 50 (Hold) & 80 (Level Up) markers */}
           <div className="space-y-1.5">
@@ -1061,10 +1206,10 @@ export function AvatarView({
 
           <p className="text-xs text-[#9E9E9E] leading-relaxed">{projectionText}</p>
 
-          {/* Two Side-by-Side Read-Only Sync Tiles */}
+          {/* Two Side-by-Side Read-Only Sync Tiles (No inline steppers) */}
           <div className="grid grid-cols-2 gap-2.5 pt-1">
             {/* Tile 1: VOLUME SYNC */}
-            <div className="n-card-soft p-3 space-y-2.5">
+            <div className="n-card-soft p-3 space-y-2">
               <div className="flex items-center justify-between gap-1">
                 <span className="inline-flex items-center gap-1 font-tech text-[10px] text-[#8E8E8E]">
                   <Dumbbell className="w-3 h-3 text-[#FFFFFF]" />
@@ -1083,44 +1228,13 @@ export function AvatarView({
                   </span>
                 </div>
                 <div className="font-tech text-[10px] text-[#7D7D7D]">
-                  +{metrics.ptsPerWorkout} {tr('Pkt/Workout', 'pts/workout')}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-1 pt-1 border-t border-white/[0.08]">
-                <span className="text-[10px] text-[#8E8E8E]">{tr('Ziel', 'Goal')}</span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label={tr('Wochenziel Workouts verringern', 'Decrease weekly gym goal')}
-                    onClick={() => {
-                      playUiTick()
-                      onUpdateGoals({ weeklyGymGoal: Math.max(1, avatar.weeklyGymGoal - 1) })
-                    }}
-                    className="touch-btn w-6 h-6 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="font-tech text-xs font-bold text-[#FFFFFF] w-4 text-center">
-                    {avatar.weeklyGymGoal}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={tr('Wochenziel Workouts erhöhen', 'Increase weekly gym goal')}
-                    onClick={() => {
-                      playUiTick()
-                      onUpdateGoals({ weeklyGymGoal: Math.min(7, avatar.weeklyGymGoal + 1) })
-                    }}
-                    className="touch-btn w-6 h-6 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
+                  {tr('60 Pkt max', '60 pts max')}
                 </div>
               </div>
             </div>
 
             {/* Tile 2: FOOD SYNC */}
-            <div className="n-card-soft p-3 space-y-2.5">
+            <div className="n-card-soft p-3 space-y-2">
               <div className="flex items-center justify-between gap-1">
                 <span className="inline-flex items-center gap-1 font-tech text-[10px] text-[#8E8E8E]">
                   <Utensils className="w-3 h-3 text-[#FFFFFF]" />
@@ -1139,38 +1253,7 @@ export function AvatarView({
                   </span>
                 </div>
                 <div className="font-tech text-[10px] text-[#7D7D7D]">
-                  +{metrics.ptsPerFoodDay} {tr('Pkt/Hit-Tag', 'pts/hit day')}
-                </div>
-              </div>
-
-              <div className="flex items-center justify-between gap-1 pt-1 border-t border-white/[0.08]">
-                <span className="text-[10px] text-[#8E8E8E]">{tr('Ziel', 'Goal')}</span>
-                <div className="flex items-center gap-1">
-                  <button
-                    type="button"
-                    aria-label={tr('Wochenziel Food-Tage verringern', 'Decrease weekly food goal')}
-                    onClick={() => {
-                      playUiTick()
-                      onUpdateGoals({ weeklyFoodGoal: Math.max(1, avatar.weeklyFoodGoal - 1) })
-                    }}
-                    className="touch-btn w-6 h-6 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
-                  >
-                    <Minus className="w-3 h-3" />
-                  </button>
-                  <span className="font-tech text-xs font-bold text-[#FFFFFF] w-4 text-center">
-                    {avatar.weeklyFoodGoal}
-                  </span>
-                  <button
-                    type="button"
-                    aria-label={tr('Wochenziel Food-Tage erhöhen', 'Increase weekly food goal')}
-                    onClick={() => {
-                      playUiTick()
-                      onUpdateGoals({ weeklyFoodGoal: Math.min(7, avatar.weeklyFoodGoal + 1) })
-                    }}
-                    className="touch-btn w-6 h-6 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
-                  >
-                    <Plus className="w-3 h-3" />
-                  </button>
+                  {tr('40 Pkt max', '40 pts max')}
                 </div>
               </div>
             </div>
@@ -1178,13 +1261,13 @@ export function AvatarView({
 
           <p className="text-[11px] text-[#6E6E6E] leading-relaxed">
             {tr(
-              'Food-Hit = mind. 1 Mahlzeit geloggt & ≥ 90 % Protein-Ziel. Wochenwechsel & Level-Up laufen automatisch jeden Montag.',
-              'Food Hit = at least 1 meal logged & ≥ 90% protein target. Week rollover & level updates run automatically every Monday.'
+              `Food-Hit = ≥ 1 Mahlzeit, ≥ 90 % Protein & ${calRange.minPct}–${calRange.maxPct} % Kalorienbudget (${nutritionGoal === 'deficit' ? 'Cut' : nutritionGoal === 'surplus' ? 'Bulk' : 'Erhalt'}). Wochenwechsel jeden Montag.`,
+              `Food Hit = ≥ 1 meal, ≥ 90% protein & ${calRange.minPct}–${calRange.maxPct}% calorie budget (${nutritionGoal === 'deficit' ? 'Cut' : nutritionGoal === 'surplus' ? 'Bulk' : 'Maintain'}). Week rollover runs every Monday.`
             )}
           </p>
         </section>
 
-        {/* 3. Compact 4-Week History Strip */}
+        {/* 3. Compact 4-Week History Strip (Always shows actual relative ISO weeks) */}
         <section className="n-card p-4 space-y-3">
           <div className="flex items-center justify-between gap-2">
             <span className="font-tech text-[10px] uppercase tracking-[0.12em] text-[#8E8E8E]">
@@ -1196,30 +1279,27 @@ export function AvatarView({
           </div>
 
           <div className="grid grid-cols-4 gap-1.5">
-            {historySlots.map((entry, idx) => (
+            {historySlots.map((slot) => (
               <div
-                key={entry ? entry.week : `empty-${idx}`}
+                key={slot.weekKey}
                 className="n-card-soft p-2.5 text-center space-y-1"
               >
-                {entry ? (
+                <div className="font-tech text-[10px] text-[#7D7D7D]">{slot.shortLabel}</div>
+                {slot.entry ? (
                   <>
-                    <div className="font-tech text-[10px] text-[#7D7D7D]">
-                      {entry.week.split('-')[1] ?? entry.week}
-                    </div>
                     <div
                       className={`font-tech text-sm font-bold ${
-                        entry.score >= 80 ? 'text-[#D71921]' : 'text-[#FFFFFF]'
+                        slot.entry.score >= 80 ? 'text-[#D71921]' : 'text-[#FFFFFF]'
                       }`}
                     >
-                      {entry.score}
+                      {slot.entry.score}
                     </div>
                     <div className="font-tech text-[10px] text-[#A3A3A3]">
-                      LVL {entry.levelAfter}
+                      LVL {slot.entry.levelAfter}
                     </div>
                   </>
                 ) : (
                   <>
-                    <div className="font-tech text-[10px] text-[#555555]">—</div>
                     <div className="font-tech text-sm font-bold text-[#444444]">—</div>
                     <div className="font-tech text-[10px] text-[#444444]">—</div>
                   </>
