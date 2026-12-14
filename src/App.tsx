@@ -1,5 +1,6 @@
 import { Award, BarChart3, Dumbbell, User, Utensils } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AiTrainingCoachModal } from './components/AiTrainingCoachModal'
 import { AppWalkthroughModal } from './components/AppWalkthroughModal'
 import { AvatarView } from './components/AvatarView'
 import { FloatingRestTimer, type ActiveRestState } from './components/FloatingRestTimer'
@@ -50,6 +51,7 @@ import type {
   PersonalNutritionGoal,
 } from './types/personal'
 import { buildAiCoachSummary } from './utils/aiSummaryExport'
+import type { GeneratedWorkoutPlan } from './utils/aiTrainingCoach'
 import { playDigitalBlip, unlockAudio, vibrateDevice } from './utils/audioFeedback'
 import { createInitialAvatarState, evaluateAvatarWeekRollover } from './utils/avatarEngine'
 import {
@@ -90,6 +92,7 @@ export function App() {
   const [restTimer, setRestTimer] = useState<ActiveRestState | null>(null)
   const [toast, setToast] = useState<string | null>(null)
   const [appTourOpen, setAppTourOpen] = useState(false)
+  const [coachOpen, setCoachOpen] = useState(false)
 
   const lang: AppLanguage = store.language ?? 'en'
   const tr = useCallback((de: string, en: string) => pickText(lang, de, en), [lang])
@@ -268,6 +271,96 @@ export function App() {
       showToast(`Trainingstag „${trimmed}“ angelegt`)
     },
     [showToast]
+  )
+
+  const handleImportCoachPlan = useCallback(
+    (plan: GeneratedWorkoutPlan, mode: 'append' | 'replace') => {
+      setStore((prev) => {
+        const nextExercises = [...prev.exercises]
+        const findOrCreateExerciseId = (
+          name: string,
+          primaryMuscle: Exercise['primary_muscle'],
+          category: Exercise['category'],
+          restSec: number
+        ): string => {
+          const norm = name.trim().toLowerCase()
+          const existing = nextExercises.find((e) => e.name.trim().toLowerCase() === norm)
+          if (existing) return existing.id
+          const newId = `ex_ai_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`
+          const newEx: Exercise = {
+            id: newId,
+            name: name.trim(),
+            category,
+            primary_muscle: primaryMuscle,
+            secondary_muscles: [],
+            default_rest_sec: restSec,
+            tempo: '2:0:1:0',
+            grip_note: '',
+            cues: [],
+            video_url: '',
+            video_timestamp_sec: 0,
+            substitutions: [],
+          }
+          nextExercises.push(newEx)
+          return newId
+        }
+
+        const baseDays = mode === 'replace' ? [] : [...prev.program.workouts]
+        const stamp = Date.now().toString(36)
+        const importedDays: WorkoutTemplate[] = plan.days.map((day, dIdx) => {
+          const dayNumber = baseDays.length + dIdx + 1
+          const templateExercises: TemplateExercise[] = day.exercises.map((ex, eIdx) => {
+            const exerciseId = findOrCreateExerciseId(
+              ex.name,
+              ex.primary_muscle,
+              ex.category,
+              ex.rest_sec
+            )
+            return {
+              id: `te_ai_${stamp}_${dIdx}_${eIdx}`,
+              exercise_id: exerciseId,
+              superset_badge: null,
+              warmup_sets: 0,
+              feeder_sets: 0,
+              working_sets: ex.working_sets,
+              rep_format: 'range',
+              target_reps_min: ex.reps_min,
+              target_reps_max: ex.reps_max,
+              target_rpe: 8.5,
+              technique_type: 'standard',
+              rest_sec_override: ex.rest_sec,
+              note: ex.note,
+            }
+          })
+          return {
+            id: `wk_ai_${stamp}_${dIdx}`,
+            group_id: null,
+            day_index: dayNumber,
+            day_label: `Tag ${dayNumber}`,
+            name: day.name,
+            exercises: templateExercises,
+          }
+        })
+
+        return {
+          ...prev,
+          exercises: nextExercises,
+          program: {
+            ...prev.program,
+            workouts: [...baseDays, ...importedDays],
+          },
+        }
+      })
+
+      setCoachOpen(false)
+      showToast(
+        tr(
+          `Plan „${plan.planName}“ übernommen (${plan.days.length} Tage)`,
+          `Plan "${plan.planName}" imported (${plan.days.length} days)`
+        )
+      )
+    },
+    [showToast, tr]
   )
 
   const handleRenameDay = useCallback((dayId: string, name: string) => {
@@ -1456,6 +1549,10 @@ export function App() {
                 handleAddExerciseToActive(ex.id, sets, rMin, rMax, rest, ex)
               }
               onRemoveExerciseFromActive={handleRemoveExerciseFromActive}
+              onOpenAiCoach={() => {
+                playUiTick()
+                setCoachOpen(true)
+              }}
             />
           )}
 
@@ -1557,6 +1654,20 @@ export function App() {
                 setAppTourOpen(false)
                 if (finalTab) setActiveTab(finalTab)
               }}
+            />
+          )}
+
+          {/* AI Training Coach Modal (Built-in Knowledge + Local PDF Upload + 1-Tap Plan Import) */}
+          {coachOpen && (
+            <AiTrainingCoachModal
+              existingDaysCount={store.program.workouts.length}
+              userContext={{
+                currentDayNames: store.program.workouts.map((w) => w.name),
+                nutritionGoal: userProfile.nutrition_profile.goal,
+                recentWorkoutsCount: store.workout_history.length,
+              }}
+              onImportPlan={handleImportCoachPlan}
+              onClose={() => setCoachOpen(false)}
             />
           )}
 

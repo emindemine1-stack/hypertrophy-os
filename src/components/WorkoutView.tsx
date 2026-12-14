@@ -9,6 +9,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
 } from 'lucide-react'
 import { useState } from 'react'
@@ -104,6 +105,7 @@ interface WorkoutViewProps {
     restSec: number
   ) => void
   onRemoveExerciseFromActive: (exLogId: string) => void
+  onOpenAiCoach: () => void
 }
 
 export function WorkoutView(props: WorkoutViewProps) {
@@ -137,6 +139,7 @@ export function WorkoutView(props: WorkoutViewProps) {
     onAddExerciseToActive,
     onCreateAndAddExerciseToActive,
     onRemoveExerciseFromActive,
+    onOpenAiCoach,
   } = props
 
   const [viewingDaysWhileActive, setViewingDaysWhileActive] = useState(false)
@@ -346,20 +349,30 @@ export function WorkoutView(props: WorkoutViewProps) {
     <div className="pb-28">
       <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header">
         <div className="flex items-center justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <h1 className="text-xl font-extrabold tracking-tight text-[#FFFFFF]">Workout</h1>
-            <p className="text-xs text-[#8E8E8E]">
+            <p className="text-xs text-[#8E8E8E] truncate">
               {tr('Eigene Splits & Trainingstage', 'Custom splits & training days')}
             </p>
           </div>
-          <button
-            type="button"
-            onClick={() => setCreatingDay((v) => !v)}
-            className="touch-btn h-9 px-3.5 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold flex items-center gap-1"
-          >
-            <Plus className="w-4 h-4" />
-            <span>{tr('Trainingstag', 'Add day')}</span>
-          </button>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              onClick={onOpenAiCoach}
+              className="touch-btn h-9 px-3 rounded-full bg-[#161616] border border-white/[0.16] text-[#FFFFFF] text-xs font-semibold flex items-center gap-1.5"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{tr('AI Coach', 'AI Coach')}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setCreatingDay((v) => !v)}
+              className="touch-btn h-9 px-3.5 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold flex items-center gap-1"
+            >
+              <Plus className="w-4 h-4" />
+              <span>{tr('Tag', 'Day')}</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -428,19 +441,29 @@ export function WorkoutView(props: WorkoutViewProps) {
               </h2>
               <p className="text-xs text-[#8E8E8E] leading-relaxed">
                 {tr(
-                  'Lege deinen eigenen Split manuell an — z. B. Push, Pull, Beine oder beliebige eigene Tage — und füge deine Übungen hinzu.',
-                  'Create your own split manually — e.g. Push, Pull, Legs or any custom days — and add your exercises.'
+                  'Lege deinen eigenen Split manuell an — oder lass dir vom AI Coach anhand deiner Tage, Fokus-Muskeln & PDFs einen Plan bauen.',
+                  'Create your own split manually — or let the AI Coach build a custom plan from your days, focus muscles & PDFs.'
                 )}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => setCreatingDay(true)}
-              className="touch-btn h-11 px-5 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold inline-flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              <span>{tr('Ersten Trainingstag anlegen', 'Create first training day')}</span>
-            </button>
+            <div className="flex flex-col gap-2">
+              <button
+                type="button"
+                onClick={() => setCreatingDay(true)}
+                className="touch-btn h-11 px-5 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold inline-flex items-center justify-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                <span>{tr('Ersten Trainingstag anlegen', 'Create first training day')}</span>
+              </button>
+              <button
+                type="button"
+                onClick={onOpenAiCoach}
+                className="touch-btn h-11 px-5 rounded-full bg-[#161616] border border-white/[0.16] text-[#FFFFFF] text-sm font-semibold inline-flex items-center justify-center gap-1.5"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>{tr('Mit AI Coach erstellen', 'Build with AI Coach')}</span>
+              </button>
+            </div>
           </div>
         ) : (
           <div className="space-y-3">
