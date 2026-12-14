@@ -275,6 +275,7 @@ export function AiFoodAssistantModal({
       playDeleteOrError()
       const errMsg = err instanceof Error ? err.message : String(err)
       const isAuthErr = /401|403|API_KEY|API key|invalid/i.test(errMsg)
+      const isQuotaErr = /429|quota|rate/i.test(errMsg)
       setMessages((prev) => [
         ...prev,
         {
@@ -286,10 +287,15 @@ export function AiFoodAssistantModal({
                 'Gemini API-Key ungültig oder abgelehnt. Tippe oben auf das Schlüssel-Symbol, um ihn zu prüfen.',
                 'Gemini API key invalid or rejected. Tap the key icon above to check it.'
               )
-            : tr(
-                `Anfrage fehlgeschlagen (${errMsg.slice(0, 120)}). Bitte kurz erneut versuchen.`,
-                `Request failed (${errMsg.slice(0, 120)}). Please try again.`
-              ),
+            : isQuotaErr
+              ? tr(
+                  'Gemini Free-Tier-Kontingent erschöpft oder Limit 0 (häufig bei neuen EU/DE-Projekten). Prüfe aistudio.google.com/rate-limit oder aktiviere dort Pay-as-you-go (kostet ca. 0,0003 € pro Anfrage).',
+                  'Gemini free-tier quota exceeded or limit 0 (common on new EU/DE projects). Check aistudio.google.com/rate-limit or enable Pay-as-you-go (~€0.0003/request).'
+                )
+              : tr(
+                  `Anfrage fehlgeschlagen (${errMsg.slice(0, 120)}). Bitte kurz erneut versuchen.`,
+                  `Request failed (${errMsg.slice(0, 120)}). Please try again.`
+                ),
         },
       ])
     } finally {

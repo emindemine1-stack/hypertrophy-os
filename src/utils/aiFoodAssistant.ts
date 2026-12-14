@@ -439,10 +439,12 @@ export async function askAiFoodAssistant(params: {
       useSearchGrounding: true,
     })
 
-    // Safeguard: if grounded request fails with 400 or a tool error, retry once without tools
+    // Safeguard: if grounded request fails with 400/tool error OR 429 (free-tier Search Grounding quota can be 0),
+    // retry this model once without google_search tools
     if (
       !result.ok &&
       (result.status === 400 ||
+        result.status === 429 ||
         /tool|search|grounding/i.test(result.errorMessage))
     ) {
       result = await callGeminiOnce({
@@ -461,16 +463,17 @@ export async function askAiFoodAssistant(params: {
       break
     }
 
-    // If this model is 404 / retired / unavailable to new users, try the next Flash model
+    // If this model is 404/unavailable OR 429 (per-model quota exhausted / limit: 0), try the next Flash model
     if (
       result.status === 404 ||
+      result.status === 429 ||
       /no longer available|not found/i.test(result.errorMessage)
     ) {
       if (cachedWorkingModel === model) cachedWorkingModel = null
       continue
     }
 
-    // Any other error (401/403 key error, 429 rate limit, etc.) stops immediately
+    // Any other error (401/403 key error, etc.) stops immediately
     break
   }
 
