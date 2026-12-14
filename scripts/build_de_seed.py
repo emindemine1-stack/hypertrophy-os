@@ -131,24 +131,53 @@ def fetch_off_supplements():
     return items
 
 def load_bls_basics():
-    files = glob.glob(os.path.join(BLS_DIR, "*.csv")) + glob.glob(
-        os.path.join(BLS_DIR, "*.xlsx")
+    files = sorted(
+        glob.glob(os.path.join(BLS_DIR, "**", "*.xlsx"), recursive=True)
+        + glob.glob(os.path.join(BLS_DIR, "**", "*.csv"), recursive=True)
     )
+    # Prefer the main BLS data table over component/mapping tables
+    data_files = [
+        f for f in files
+        if "components" not in os.path.basename(f).lower()
+        and "mapping" not in os.path.basename(f).lower()
+    ]
+    files = data_files or files
     if not files:
         print("Info: No BLS file found in scripts/bls/ (skipping basics).")
         return []
 
-    path = files[0]
+    path = next((f for f in files if "daten" in os.path.basename(f).lower()), files[0])
+    print(f"Loading BLS basics from {path}...")
+
+    def find_col(headers, patterns):
+        for p in patterns:
+            for idx, h in enumerate(headers):
+                if "datenherkunft" in h or "referenz" in h:
+                    continue
+                if p in h:
+                    return idx
+        return None
+
     headers, data_rows = [], []
     if path.endswith(".xlsx"):
         import openpyxl
         wb = openpyxl.load_workbook(path, read_only=True, data_only=True)
         ws = wb.active
-        for i, row in enumerate(ws.iter_rows(values_only=True)):
-            if i == 0:
-                headers = [str(c or "").strip().lower() for c in row]
-            else:
-                data_rows.append(row)
+        header_row = next(ws.iter_rows(min_row=1, max_row=1, values_only=True), ())
+        headers = [str(c or "").strip().lower() for c in header_row]
+        idx_id = find_col(headers, ["bls code", "sbls", "bls", "code"])
+        idx_name = find_col(headers, ["lebensmittelbezeichnung", "bezeichnung", "stxt"])
+        idx_kcal = find_col(headers, ["enercc energie", "[kcal/100g]", "enercc", "kcal"])
+        idx_p = find_col(headers, ["prot625 protein", "prot625", "protein", "eiweiß", "eiweiss"])
+        idx_c = find_col(headers, ["cho kohlenhydrate", "cho ", "kohlenhydrat"])
+        idx_f = find_col(headers, ["fat fett", "fat ", "fett"])
+        if None in (idx_name, idx_kcal, idx_p, idx_c, idx_f):
+            print(f"Warning: Could not map BLS columns. Headers: {headers[:25]}")
+            wb.close()
+            return []
+        max_col = max(i for i in (idx_id, idx_name, idx_kcal, idx_p, idx_c, idx_f) if i is not None) + 1
+        data_rows = list(ws.iter_rows(min_row=2, max_col=max_col, values_only=True))
+        wb.close()
     else:
         with open(path, "r", encoding="utf-8-sig", errors="replace") as fh:
             sample = fh.read(4096)
@@ -157,23 +186,15 @@ def load_bls_basics():
             reader = csv.reader(fh, delimiter=delim)
             headers = [c.strip().lower() for c in next(reader)]
             data_rows = list(reader)
-
-    def find_col(patterns):
-        for idx, h in enumerate(headers):
-            if any(p in h for p in patterns):
-                return idx
-        return None
-
-    idx_id = find_col(["sbls", "bls", "code"])
-    idx_name = find_col(["lebensmittelbezeichnung", "bezeichnung", "stxt", "name"])
-    idx_kcal = find_col(["enercc", "kcal", "energie (kcal)"])
-    idx_p = find_col(["prot625", "protein", "eiweiß", "eiweiss"])
-    idx_c = find_col(["cho", "kohlenhydrat"])
-    idx_f = find_col(["fat", "fett"])
-
-    if None in (idx_name, idx_kcal, idx_p, idx_c, idx_f):
-        print(f"Warning: Could not map BLS columns. Headers: {headers[:15]}")
-        return []
+        idx_id = find_col(headers, ["bls code", "sbls", "bls", "code"])
+        idx_name = find_col(headers, ["lebensmittelbezeichnung", "bezeichnung", "stxt"])
+        idx_kcal = find_col(headers, ["enercc energie", "[kcal/100g]", "enercc", "kcal"])
+        idx_p = find_col(headers, ["prot625 protein", "prot625", "protein", "eiweiß", "eiweiss"])
+        idx_c = find_col(headers, ["cho kohlenhydrate", "cho ", "kohlenhydrat"])
+        idx_f = find_col(headers, ["fat fett", "fat ", "fett"])
+        if None in (idx_name, idx_kcal, idx_p, idx_c, idx_f):
+            print(f"Warning: Could not map BLS columns. Headers: {headers[:25]}")
+            return []
 
     basics = []
     for n, row in enumerate(data_rows):
@@ -198,12 +219,25 @@ def load_bls_basics():
     print(f"-> Loaded {len(basics)} BLS basic foods.")
     return basics
 
+def load_existing_supplements():
+    if not os.path.exists(OUT_PATH):
+        return []
+    with open(OUT_PATH, "r", encoding="utf-8") as fh:
+        existing = json.load(fh)
+    supps = [item for item in existing.get("items", []) if item.get("cat") == "supp"]
+    print(f"-> Reused {len(supps)} existing DE supplement/fitness items from {OUT_PATH}.")
+    return supps
+
 def main():
+    import sys
+    reuse_supp = "--reuse-supp" in sys.argv
     os.makedirs(os.path.dirname(OUT_PATH), exist_ok=True)
-    all_items = fetch_off_supplements() + load_bls_basics()
+    supps = load_existing_supplements() if reuse_supp else fetch_off_supplements()
+    all_items = supps + load_bls_basics()
     payload = {
         "version": 1,
         "generatedAt": date.today().isoformat(),
+        "attribution": "Max Rubner-Institut (2025): Bundeslebensmittelschlüssel (BLS), Version 4.0 (CC BY 4.0)",
         "count": len(all_items),
         "items": all_items,
     }
