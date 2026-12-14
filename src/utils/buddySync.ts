@@ -19,6 +19,7 @@ const DEFAULT_BUDDY_CONFIG: BuddyPairConfig = {
   slot: null,
   mockEnabled: false,
   mockPreset: 'pump',
+  showBuddyInScene: true,
   customDisplayName: '',
   cachedBuddySnapshot: null,
 }

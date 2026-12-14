@@ -701,6 +701,7 @@ export const RU_DICT: Record<string, string> = {
   You: 'Ты',
   'Your display name': 'Твоё имя',
   synced: 'обновлено',
+  'Switch view': 'Переключить вид',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1400,6 +1401,7 @@ export const TR_DICT: Record<string, string> = {
   You: 'Sen',
   'Your display name': 'Görünen adın',
   synced: 'senkron',
+  'Switch view': 'Görünümü değiştir',
 }
 
 /**

@@ -378,7 +378,7 @@ export function AvatarView({
     ]
   )
 
-  const buddySnapshot = useMemo(() => {
+  const rawBuddySnapshot = useMemo(() => {
     if (buddyConfig.mockEnabled) {
       return buildMockBuddySnapshot(buddyConfig.mockPreset, nowMs)
     }
@@ -388,7 +388,18 @@ export function AvatarView({
     return null
   }, [buddyConfig, nowMs])
 
-  const buddyActive = buddySnapshot !== null || Boolean(buddyConfig.pairCode && buddyConfig.slot)
+  const buddySnapshot = buddyConfig.showBuddyInScene ? rawBuddySnapshot : null
+  const buddyActive = rawBuddySnapshot !== null || Boolean(buddyConfig.pairCode && buddyConfig.slot)
+
+  const handleSetShowBuddy = (show: boolean) => {
+    playUiTick()
+    if (!show && inspectedTarget === 'buddy') setInspectedTarget(null)
+    setBuddyConfig((prev) => {
+      const next = { ...prev, showBuddyInScene: show }
+      writeBuddyConfig(next)
+      return next
+    })
+  }
 
   // Fetch buddy snapshot on Lemurmin tab mount / focus
   useEffect(() => {
@@ -794,12 +805,42 @@ export function AvatarView({
         {/* 1. Top Stage Card */}
         <section className="n-card overflow-hidden">
           <div className="relative n-dot-matrix bg-[#080808] pt-4 px-4 pb-3">
-            {/* Top floating badges */}
+            {/* Top floating badges + 1-tap Solo / 1v1 View Toggle when Buddy is active */}
             <div className="flex items-center justify-between gap-2 mb-2 relative z-10">
               <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF] text-[#000000] font-tech text-[11px] font-bold tracking-wider">
                 LVL {avatar.physiqueLevel} / 7
               </span>
               <div className="flex items-center gap-1.5">
+                {rawBuddySnapshot && (
+                  <div
+                    role="group"
+                    aria-label={tr('Ansicht wechseln', 'Switch view')}
+                    className="inline-flex items-center p-0.5 rounded-full bg-[#141414] border border-white/[0.16]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleSetShowBuddy(false)}
+                      className={`touch-btn px-2 py-0.5 rounded-full font-tech text-[10px] font-bold transition-colors ${
+                        !buddyConfig.showBuddyInScene
+                          ? 'bg-[#FFFFFF] text-[#000000]'
+                          : 'text-[#8E8E8E]'
+                      }`}
+                    >
+                      Solo
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleSetShowBuddy(true)}
+                      className={`touch-btn px-2 py-0.5 rounded-full font-tech text-[10px] font-bold transition-colors ${
+                        buddyConfig.showBuddyInScene
+                          ? 'bg-[#FFFFFF] text-[#000000]'
+                          : 'text-[#8E8E8E]'
+                      }`}
+                    >
+                      1v1
+                    </button>
+                  </div>
+                )}
                 {metrics.recoveryActive && (
                   <span className="px-2.5 py-1 rounded-full bg-[#161616]/90 border border-white/[0.18] font-tech text-[10px] text-[#FFFFFF] inline-flex items-center gap-1">
                     <ShieldCheck className="w-3 h-3" />

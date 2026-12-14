@@ -51,6 +51,7 @@ export interface BuddyPairConfig {
   slot: BuddySlot | null
   mockEnabled: boolean
   mockPreset: MockBuddyPreset
+  showBuddyInScene: boolean
   customDisplayName: string
   cachedBuddySnapshot: LemurminLiveSnapshot | null
 }

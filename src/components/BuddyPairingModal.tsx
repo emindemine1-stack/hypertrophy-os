@@ -154,6 +154,7 @@ export function BuddyPairingModal({
     const next: BuddyPairConfig = {
       ...config,
       mockEnabled: nextEnabled,
+      showBuddyInScene: nextEnabled ? true : config.showBuddyInScene,
       cachedBuddySnapshot: nextEnabled ? buildMockBuddySnapshot(config.mockPreset) : null,
     }
     saveConfig(next)
@@ -164,6 +165,7 @@ export function BuddyPairingModal({
     const next: BuddyPairConfig = {
       ...config,
       mockEnabled: true,
+      showBuddyInScene: true,
       mockPreset: preset,
       cachedBuddySnapshot: buildMockBuddySnapshot(preset),
     }
