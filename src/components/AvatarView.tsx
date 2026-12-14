@@ -1,11 +1,77 @@
 import { Dumbbell, Flame, Minus, Plus, Share2, ShieldCheck, Utensils } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
-import { AVATAR_LEVEL_META, type AvatarState } from '../types/avatar'
+import {
+  AVATAR_LEVEL_META,
+  type AvatarPhysiqueLevel,
+  type AvatarState,
+} from '../types/avatar'
 import type { WorkoutLog } from '../types/hypertrophy'
 import type { FoodLogEntry } from '../types/nutrition'
 import type { NutritionContextFlags } from '../types/personal'
 import { computeWeekMetrics, getMondayOfWeek } from '../utils/avatarEngine'
+
+interface LevelSceneFx {
+  sun?: { x: string; y: string; size: number }
+  rain?: boolean
+  goldAura?: boolean
+  tailOrigin: string
+  tailMask: string
+}
+
+const SCENE_FX: Record<AvatarPhysiqueLevel, LevelSceneFx> = {
+  1: {
+    rain: true,
+    tailOrigin: '55% 76%',
+    tailMask: 'radial-gradient(ellipse 10% 18% at 62% 72%, #000 55%, transparent 100%)',
+  },
+  2: {
+    sun: { x: '27%', y: '18%', size: 120 },
+    tailOrigin: '59% 68%',
+    tailMask: 'radial-gradient(ellipse 10% 30% at 64% 46%, #000 55%, transparent 100%)',
+  },
+  3: {
+    sun: { x: '82%', y: '22%', size: 165 },
+    tailOrigin: '59% 68%',
+    tailMask: 'radial-gradient(ellipse 10% 30% at 64% 46%, #000 55%, transparent 100%)',
+  },
+  4: {
+    sun: { x: '64%', y: '8%', size: 165 },
+    tailOrigin: '59% 68%',
+    tailMask: 'radial-gradient(ellipse 10% 30% at 64% 46%, #000 55%, transparent 100%)',
+  },
+  5: {
+    sun: { x: '29%', y: '20%', size: 155 },
+    tailOrigin: '59% 66%',
+    tailMask: 'radial-gradient(ellipse 10% 28% at 64% 46%, #000 55%, transparent 100%)',
+  },
+  6: {
+    sun: { x: '31%', y: '24%', size: 155 },
+    tailOrigin: '64% 58%',
+    tailMask: 'radial-gradient(ellipse 10% 26% at 68% 38%, #000 55%, transparent 100%)',
+  },
+  7: {
+    goldAura: true,
+    tailOrigin: '62% 62%',
+    tailMask: 'radial-gradient(ellipse 11% 28% at 68% 42%, #000 55%, transparent 100%)',
+  },
+}
+
+const AMBIENT_MOTES = [
+  { left: '16%', top: '62%', delay: '0s', duration: '7.5s', size: 3 },
+  { left: '34%', top: '42%', delay: '1.8s', duration: '9.3s', size: 2 },
+  { left: '72%', top: '58%', delay: '0.9s', duration: '11.1s', size: 3 },
+  { left: '84%', top: '44%', delay: '3.2s', duration: '8.7s', size: 2 },
+  { left: '48%', top: '26%', delay: '4.6s', duration: '10.4s', size: 2 },
+] as const
+
+const RAIN_DROPS = [
+  { left: '43%', delay: '0s', duration: '1.55s' },
+  { left: '47%', delay: '0.45s', duration: '1.75s' },
+  { left: '50%', delay: '0.9s', duration: '1.5s' },
+  { left: '53%', delay: '0.25s', duration: '1.8s' },
+  { left: '57%', delay: '1.15s', duration: '1.65s' },
+] as const
 
 interface AvatarViewProps {
   avatar: AvatarState
@@ -380,41 +446,147 @@ export function AvatarView({
               </div>
             </div>
 
-            {/* Lemur Stage Artwork with Subtle 3.6s Idle Animation */}
-            <div className="relative mx-auto w-full max-w-[300px] aspect-square rounded-3xl overflow-hidden bg-[#000000] border border-white/[0.1]">
-              <img
-                src={meta.imagePath}
-                alt={`Lemur Avatar Level ${avatar.physiqueLevel} — ${levelTitle}`}
-                className="w-full h-full object-cover lemur-idle select-none"
-                draggable={false}
-              />
-              <div
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#000000] via-[#000000]/55 to-transparent"
-              />
-              <div className="absolute inset-x-0 bottom-3 px-4 flex items-end justify-between gap-2">
-                <div>
-                  <div className="font-tech text-[10px] uppercase tracking-[0.14em] text-[#9E9E9E]">
-                    {tr('Physique-Status', 'Physique status')}
-                  </div>
-                  <div className="text-xl font-extrabold tracking-tight text-[#FFFFFF] leading-tight">
-                    {levelTitle}
-                  </div>
-                </div>
-                <div className="flex items-center gap-1 pb-1">
-                  {([1, 2, 3, 4, 5, 6, 7] as const).map((lvl) => (
-                    <span
-                      key={lvl}
-                      className={`h-1.5 rounded-full transition-all ${
-                        lvl === avatar.physiqueLevel
-                          ? 'w-4 bg-[#D71921]'
-                          : lvl < avatar.physiqueLevel
-                            ? 'w-1.5 bg-[#FFFFFF]'
-                            : 'w-1.5 bg-white/[0.18]'
-                      }`}
+            {/* 16:9 Widescreen Lemur Stage with Perpetual Ambient Micro-Animations */}
+            {(() => {
+              const fx = SCENE_FX[avatar.physiqueLevel]
+              return (
+                <div className="relative w-full aspect-video rounded-2xl overflow-hidden bg-[#000000] border border-white/[0.1]">
+                  {/* Layer 1: Grounded Organic Breathing Artwork */}
+                  <img
+                    src={meta.imagePath}
+                    alt={`Lemur Avatar Level ${avatar.physiqueLevel} — ${levelTitle}`}
+                    className="w-full h-full object-cover lemur-idle select-none"
+                    draggable={false}
+                  />
+
+                  {/* Layer 2: Feathered Masked Tail Overlay with Independent Subtle Sway */}
+                  <img
+                    src={meta.imagePath}
+                    alt=""
+                    aria-hidden="true"
+                    draggable={false}
+                    className="pointer-events-none select-none absolute inset-0 w-full h-full object-cover lemur-tail-sway"
+                    style={{
+                      transformOrigin: fx.tailOrigin,
+                      WebkitMaskImage: fx.tailMask,
+                      maskImage: fx.tailMask,
+                    }}
+                  />
+
+                  {/* Layer 3: Level-Matched Pulsing Sun Glow & Volumetric Rays */}
+                  {fx.sun && (
+                    <>
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute rounded-full mix-blend-screen lemur-sun-glow"
+                        style={{
+                          left: fx.sun.x,
+                          top: fx.sun.y,
+                          width: fx.sun.size,
+                          height: fx.sun.size,
+                          background:
+                            'radial-gradient(circle, rgba(255,228,130,0.75) 0%, rgba(255,196,70,0.28) 42%, rgba(255,196,70,0) 72%)',
+                        }}
+                      />
+                      <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute rounded-full mix-blend-screen lemur-sun-rays"
+                        style={{
+                          left: fx.sun.x,
+                          top: fx.sun.y,
+                          width: fx.sun.size * 1.45,
+                          height: fx.sun.size * 1.45,
+                          background:
+                            'repeating-conic-gradient(from 0deg, rgba(255,232,145,0.34) 0deg 10deg, transparent 10deg 30deg)',
+                          WebkitMaskImage:
+                            'radial-gradient(circle, transparent 16%, #000 32%, transparent 72%)',
+                          maskImage:
+                            'radial-gradient(circle, transparent 16%, #000 32%, transparent 72%)',
+                        }}
+                      />
+                    </>
+                  )}
+
+                  {/* Layer 3b: Level 7 Subtle Golden Aura Shimmer */}
+                  {fx.goldAura && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute rounded-full mix-blend-screen lemur-sun-glow"
+                      style={{
+                        left: '50%',
+                        top: '44%',
+                        width: 240,
+                        height: 240,
+                        background:
+                          'radial-gradient(circle, rgba(255,215,90,0.28) 0%, rgba(255,215,90,0.08) 48%, transparent 74%)',
+                      }}
                     />
-                  ))}
+                  )}
+
+                  {/* Layer 3c: Level 1 Subtle Falling Voxel Rain */}
+                  {fx.rain && (
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                      {RAIN_DROPS.map((drop, i) => (
+                        <span
+                          key={i}
+                          className="absolute w-[2px] h-2.5 bg-[#9CC8FF]/70 rounded-[1px] lemur-rain"
+                          style={{
+                            left: drop.left,
+                            top: '20%',
+                            animationDelay: drop.delay,
+                            animationDuration: drop.duration,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Layer 4: Subtle Perpetual Floating Voxel Motes */}
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                    {AMBIENT_MOTES.map((mote, i) => (
+                      <span
+                        key={i}
+                        className="absolute rounded-[1px] lemur-mote"
+                        style={{
+                          left: mote.left,
+                          top: mote.top,
+                          width: mote.size,
+                          height: mote.size,
+                          backgroundColor:
+                            fx.rain ? 'rgba(180,215,255,0.45)' : 'rgba(255,236,170,0.55)',
+                          animationDelay: mote.delay,
+                          animationDuration: mote.duration,
+                        }}
+                      />
+                    ))}
+                  </div>
                 </div>
+              )
+            })()}
+
+            {/* Physique Status Footer below uncropped 16:9 artwork */}
+            <div className="pt-3 px-0.5 flex items-end justify-between gap-2">
+              <div>
+                <div className="font-tech text-[10px] uppercase tracking-[0.14em] text-[#8E8E8E]">
+                  {tr('Physique-Status', 'Physique status')}
+                </div>
+                <div className="text-xl font-extrabold tracking-tight text-[#FFFFFF] leading-tight">
+                  {levelTitle}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 pb-1.5">
+                {([1, 2, 3, 4, 5, 6, 7] as const).map((lvl) => (
+                  <span
+                    key={lvl}
+                    className={`h-1.5 rounded-full transition-all ${
+                      lvl === avatar.physiqueLevel
+                        ? 'w-4 bg-[#D71921]'
+                        : lvl < avatar.physiqueLevel
+                          ? 'w-1.5 bg-[#FFFFFF]'
+                          : 'w-1.5 bg-white/[0.18]'
+                    }`}
+                  />
+                ))}
               </div>
             </div>
           </div>
