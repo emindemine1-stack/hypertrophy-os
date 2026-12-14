@@ -2,7 +2,7 @@
 // Ensures every friend's installed iPhone/Android PWA receives updates automatically
 // while remaining usable offline inside basement gyms. Never touches IndexedDB data.
 
-const CACHE_NAME = 'hypertrophy-os-shell-v21'
+const CACHE_NAME = 'hypertrophy-os-shell-v22'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -33,8 +33,11 @@ self.addEventListener('fetch', (event) => {
   // Only cache same-origin app assets; let external APIs (Open Food Facts / USDA) go directly to network
   if (url.origin !== self.location.origin) return
 
+  const isHtmlNav =
+    request.mode === 'navigate' || url.pathname.endsWith('/') || url.pathname.endsWith('/index.html')
+
   event.respondWith(
-    fetch(request)
+    fetch(isHtmlNav ? new Request(request.url, { cache: 'no-store' }) : request)
       .then((response) => {
         if (response && response.status === 200) {
           const copy = response.clone()
