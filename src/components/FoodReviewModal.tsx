@@ -1,7 +1,7 @@
-import { Check, Minus, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { Check, Minus, Pill, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
-import type { MealSlot, ReviewFoodDraft } from '../types/nutrition'
+import type { MealSlot, NutrientProfile, ReviewFoodDraft, ServingUnit } from '../types/nutrition'
 import { scaleNutrients } from '../utils/nutritionEngine'
 import { useVisualViewport } from '../utils/useVisualViewport'
 
@@ -21,6 +21,45 @@ const SOURCE_LABELS: Record<string, string> = {
   user_custom: 'LABEL OCR / CUSTOM',
 }
 
+function isCountableUnit(unit?: ServingUnit): boolean {
+  return unit === 'capsule' || unit === 'tablet' || unit === 'scoop' || unit === 'piece'
+}
+
+function getUnitShortLabel(unit: ServingUnit, count: number, lang: 'de' | 'en'): string {
+  switch (unit) {
+    case 'ml':
+      return 'ml'
+    case 'capsule':
+      return lang === 'en' ? (count === 1 ? 'cap' : 'caps') : count === 1 ? 'Kapsel' : 'Kaps.'
+    case 'tablet':
+      return lang === 'en' ? (count === 1 ? 'tab' : 'tabs') : 'Tabl.'
+    case 'scoop':
+      return count === 1 ? 'Scoop' : 'Scoops'
+    case 'piece':
+      return lang === 'en' ? (count === 1 ? 'pc' : 'pcs') : 'Stk'
+    default:
+      return 'g'
+  }
+}
+
+function getSupplementMicroHighlights(n: NutrientProfile): string[] {
+  const out: string[] = []
+  if (n.vitamin_d_ug > 0) out.push(`Vit D ${n.vitamin_d_ug} µg`)
+  if (n.vitamin_b12_ug > 0) out.push(`B12 ${n.vitamin_b12_ug} µg`)
+  if (n.vitamin_c_mg > 0) out.push(`Vit C ${n.vitamin_c_mg} mg`)
+  if (n.magnesium_mg > 0) out.push(`Mg ${n.magnesium_mg} mg`)
+  if (n.zinc_mg > 0) out.push(`Zn ${n.zinc_mg} mg`)
+  if (n.iron_mg > 0) out.push(`Fe ${n.iron_mg} mg`)
+  if ((n.caffeine_mg ?? 0) > 0) out.push(`Caf ${n.caffeine_mg} mg`)
+  const ext = n.extended_micros
+  if (ext?.omega3_epa_dha_mg && ext.omega3_epa_dha_mg > 0) {
+    out.push(`EPA/DHA ${Math.round(ext.omega3_epa_dha_mg)} mg`)
+  }
+  if (ext?.calcium_mg && ext.calcium_mg > 0) out.push(`Ca ${Math.round(ext.calcium_mg)} mg`)
+  if (ext?.selenium_ug && ext.selenium_ug > 0) out.push(`Se ${Math.round(ext.selenium_ug)} µg`)
+  return out.slice(0, 3)
+}
+
 export function FoodReviewModal({
   title,
   subtitle,
@@ -29,10 +68,12 @@ export function FoodReviewModal({
   onConfirm,
   onClose,
 }: FoodReviewModalProps) {
-  const { tr } = useLanguage()
+  const { lang, tr } = useLanguage()
   const vp = useVisualViewport()
   const [drafts, setDrafts] = useState<ReviewFoodDraft[]>(initialDrafts)
   const [mealSlot, setMealSlot] = useState<MealSlot>(defaultMealSlot)
+  // Track per-draft whether user toggled to raw grams instead of countable serving unit
+  const [gramModeMap, setGramModeMap] = useState<Record<string, boolean>>({})
 
   const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
     { id: 'fruehstueck', label: tr('Frühstück', 'Breakfast') },
@@ -97,7 +138,7 @@ export function FoodReviewModal({
           </div>
           <button
             type="button"
-            aria-label="Schließen"
+            aria-label={tr('Schließen', 'Close')}
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#CCCCCC] shrink-0"
           >
@@ -127,145 +168,211 @@ export function FoodReviewModal({
         <div className="overflow-y-auto space-y-2.5 flex-1 min-h-0 pr-0.5">
           {computedList.length === 0 ? (
             <p className="font-tech text-xs text-[#7D7D7D] text-center py-6">
-              KEINE ZUTATEN AUSGEWÄHLT
+              {tr('KEINE ZUTATEN AUSGEWÄHLT', 'NO ITEMS SELECTED')}
             </p>
           ) : (
-            computedList.map(({ draft, nutrients }) => (
-              <div key={draft.draft_id} className="n-card-soft p-3 space-y-2.5">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 flex-wrap font-tech text-[10px] text-[#8E8E8E]">
-                      <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[#CCCCCC]">
-                        {SOURCE_LABELS[draft.food_item.nutrients_per_100g.data_source]}
-                      </span>
-                      {typeof draft.confidence === 'number' && (
-                        <span>CONF {draft.confidence} %</span>
-                      )}
-                    </div>
-                    <div className="text-sm font-bold text-[#FFFFFF] mt-1 leading-snug">
-                      {draft.food_item.name}
-                    </div>
-                    {draft.food_item.serving_hint && (
-                      <div className="text-[11px] text-[#7D7D7D]">
-                        {draft.food_item.serving_hint}
-                      </div>
-                    )}
-                  </div>
-                  <button
-                    type="button"
-                    aria-label="Zutat entfernen"
-                    onClick={() => removeDraft(draft.draft_id)}
-                    className="p-1.5 rounded-full bg-[#222222] text-[#8E8E8E] hover:text-[#FFFFFF]"
-                  >
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
+            computedList.map(({ draft, nutrients }) => {
+              const unit: ServingUnit = draft.food_item.serving_unit ?? 'g'
+              const servingGrams = Math.max(0.1, draft.food_item.serving_grams ?? 1)
+              const countable = isCountableUnit(unit)
+              const forceGrams = Boolean(gramModeMap[draft.draft_id])
+              const inCountMode = countable && !forceGrams
+              const currentCount = inCountMode
+                ? Math.max(0, Math.round((draft.grams / servingGrams) * 10) / 10)
+                : Math.round(draft.grams)
+              const unitLabel = inCountMode
+                ? getUnitShortLabel(unit, currentCount, lang)
+                : unit === 'ml'
+                  ? 'ml'
+                  : 'g'
+              const stepSize = inCountMode ? 1 : unit === 'ml' ? 50 : 10
+              const microHighlights =
+                draft.food_item.is_supplement || nutrients.kcal === 0
+                  ? getSupplementMicroHighlights(nutrients)
+                  : []
 
-                {draft.plausibility_note && (
-                  <div className="rounded-xl bg-[#111111] border border-white/[0.12] px-2.5 py-1.5 text-[11px] text-[#CCCCCC]">
-                    {draft.plausibility_note}
-                  </div>
-                )}
-
-                {/* Gram Stepper + Live Macros */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-center h-10 rounded-full bg-[#000000] border border-white/[0.16] p-1 w-36 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateDraft(draft.draft_id, (d) => ({
-                          ...d,
-                          grams: Math.max(5, d.grams - 10),
-                        }))
-                      }
-                      aria-label="10g weniger"
-                      className="touch-btn w-7 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF]"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <div className="flex-1 flex items-center justify-center">
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        value={draft.grams === 0 ? '' : String(draft.grams)}
-                        placeholder="0"
-                        onChange={(e) => {
-                          const raw = e.target.value.replace(/[^0-9]/g, '').slice(0, 4)
-                          const v = raw === '' ? 0 : Number(raw)
-                          updateDraft(draft.draft_id, (d) => ({ ...d, grams: v }))
-                        }}
-                        aria-label="Gramm"
-                        className="w-12 bg-transparent text-center font-tech text-xs font-bold text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none"
-                      />
-                      <span className="font-tech text-[10px] text-[#7D7D7D]">g</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        updateDraft(draft.draft_id, (d) => ({ ...d, grams: d.grams + 10 }))
-                      }
-                      aria-label="10g mehr"
-                      className="touch-btn w-7 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF]"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="text-right font-tech text-xs">
-                    <div className="font-bold text-[#FFFFFF]">{nutrients.kcal} kcal</div>
-                    <div className="text-[11px] text-[#8E8E8E]">
-                      P {nutrients.protein_g} · C {nutrients.carbs_g} · F {nutrients.fat_g}
-                      {(nutrients.caffeine_mg ?? 0) > 0 && (
-                        <span className="text-[#FFFFFF]">
-                          {' '}
-                          · {nutrients.caffeine_mg}mg {tr('Koffein', 'caf')}
+              return (
+                <div key={draft.draft_id} className="n-card-soft p-3 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 flex-wrap font-tech text-[10px] text-[#8E8E8E]">
+                        <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[#CCCCCC]">
+                          {SOURCE_LABELS[draft.food_item.nutrients_per_100g.data_source]}
                         </span>
-                      )}
-                    </div>
-                  </div>
-                </div>
-
-                {/* Prep / Sauce Alternatives (AI Photo Hybrid Mode) */}
-                {draft.prep_alternatives && draft.prep_alternatives.length > 0 && (
-                  <div className="pt-2 border-t border-dashed border-white/[0.12] space-y-1.5">
-                    <div className="font-tech text-[10px] text-[#8E8E8E] uppercase">
-                      ZUBEREITUNG / SOSSE WÄHLEN
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {draft.prep_alternatives.map((alt) => {
-                        const sel = draft.selected_prep_id === alt.id
-                        return (
+                        {draft.food_item.is_supplement && (
+                          <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] text-[#000000] font-bold inline-flex items-center gap-1">
+                            <Pill className="w-2.5 h-2.5" />
+                            <span>SUPPLEMENT</span>
+                          </span>
+                        )}
+                        {countable && (
                           <button
-                            key={alt.id}
                             type="button"
                             onClick={() =>
-                              updateDraft(draft.draft_id, (d) => ({
-                                ...d,
-                                selected_prep_id: alt.id,
+                              setGramModeMap((prev) => ({
+                                ...prev,
+                                [draft.draft_id]: !prev[draft.draft_id],
                               }))
                             }
-                            className={`touch-btn px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
-                              sel
-                                ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
-                                : 'bg-[#111111] border-white/[0.12] text-[#A3A3A3]'
-                            }`}
+                            className="px-2 py-0.5 rounded-full bg-[#1C1C1C] border border-white/[0.14] text-[#CCCCCC] font-bold"
                           >
-                            {alt.label}
+                            {inCountMode
+                              ? `${getUnitShortLabel(unit, 1, lang)} ⇄ g`
+                              : `g ⇄ ${getUnitShortLabel(unit, 1, lang)}`}
                           </button>
-                        )
-                      })}
+                        )}
+                        {typeof draft.confidence === 'number' && (
+                          <span>CONF {draft.confidence} %</span>
+                        )}
+                      </div>
+                      <div className="text-sm font-bold text-[#FFFFFF] mt-1 leading-snug">
+                        {draft.food_item.name}
+                      </div>
+                      {draft.food_item.serving_hint && (
+                        <div className="text-[11px] text-[#7D7D7D]">
+                          {draft.food_item.serving_hint}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      aria-label={tr('Zutat entfernen', 'Remove item')}
+                      onClick={() => removeDraft(draft.draft_id)}
+                      className="p-1.5 rounded-full bg-[#222222] text-[#8E8E8E] hover:text-[#FFFFFF]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {draft.plausibility_note && (
+                    <div className="rounded-xl bg-[#111111] border border-white/[0.12] px-2.5 py-1.5 text-[11px] text-[#CCCCCC]">
+                      {draft.plausibility_note}
+                    </div>
+                  )}
+
+                  {/* Unit-Aware Stepper (g | ml | capsules | tablets | scoops | pieces) + Live Preview */}
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center h-10 rounded-full bg-[#000000] border border-white/[0.16] p-1 w-40 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDraft(draft.draft_id, (d) => {
+                            if (inCountMode) {
+                              const nextCnt = Math.max(1, Math.round(currentCount) - 1)
+                              return { ...d, grams: Number((nextCnt * servingGrams).toFixed(2)) }
+                            }
+                            return { ...d, grams: Math.max(5, Math.round(d.grams) - stepSize) }
+                          })
+                        }
+                        aria-label={tr('Menge verringern', 'Decrease amount')}
+                        className="touch-btn w-7 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0"
+                      >
+                        <Minus className="w-3.5 h-3.5" />
+                      </button>
+                      <div className="flex-1 min-w-0 flex items-center justify-center gap-0.5 px-1">
+                        <input
+                          type="text"
+                          inputMode="decimal"
+                          value={currentCount === 0 ? '' : String(currentCount)}
+                          placeholder="0"
+                          onChange={(e) => {
+                            const raw = e.target.value.replace(/[^0-9.,]/g, '').slice(0, 5)
+                            const v = raw === '' ? 0 : Number(raw.replace(',', '.'))
+                            if (!Number.isFinite(v)) return
+                            updateDraft(draft.draft_id, (d) => ({
+                              ...d,
+                              grams: inCountMode ? Number((v * servingGrams).toFixed(2)) : v,
+                            }))
+                          }}
+                          aria-label={unitLabel}
+                          className="w-11 min-w-0 bg-transparent text-center font-tech text-xs font-bold text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none"
+                        />
+                        <span className="font-tech text-[10px] text-[#7D7D7D] truncate">
+                          {unitLabel}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          updateDraft(draft.draft_id, (d) => {
+                            if (inCountMode) {
+                              const nextCnt = Math.round(currentCount) + 1
+                              return { ...d, grams: Number((nextCnt * servingGrams).toFixed(2)) }
+                            }
+                            return { ...d, grams: Math.round(d.grams) + stepSize }
+                          })
+                        }
+                        aria-label={tr('Menge erhöhen', 'Increase amount')}
+                        className="touch-btn w-7 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="text-right font-tech text-xs min-w-0">
+                      <div className="font-bold text-[#FFFFFF]">{nutrients.kcal} kcal</div>
+                      {microHighlights.length > 0 && nutrients.kcal <= 15 ? (
+                        <div className="text-[11px] text-[#CCCCCC] truncate">
+                          {microHighlights.join(' · ')}
+                        </div>
+                      ) : (
+                        <div className="text-[11px] text-[#8E8E8E]">
+                          P {nutrients.protein_g} · C {nutrients.carbs_g} · F {nutrients.fat_g}
+                          {(nutrients.caffeine_mg ?? 0) > 0 && (
+                            <span className="text-[#FFFFFF]">
+                              {' '}
+                              · {nutrients.caffeine_mg}mg {tr('Koffein', 'caf')}
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </div>
-                )}
-              </div>
-            ))
+
+                  {/* Prep / Sauce Alternatives (AI Photo Hybrid Mode) */}
+                  {draft.prep_alternatives && draft.prep_alternatives.length > 0 && (
+                    <div className="pt-2 border-t border-dashed border-white/[0.12] space-y-1.5">
+                      <div className="font-tech text-[10px] text-[#8E8E8E] uppercase">
+                        {tr('ZUBEREITUNG / SOSSE WÄHLEN', 'SELECT PREP / SAUCE')}
+                      </div>
+                      <div className="flex flex-wrap gap-1.5">
+                        {draft.prep_alternatives.map((alt) => {
+                          const sel = draft.selected_prep_id === alt.id
+                          return (
+                            <button
+                              key={alt.id}
+                              type="button"
+                              onClick={() =>
+                                updateDraft(draft.draft_id, (d) => ({
+                                  ...d,
+                                  selected_prep_id: alt.id,
+                                }))
+                              }
+                              className={`touch-btn px-2.5 py-1 rounded-full text-[11px] font-semibold border ${
+                                sel
+                                  ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
+                                  : 'bg-[#111111] border-white/[0.12] text-[#A3A3A3]'
+                              }`}
+                            >
+                              {alt.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )
+            })
           )}
         </div>
 
         {/* Summary & 1-Tap Confirm */}
         <div className="pt-2 n-divider space-y-2.5">
           <div className="flex items-center justify-between font-tech text-xs px-1">
-            <span className="text-[#8E8E8E]">GESAMT ({drafts.length})</span>
+            <span className="text-[#8E8E8E]">
+              {tr('GESAMT', 'TOTAL')} ({drafts.length})
+            </span>
             <span className="text-[#FFFFFF] font-bold">
               {totals.kcal} kcal · P {totals.p.toFixed(1)}g · C {totals.c.toFixed(1)}g · F{' '}
               {totals.f.toFixed(1)}g
@@ -280,7 +387,7 @@ export function FoodReviewModal({
             className="touch-btn w-full h-12 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] font-tech text-xs font-bold tracking-[0.14em] uppercase flex items-center justify-center gap-2"
           >
             <Check className="w-4 h-4" strokeWidth={2.6} />
-            <span>1-TAP SPEICHERN</span>
+            <span>{tr('1-TAP SPEICHERN', '1-TAP SAVE')}</span>
           </button>
         </div>
       </div>

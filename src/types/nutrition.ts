@@ -93,6 +93,8 @@ export interface NutrientProfile {
   source_label: string
 }
 
+export type ServingUnit = 'g' | 'ml' | 'capsule' | 'tablet' | 'scoop' | 'piece'
+
 export interface FoodItem {
   id: string
   name: string
@@ -101,6 +103,10 @@ export interface FoodItem {
   fdc_id?: number
   default_grams: number
   serving_hint?: string // Secondary visual cue only; grams remain primary
+  serving_unit?: ServingUnit
+  serving_grams?: number // Weight/volume in g/ml of 1 unit (e.g. 0.8g per capsule, 30g per scoop, 60g per bar)
+  default_servings?: number // Default count in serving_unit (e.g. 1 capsule, 2 tablets, 500 ml)
+  is_supplement?: boolean
   nutrients_per_100g: NutrientProfile
   cached_at: number
 }
@@ -113,6 +119,7 @@ export interface FoodLogEntry {
   food_item_id: string
   name: string
   grams: number
+  display_amount?: string // e.g. "2 Kapseln", "500 ml", "1 Riegel (60 g)"
   input_mode: FoodInputMode
   computed_nutrients: NutrientProfile
 }

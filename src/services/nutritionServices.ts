@@ -4,6 +4,7 @@ import type {
   NutrientProfile,
   OfflineContributionJob,
   ReviewFoodDraft,
+  ServingUnit,
 } from '../types/nutrition'
 
 // ============================================================================
@@ -44,16 +45,17 @@ export async function lookupBarcodeOpenFoodFacts(
   const barcode = barcodeRaw.replace(/\D/g, '').trim()
   if (!barcode) return { status: 'not_found', message: 'Kein gültiger EAN/UPC-Code.' }
 
-  // 1) Local Cache-First Lookup (re-fetch once if a cached energy/cola/coffee item predated caffeine tracking)
+  // 1) Local Cache-First Lookup (re-fetch once if a cached OFF item predated unit/caffeine detection)
   const cached = localCache.find((f) => f.barcode === barcode)
-  const cachedNeedsCaffeineRefresh =
+  const cachedNeedsRefresh =
     cached &&
     cached.id.startsWith('off_') &&
-    (cached.nutrients_per_100g.caffeine_mg ?? 0) === 0 &&
-    /monster|red\s*bull|redbull|rockstar|effect|gönrgy|goenrgy|energy|cola|mate|coffee|kaffee|espresso/i.test(
-      `${cached.name} ${cached.brand ?? ''}`
-    )
-  if (cached && !cachedNeedsCaffeineRefresh) {
+    (!cached.serving_unit ||
+      ((cached.nutrients_per_100g.caffeine_mg ?? 0) === 0 &&
+        /monster|red\s*bull|redbull|rockstar|effect|gönrgy|goenrgy|energy|cola|mate|coffee|kaffee|espresso/i.test(
+          `${cached.name} ${cached.brand ?? ''}`
+        )))
+  if (cached && !cachedNeedsRefresh) {
     return {
       status: 'cache_hit',
       item: cached,
@@ -85,6 +87,7 @@ export async function lookupBarcodeOpenFoodFacts(
           product_name_de?: string
           product_name?: string
           brands?: string
+          serving_size?: string
           serving_quantity?: number | string
           quantity?: string
           ingredients_text_de?: string
@@ -100,7 +103,7 @@ export async function lookupBarcodeOpenFoodFacts(
 
   try {
     const fields =
-      'product_name,product_name_de,brands,nutriments,serving_quantity,quantity,ingredients_text,ingredients_text_de,categories_tags'
+      'product_name,product_name_de,brands,nutriments,serving_size,serving_quantity,quantity,ingredients_text,ingredients_text_de,categories_tags'
     const json =
       (await fetchOffJson(
         `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(barcode)}.json?fields=${fields}`
@@ -121,31 +124,183 @@ export async function lookupBarcodeOpenFoodFacts(
       const val = Number(n[key])
       return Number.isFinite(val) ? val : 0
     }
-    const kcal = Math.round(
-      num('energy-kcal_100g') || (num('energy-kj_100g') ? num('energy-kj_100g') / 4.184 : 0)
-    )
-    const sodiumMg = Math.round((num('sodium_100g') || num('salt_100g') * 0.4) * 1000)
 
-    // Parse serving or package size (e.g. "500 ml" on Monster Energy cans)
-    const servingNum = Number(p.serving_quantity)
-    let defaultGrams =
-      Number.isFinite(servingNum) && servingNum >= 5 && servingNum <= 1000
-        ? Math.round(servingNum)
-        : 100
-    if (defaultGrams === 100 && typeof p.quantity === 'string') {
-      const qMatch = p.quantity.match(/(\d+(?:[.,]\d+)?)\s*(ml|g)\b/i)
-      if (qMatch) {
-        const qVal = Math.round(Number(qMatch[1].replace(',', '.')))
-        if (Number.isFinite(qVal) && qVal >= 30 && qVal <= 1000) {
-          defaultGrams = qVal
+    const searchBlob = `${p.product_name_de ?? ''} ${p.product_name ?? ''} ${p.brands ?? ''} ${(p.categories_tags ?? []).join(' ')}`.toLowerCase()
+    const servingStr = `${p.serving_size ?? ''}`.trim()
+    const quantityStr = `${p.quantity ?? ''}`.trim()
+    const unitBlob = `${servingStr} ${quantityStr} ${p.product_name_de ?? ''} ${p.product_name ?? ''}`.toLowerCase()
+    const ingredientsBlob = `${p.ingredients_text_de ?? ''} ${p.ingredients_text ?? ''}`
+
+    // --- Smart Product Type & Serving Unit Detection (g | ml | capsule | tablet | scoop | piece) ---
+    const isSupplementCategory =
+      /en:dietary-supplements|en:vitamins|en:minerals|nahrungsergänzung|supplement|vitamin\s*[a-z0-9]|magnesium|zink|zinc|omega[\s-]?3|kreatin|creatine|ashwagandha|melatonin|probiot|elektrolyt|electrolyte|kollagen|collagen|eaa|bcaa|pre[\s-]?workout/.test(
+        searchBlob
+      )
+    const isCapsule =
+      /kapsel|kapseln|capsule|capsules|softgel|softgels|gelkapsel|vcaps|veg\s*caps/.test(unitBlob)
+    const isTablet =
+      /tablette|tabletten|tablet|tablets|pille|pillen|pill|pills|pressling|dragee|brausetablette|lutschtablette|gummy|gummies/.test(
+        unitBlob
+      )
+    const isScoop =
+      isSupplementCategory &&
+      /scoop|messlöffel|pulver|powder|whey|protein|kreatin|creatine|pre[\s-]?workout|booster|eaa|bcaa|kollagen|collagen/.test(
+        `${unitBlob} ${searchBlob}`
+      )
+    const isLiquid =
+      !isCapsule &&
+      !isTablet &&
+      (/\b\d+(?:[.,]\d+)?\s*(ml|cl|l)\b/i.test(`${servingStr} ${quantityStr}`) ||
+        /en:beverages|en:energy-drinks|en:colas|en:milks|en:waters|en:juices|en:coffee-drinks|drink|getränk|saft|milch|öl|oil|cola|mate|wasser|water/.test(
+          searchBlob
+        ))
+    const isBarOrPiece =
+      !isCapsule &&
+      !isTablet &&
+      !isScoop &&
+      !isLiquid &&
+      /riegel|bar|cookie|keks|scheibe|slice|waffel|muffin|donut|brötchen|stück|piece/.test(unitBlob)
+
+    let servingUnit: ServingUnit = 'g'
+    let isSupplement = isSupplementCategory
+    if (isCapsule) {
+      servingUnit = 'capsule'
+      isSupplement = true
+    } else if (isTablet) {
+      servingUnit = 'tablet'
+      isSupplement = true
+    } else if (isScoop) {
+      servingUnit = 'scoop'
+      isSupplement = true
+    } else if (isLiquid) {
+      servingUnit = 'ml'
+    } else if (isBarOrPiece) {
+      servingUnit = 'piece'
+    }
+
+    // Parse serving weight/volume (grams per 1 serving unit) & default count
+    const rawServingQty = Number(p.serving_quantity)
+    const parsedServingCountMatch = servingStr.match(/^(\d+(?:[.,]\d+)?)\s*(kapsel|kapseln|capsule|tablette|tablet|pille|pill|softgel|scoop|messlöffel|riegel|bar|stück|piece|scheibe|slice)/i)
+    const parsedServingCount = parsedServingCountMatch
+      ? Math.max(1, Math.round(Number(parsedServingCountMatch[1].replace(',', '.'))))
+      : 1
+
+    let servingGrams = 1
+    let defaultServings = 100
+    let defaultGrams = 100
+    let servingHint: string | undefined
+
+    if (servingUnit === 'capsule' || servingUnit === 'tablet') {
+      // Total weight of the stated serving (e.g. "2 Kapseln (1.6 g)" -> 0.8 g per capsule)
+      const weightInStr = servingStr.match(/(\d+(?:[.,]\d+)?)\s*(mg|g)\b/i)
+      let totalServingG =
+        Number.isFinite(rawServingQty) && rawServingQty > 0 && rawServingQty <= 20
+          ? rawServingQty
+          : 0
+      if (totalServingG === 0 && weightInStr) {
+        const w = Number(weightInStr[1].replace(',', '.'))
+        totalServingG = weightInStr[2].toLowerCase() === 'mg' ? w / 1000 : w
+      }
+      servingGrams =
+        totalServingG > 0
+          ? Math.max(0.1, Number((totalServingG / parsedServingCount).toFixed(2)))
+          : 1
+      defaultServings = parsedServingCount
+      defaultGrams = Number((defaultServings * servingGrams).toFixed(2))
+      servingHint =
+        servingStr ||
+        (servingUnit === 'capsule'
+          ? `${defaultServings} Kapsel${defaultServings > 1 ? 'n' : ''} (${servingGrams} g/Kapsel)`
+          : `${defaultServings} Tablette${defaultServings > 1 ? 'n' : ''} (${servingGrams} g/Tabl.)`)
+    } else if (servingUnit === 'scoop') {
+      const scoopG =
+        Number.isFinite(rawServingQty) && rawServingQty >= 2 && rawServingQty <= 150
+          ? Math.round(rawServingQty)
+          : /kreatin|creatine/.test(searchBlob)
+            ? 5
+            : /pre[\s-]?workout|booster/.test(searchBlob)
+              ? 15
+              : 30
+      servingGrams = scoopG
+      defaultServings = 1
+      defaultGrams = scoopG
+      servingHint = servingStr || `1 Scoop = ${scoopG} g`
+    } else if (servingUnit === 'piece') {
+      const pieceG =
+        Number.isFinite(rawServingQty) && rawServingQty >= 10 && rawServingQty <= 300
+          ? Math.round(rawServingQty)
+          : (() => {
+              const qm = quantityStr.match(/(\d+(?:[.,]\d+)?)\s*g\b/i)
+              if (qm) {
+                const v = Math.round(Number(qm[1].replace(',', '.')))
+                if (v >= 15 && v <= 150) return v
+              }
+              return 50
+            })()
+      servingGrams = pieceG
+      defaultServings = 1
+      defaultGrams = pieceG
+      servingHint = servingStr || `1 Stück = ${pieceG} g`
+    } else if (servingUnit === 'ml') {
+      servingGrams = 1
+      let ml =
+        Number.isFinite(rawServingQty) && rawServingQty >= 10 && rawServingQty <= 1500
+          ? Math.round(rawServingQty)
+          : 0
+      if (ml === 0 && quantityStr) {
+        const qMatch = quantityStr.match(/(\d+(?:[.,]\d+)?)\s*(ml|cl|l)\b/i)
+        if (qMatch) {
+          const val = Number(qMatch[1].replace(',', '.'))
+          const u = qMatch[2].toLowerCase()
+          const asMl = u === 'l' ? Math.round(val * 1000) : u === 'cl' ? Math.round(val * 10) : Math.round(val)
+          if (Number.isFinite(asMl) && asMl >= 20 && asMl <= 1000) {
+            ml = asMl
+          }
         }
       }
+      defaultServings = ml > 0 ? ml : 250
+      defaultGrams = defaultServings
+      servingHint = servingStr || (quantityStr ? `${quantityStr}` : undefined)
+    } else {
+      // Standard grams
+      servingGrams = 1
+      let g =
+        Number.isFinite(rawServingQty) && rawServingQty >= 5 && rawServingQty <= 1000
+          ? Math.round(rawServingQty)
+          : 100
+      if (g === 100 && quantityStr) {
+        const qMatch = quantityStr.match(/(\d+(?:[.,]\d+)?)\s*g\b/i)
+        if (qMatch) {
+          const qVal = Math.round(Number(qMatch[1].replace(',', '.')))
+          if (Number.isFinite(qVal) && qVal >= 30 && qVal <= 500) {
+            g = qVal
+          }
+        }
+      }
+      defaultServings = g
+      defaultGrams = g
+      servingHint = servingStr || undefined
     }
+
+    // Helper: read per-100g value, falling back to per-serving normalized to 100g (crucial for supplements!)
+    const totalServingGramsForNorm = Math.max(0.1, parsedServingCount * servingGrams)
+    const num100 = (baseKey: string): number => {
+      const v100 = num(`${baseKey}_100g`)
+      if (v100 > 0) return v100
+      const vServ = num(`${baseKey}_serving`)
+      if (vServ > 0) return (vServ / totalServingGramsForNorm) * 100
+      return 0
+    }
+
+    const kcal = Math.round(
+      num100('energy-kcal') || (num100('energy-kj') ? num100('energy-kj') / 4.184 : 0)
+    )
+    const sodiumMg = Math.round((num100('sodium') || num100('salt') * 0.4) * 1000)
 
     // 3-tier caffeine detection per 100g/100ml:
     // (1) Explicit OFF nutriments (handles both g and mg unit quirks)
     let caffeineMg100 = 0
-    const rawCaf100 = num('caffeine_100g')
+    const rawCaf100 = num100('caffeine')
     const rawCafVal = num('caffeine_value')
     const rawCafUnit = String(n['caffeine_unit'] ?? '').toLowerCase()
     if (rawCaf100 > 0) {
@@ -159,8 +314,6 @@ export async function lookupBarcodeOpenFoodFacts(
       caffeineMg100 = rawCafUnit === 'g' || rawCafVal < 1 ? Math.round(rawCafVal * 1000) : Math.round(rawCafVal)
     }
 
-    const searchBlob = `${p.product_name_de ?? ''} ${p.product_name ?? ''} ${p.brands ?? ''} ${(p.categories_tags ?? []).join(' ')}`.toLowerCase()
-    const ingredientsBlob = `${p.ingredients_text_de ?? ''} ${p.ingredients_text ?? ''}`
     const isDecaf = /koffeinfrei|entkoffeiniert|decaf|caffeine[\s-]?free|ohne koffein/i.test(
       `${searchBlob} ${ingredientsBlob}`
     )
@@ -196,49 +349,49 @@ export async function lookupBarcodeOpenFoodFacts(
       }
     }
 
-    // Extract extended micronutrients (OFF stores *_100g in grams)
+    // Extract extended micronutrients (OFF stores values in grams; falls back to *_serving for supplements)
     const extMicros: Partial<Record<ExtendedMicroKey, number>> = {}
-    const putMg = (key: ExtendedMicroKey, offKey: string, dec = 2) => {
-      const v = num(offKey) * 1000
+    const putMg = (key: ExtendedMicroKey, offBaseKey: string, dec = 2) => {
+      const v = num100(offBaseKey) * 1000
       if (v > 0) extMicros[key] = Number(v.toFixed(dec))
     }
-    const putUg = (key: ExtendedMicroKey, offKey: string, dec = 1) => {
-      const v = num(offKey) * 1_000_000
+    const putUg = (key: ExtendedMicroKey, offBaseKey: string, dec = 1) => {
+      const v = num100(offBaseKey) * 1_000_000
       if (v > 0) extMicros[key] = Number(v.toFixed(dec))
     }
-    putMg('vitamin_b1_mg', 'vitamin-b1_100g', 2)
-    putMg('vitamin_b2_mg', 'vitamin-b2_100g', 2)
-    putMg('vitamin_b3_mg', 'vitamin-pp_100g', 1)
-    putMg('vitamin_b5_mg', 'pantothenic-acid_100g', 1)
-    putMg('vitamin_b6_mg', 'vitamin-b6_100g', 2)
-    putUg('vitamin_h_ug', 'biotin_100g', 1)
-    putUg('vitamin_b9_ug', 'vitamin-b9_100g', 0)
-    putMg('vitamin_e_mg', 'vitamin-e_100g', 1)
-    putUg('vitamin_k_ug', 'vitamin-k_100g', 1)
-    putMg('calcium_mg', 'calcium_100g', 0)
-    putMg('chloride_mg', 'chloride_100g', 0)
-    putUg('iodine_ug', 'iodine_100g', 0)
-    putMg('manganese_mg', 'manganese_100g', 2)
-    putMg('phosphorus_mg', 'phosphorus_100g', 0)
-    putUg('selenium_ug', 'selenium_100g', 1)
-    putMg('taurine_mg', 'taurine_100g', 0)
+    putMg('vitamin_b1_mg', 'vitamin-b1', 2)
+    putMg('vitamin_b2_mg', 'vitamin-b2', 2)
+    putMg('vitamin_b3_mg', 'vitamin-pp', 1)
+    putMg('vitamin_b5_mg', 'pantothenic-acid', 1)
+    putMg('vitamin_b6_mg', 'vitamin-b6', 2)
+    putUg('vitamin_h_ug', 'biotin', 1)
+    putUg('vitamin_b9_ug', 'vitamin-b9', 0)
+    putMg('vitamin_e_mg', 'vitamin-e', 1)
+    putUg('vitamin_k_ug', 'vitamin-k', 1)
+    putMg('calcium_mg', 'calcium', 0)
+    putMg('chloride_mg', 'chloride', 0)
+    putUg('iodine_ug', 'iodine', 0)
+    putMg('manganese_mg', 'manganese', 2)
+    putMg('phosphorus_mg', 'phosphorus', 0)
+    putUg('selenium_ug', 'selenium', 1)
+    putMg('taurine_mg', 'taurine', 0)
     if (!extMicros.taurine_mg && isEnergyDrink && /taurin/i.test(ingredientsBlob)) {
       extMicros.taurine_mg = 400
     }
 
     // Fatty acids (OFF stores fat fractions in grams per 100g)
-    const putG = (key: ExtendedMicroKey, offKey: string, dec = 2) => {
-      const v = num(offKey)
+    const putG = (key: ExtendedMicroKey, offBaseKey: string, dec = 2) => {
+      const v = num100(offBaseKey)
       if (v > 0) extMicros[key] = Number(v.toFixed(dec))
     }
-    putG('mufa_g', 'monounsaturated-fat_100g', 1)
-    putG('pufa_g', 'polyunsaturated-fat_100g', 1)
-    const alaG = num('alpha-linolenic-acid_100g') || num('omega-3-fat_100g')
+    putG('mufa_g', 'monounsaturated-fat', 1)
+    putG('pufa_g', 'polyunsaturated-fat', 1)
+    const alaG = num100('alpha-linolenic-acid') || num100('omega-3-fat')
     if (alaG > 0) extMicros.omega3_ala_g = Number(alaG.toFixed(2))
     const epaDhaMg =
-      (num('eicosapentaenoic-acid_100g') + num('docosahexaenoic-acid_100g')) * 1000
+      (num100('eicosapentaenoic-acid') + num100('docosahexaenoic-acid')) * 1000
     if (epaDhaMg > 0) extMicros.omega3_epa_dha_mg = Math.round(epaDhaMg)
-    const o6G = num('linoleic-acid_100g') || num('omega-6-fat_100g')
+    const o6G = num100('linoleic-acid') || num100('omega-6-fat')
     if (o6G > 0) extMicros.omega6_g = Number(o6G.toFixed(1))
 
     const item: FoodItem = {
@@ -247,21 +400,26 @@ export async function lookupBarcodeOpenFoodFacts(
       brand: p.brands || undefined,
       barcode,
       default_grams: defaultGrams,
+      serving_hint: servingHint,
+      serving_unit: servingUnit,
+      serving_grams: servingGrams,
+      default_servings: defaultServings,
+      ...(isSupplement ? { is_supplement: true } : {}),
       cached_at: Date.now(),
       nutrients_per_100g: {
         kcal,
-        protein_g: Number(num('proteins_100g').toFixed(1)),
-        carbs_g: Number(num('carbohydrates_100g').toFixed(1)),
-        fat_g: Number(num('fat_100g').toFixed(1)),
-        fiber_g: Number(num('fiber_100g').toFixed(1)),
+        protein_g: Number(num100('proteins').toFixed(1)),
+        carbs_g: Number(num100('carbohydrates').toFixed(1)),
+        fat_g: Number(num100('fat').toFixed(1)),
+        fiber_g: Number(num100('fiber').toFixed(1)),
         sodium_mg: sodiumMg,
-        potassium_mg: Math.round(num('potassium_100g') * 1000),
-        magnesium_mg: Math.round(num('magnesium_100g') * 1000),
-        iron_mg: Number((num('iron_100g') * 1000).toFixed(1)),
-        zinc_mg: Number((num('zinc_100g') * 1000).toFixed(1)),
-        vitamin_d_ug: Number((num('vitamin-d_100g') * 1_000_000).toFixed(1)),
-        vitamin_b12_ug: Number((num('vitamin-b12_100g') * 1_000_000).toFixed(2)),
-        vitamin_c_mg: Number((num('vitamin-c_100g') * 1000).toFixed(1)),
+        potassium_mg: Math.round(num100('potassium') * 1000),
+        magnesium_mg: Math.round(num100('magnesium') * 1000),
+        iron_mg: Number((num100('iron') * 1000).toFixed(1)),
+        zinc_mg: Number((num100('zinc') * 1000).toFixed(1)),
+        vitamin_d_ug: Number((num100('vitamin-d') * 1_000_000).toFixed(1)),
+        vitamin_b12_ug: Number((num100('vitamin-b12') * 1_000_000).toFixed(2)),
+        vitamin_c_mg: Number((num100('vitamin-c') * 1000).toFixed(1)),
         caffeine_mg: caffeineMg100,
         ...(Object.keys(extMicros).length > 0 ? { extended_micros: extMicros } : {}),
         data_source: 'branded',

@@ -292,6 +292,25 @@ export function FoodLogView({
     const now = Date.now()
     const entries: FoodLogEntry[] = drafts.map((d, idx) => {
       const prep = d.prep_alternatives?.find((p) => p.id === d.selected_prep_id)
+      const unit = d.food_item.serving_unit ?? 'g'
+      const sg = Math.max(0.1, d.food_item.serving_grams ?? 1)
+      let displayAmount = `${d.grams} g`
+      if (unit === 'ml') {
+        displayAmount = `${Math.round(d.grams)} ml`
+      } else if (unit === 'capsule' || unit === 'tablet' || unit === 'scoop' || unit === 'piece') {
+        const cnt = Math.round((d.grams / sg) * 10) / 10
+        const label =
+          unit === 'capsule'
+            ? tr(cnt === 1 ? 'Kapsel' : 'Kapseln', cnt === 1 ? 'capsule' : 'capsules')
+            : unit === 'tablet'
+              ? tr(cnt === 1 ? 'Tablette' : 'Tabletten', cnt === 1 ? 'tablet' : 'tablets')
+              : unit === 'scoop'
+                ? cnt === 1
+                  ? 'Scoop'
+                  : 'Scoops'
+                : tr('Stück', cnt === 1 ? 'pc' : 'pcs')
+        displayAmount = `${cnt} ${label}`
+      }
       return {
         id: `fl_${now.toString(36)}_${idx}`,
         date: today,
@@ -301,6 +320,7 @@ export function FoodLogView({
         name:
           prep && prep.extra_kcal > 0 ? `${d.food_item.name} (${prep.label})` : d.food_item.name,
         grams: d.grams,
+        display_amount: displayAmount,
         input_mode: d.input_mode,
         computed_nutrients: scaleNutrients(d.food_item.nutrients_per_100g, d.grams, prep),
       }
@@ -674,7 +694,7 @@ export function FoodLogView({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 text-[11px] text-[#7D7D7D]">
-                      <span>{entry.grams}g</span>
+                      <span>{entry.display_amount ?? `${entry.grams}g`}</span>
                       <span>·</span>
                       <span>{entry.computed_nutrients.data_source}</span>
                     </div>
