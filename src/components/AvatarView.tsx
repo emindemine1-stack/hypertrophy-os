@@ -1,6 +1,7 @@
 import {
   Dumbbell,
   Flame,
+  Mic,
   Minus,
   Plus,
   Share2,
@@ -21,6 +22,13 @@ import type { FoodLogEntry } from '../types/nutrition'
 import type { NutritionContextFlags } from '../types/personal'
 import { computeWeekMetrics, getMondayOfWeek } from '../utils/avatarEngine'
 import {
+  getCachedLemurClips,
+  playCustomLemurVoice,
+  preloadLemurVoices,
+  subscribeLemurVoices,
+  type LemurMood,
+} from '../utils/lemurVoiceStore'
+import {
   playTapFriendly,
   playTapIrritated,
   playTapPissed,
@@ -28,6 +36,7 @@ import {
   playWorkoutFinish,
   useSoundEnabled,
 } from '../utils/soundEngine'
+import { LemurVoiceModal } from './LemurVoiceModal'
 
 const TAP_ESCALATION_STAGES: readonly [string, string][] = [
   ["Yay! Let's grow.", "Let's grow!"],
@@ -178,6 +187,8 @@ export function AvatarView({
 }: AvatarViewProps) {
   const { lang, tr } = useLanguage()
   const [soundEnabled, setSoundEnabledState] = useSoundEnabled()
+  const [voiceModalOpen, setVoiceModalOpen] = useState(false)
+  const [customVoiceCount, setCustomVoiceCount] = useState(() => getCachedLemurClips().length)
   const [sharing, setSharing] = useState(false)
   const [nowMs] = useState(() => Date.now())
   const [isBooping, setIsBooping] = useState(false)
@@ -192,6 +203,13 @@ export function AvatarView({
   const inactivityTimerRef = useRef<number | null>(null)
   const burstSeqRef = useRef(0)
   const prevLevelRef = useRef<AvatarPhysiqueLevel>(avatar.physiqueLevel)
+
+  useEffect(() => {
+    void preloadLemurVoices().then((loaded) => setCustomVoiceCount(loaded.length))
+    return subscribeLemurVoices(() => {
+      setCustomVoiceCount(getCachedLemurClips().length)
+    })
+  }, [])
 
   useEffect(() => {
     if (avatar.physiqueLevel > prevLevelRef.current) {
@@ -211,12 +229,16 @@ export function AvatarView({
 
   const handleBoopLemur = () => {
     const currentStage = tapCount
-    if (currentStage >= 7) {
-      playTapPissed()
-    } else if (currentStage >= 4) {
-      playTapIrritated()
-    } else {
-      playTapFriendly()
+    const mood: LemurMood =
+      currentStage >= 7 ? 'pissed' : currentStage >= 4 ? 'irritated' : 'friendly'
+    if (!playCustomLemurVoice(mood)) {
+      if (mood === 'pissed') {
+        playTapPissed()
+      } else if (mood === 'irritated') {
+        playTapIrritated()
+      } else {
+        playTapFriendly()
+      }
     }
 
     // Pick a random quote from the current escalation stage (0..9)
@@ -536,6 +558,25 @@ export function AvatarView({
             </p>
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              id="avatar-voice-studio-btn"
+              type="button"
+              aria-label={tr('Lemur Custom Sounds einsprechen', 'Record custom Lemur sounds')}
+              title={tr('Lemur Voice Studio', 'Lemur Voice Studio')}
+              onClick={() => {
+                playUiTick()
+                setVoiceModalOpen(true)
+              }}
+              className="relative touch-btn w-7 h-7 rounded-full bg-[#161616] border border-white/[0.12] flex items-center justify-center text-[#CCCCCC]"
+            >
+              <Mic className="w-3.5 h-3.5 text-[#FFFFFF]" />
+              {customVoiceCount > 0 && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#D71921] ring-2 ring-[#000000]"
+                />
+              )}
+            </button>
             <button
               id="avatar-quick-mute-btn"
               type="button"
@@ -1204,6 +1245,13 @@ export function AvatarView({
           </span>
         </button>
       </div>
+
+      {voiceModalOpen && (
+        <LemurVoiceModal
+          onClose={() => setVoiceModalOpen(false)}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   )
 }

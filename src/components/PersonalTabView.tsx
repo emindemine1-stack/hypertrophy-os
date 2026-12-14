@@ -3,6 +3,7 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
+  Compass,
   Copy,
   Download,
   Globe,
@@ -50,6 +51,7 @@ interface PersonalTabViewProps {
   onUpdateBodySettings: (patch: Partial<MacroProfile>) => void
   onUpdateContextFlags: (patch: Partial<NutritionContextFlags>) => void
   onApplyHabitsBackfill: (days: number, startKg: number, endKg: number, avgKcal: number) => void
+  onStartAppTour: () => void
   onCopyAiSummary: () => void
   onExportBackup: () => void
   onImportBackup: (rawJson: string) => void
@@ -67,6 +69,7 @@ export function PersonalTabView({
   onUpdateBodySettings,
   onUpdateContextFlags,
   onApplyHabitsBackfill,
+  onStartAppTour,
   onCopyAiSummary,
   onExportBackup,
   onImportBackup,
@@ -1148,6 +1151,37 @@ export function PersonalTabView({
               </button>
             ))}
           </div>
+        </section>
+
+        {/* App Explain / Guided Walkthrough Card */}
+        <section className="n-card p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
+              <Compass className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-[#FFFFFF]">
+                {tr('App erklären', 'App Guide')}
+              </div>
+              <div className="text-xs text-[#8E8E8E]">
+                {tr(
+                  'Interaktive Tour durch alle Tabs & Buttons',
+                  'Interactive walkthrough of all tabs & buttons'
+                )}
+              </div>
+            </div>
+          </div>
+          <button
+            id="profile-explain-app-btn"
+            type="button"
+            onClick={() => {
+              playUiTick()
+              onStartAppTour()
+            }}
+            className="touch-btn px-3.5 h-8 rounded-full bg-[#FFFFFF] text-[#000000] font-tech text-xs font-bold shrink-0"
+          >
+            {tr('Explain', 'Explain')}
+          </button>
         </section>
 
         {/* Global Sound & Haptics Toggle Card */}

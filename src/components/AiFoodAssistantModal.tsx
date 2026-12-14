@@ -17,6 +17,7 @@ import type { FoodItem, FoodLogEntry, MealSlot } from '../types/nutrition'
 import {
   askAiFoodAssistant,
   compressImageForAi,
+  formatAiItemMicroHighlights,
   scaleAiItemMacros,
   type AiChatAttachment,
   type AiChatTurn,
@@ -221,6 +222,9 @@ export function AiFoodAssistantModal({
       grams: Math.max(0.1, parseGramsInput(it.gramsText) || it.grams),
       serving: it.serving,
       per100g: it.per100g,
+      ...(it.microsPer100g ? { microsPer100g: it.microsPer100g } : {}),
+      ...(it.extendedMicrosPer100g ? { extendedMicrosPer100g: it.extendedMicrosPer100g } : {}),
+      ...(it.isSupplement ? { isSupplement: true } : {}),
       confidence: it.confidence,
     }))
 
@@ -338,6 +342,9 @@ export function AiFoodAssistantModal({
         name: it.name,
         brand: it.brand,
         per100g: it.per100g,
+        microsPer100g: it.microsPer100g,
+        extendedMicrosPer100g: it.extendedMicrosPer100g,
+        isSupplement: it.isSupplement,
         defaultGrams: grams,
         serving: it.serving,
         sourceLabel: it.confidence === 'verified' ? 'AI Verified (0 ms)' : 'AI Local (0 ms)',
@@ -746,6 +753,24 @@ export function AiFoodAssistantModal({
                               <span className="text-[#8E8E8E]">F {scaled.f}g</span>
                             </div>
                           </div>
+
+                          {/* Detected Micronutrient Highlights */}
+                          {(() => {
+                            const microBadges = formatAiItemMicroHighlights(item, g, lang)
+                            if (microBadges.length === 0) return null
+                            return (
+                              <div className="mt-2 flex items-center gap-1.5 flex-wrap">
+                                {microBadges.map((badge) => (
+                                  <span
+                                    key={badge}
+                                    className="px-2 py-0.5 rounded-full bg-white/[0.06] border border-white/[0.1] font-tech text-[10px] text-[#D4D4D4]"
+                                  >
+                                    {badge}
+                                  </span>
+                                ))}
+                              </div>
+                            )
+                          })()}
                         </div>
                       )
                     })}

@@ -1,5 +1,6 @@
 import { Award, BarChart3, Dumbbell, User, Utensils } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
+import { AppWalkthroughModal } from './components/AppWalkthroughModal'
 import { AvatarView } from './components/AvatarView'
 import { FloatingRestTimer, type ActiveRestState } from './components/FloatingRestTimer'
 import { FoodLogView } from './components/FoodLogView'
@@ -88,6 +89,7 @@ export function App() {
   const [nowTick, setNowTick] = useState(() => Date.now())
   const [restTimer, setRestTimer] = useState<ActiveRestState | null>(null)
   const [toast, setToast] = useState<string | null>(null)
+  const [appTourOpen, setAppTourOpen] = useState(false)
 
   const lang: AppLanguage = store.language ?? 'en'
   const tr = useCallback((de: string, en: string) => pickText(lang, de, en), [lang])
@@ -1537,12 +1539,24 @@ export function App() {
                   )
                 }
               }}
+              onStartAppTour={() => setAppTourOpen(true)}
               onExportBackup={() => {
                 exportStateJson(store)
                 showToast(tr('Backup exportiert', 'Backup exported'))
               }}
               onImportBackup={handleImportBackup}
               onResetTabulaRasa={handleResetTabulaRasa}
+            />
+          )}
+
+          {/* Interactive App Walkthrough / Explain Tour */}
+          {appTourOpen && (
+            <AppWalkthroughModal
+              onSelectTab={(tab) => setActiveTab(tab)}
+              onClose={(finalTab) => {
+                setAppTourOpen(false)
+                if (finalTab) setActiveTab(finalTab)
+              }}
             />
           )}
 

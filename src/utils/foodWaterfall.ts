@@ -1,4 +1,4 @@
-import type { FoodItem, FoodLogEntry, ServingUnit } from '../types/nutrition'
+import type { ExtendedMicroKey, FoodItem, FoodLogEntry, ServingUnit } from '../types/nutrition'
 
 // ============================================================================
 // HYPERTROPHY OS — Local DE Seed & 3-Stage Barcode / Food Lookup Waterfall
@@ -188,6 +188,20 @@ export interface CustomNamedFoodInput {
     c: number
     f: number
   }
+  microsPer100g?: {
+    fiber_g?: number
+    sodium_mg?: number
+    potassium_mg?: number
+    magnesium_mg?: number
+    iron_mg?: number
+    zinc_mg?: number
+    vitamin_d_ug?: number
+    vitamin_b12_ug?: number
+    vitamin_c_mg?: number
+    caffeine_mg?: number
+  }
+  extendedMicrosPer100g?: Partial<Record<ExtendedMicroKey, number>>
+  isSupplement?: boolean
   defaultGrams?: number
   serving?: number
   sourceLabel?: string
@@ -205,14 +219,36 @@ export function saveCustomNamedFood(input: CustomNamedFoodInput): FoodItem {
   const slug = compactText(slugSource).slice(0, 48) || Date.now().toString(36)
   const id = `custom_ai_${slug}`
 
-  const defaultGrams = Math.max(
-    1,
-    Math.round(input.serving && input.serving > 0 ? input.serving : input.defaultGrams ?? 100)
-  )
+  const rawDefault = input.serving && input.serving > 0 ? input.serving : input.defaultGrams ?? 100
+  const defaultGrams =
+    rawDefault < 10
+      ? Math.max(0.1, Math.round(rawDefault * 10) / 10)
+      : Math.max(1, Math.round(rawDefault))
   const p = Math.round(Math.max(0, input.per100g.p) * 10) / 10
   const c = Math.round(Math.max(0, input.per100g.c) * 10) / 10
   const f = Math.round(Math.max(0, input.per100g.f) * 10) / 10
   const kcal = Math.max(0, Math.round(input.per100g.kcal))
+
+  const m = input.microsPer100g
+  const cleanMicro = (v: number | undefined) =>
+    typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.round(v * 1000) / 1000 : 0
+
+  let extendedMicros: Partial<Record<ExtendedMicroKey, number>> | undefined
+  if (input.extendedMicrosPer100g) {
+    const cleaned: Partial<Record<ExtendedMicroKey, number>> = {}
+    for (const [k, v] of Object.entries(input.extendedMicrosPer100g) as [
+      ExtendedMicroKey,
+      number | undefined,
+    ][]) {
+      const val = cleanMicro(v)
+      if (val > 0) cleaned[k] = val
+    }
+    if (Object.keys(cleaned).length > 0) {
+      extendedMicros = cleaned
+    }
+  }
+
+  const caffeine = cleanMicro(m?.caffeine_mg)
 
   const item: FoodItem = {
     id,
@@ -222,22 +258,25 @@ export function saveCustomNamedFood(input: CustomNamedFoodInput): FoodItem {
     serving_unit: 'g',
     serving_grams: 1,
     default_servings: defaultGrams,
-    serving_hint: input.serving && input.serving > 0 ? `${Math.round(input.serving)} g` : undefined,
+    serving_hint: input.serving && input.serving > 0 ? `${input.serving} g` : undefined,
+    ...(input.isSupplement ? { is_supplement: true } : {}),
     cached_at: Date.now(),
     nutrients_per_100g: {
       kcal,
       protein_g: p,
       carbs_g: c,
       fat_g: f,
-      fiber_g: 0,
-      sodium_mg: 0,
-      potassium_mg: 0,
-      magnesium_mg: 0,
-      iron_mg: 0,
-      zinc_mg: 0,
-      vitamin_d_ug: 0,
-      vitamin_b12_ug: 0,
-      vitamin_c_mg: 0,
+      fiber_g: cleanMicro(m?.fiber_g),
+      sodium_mg: cleanMicro(m?.sodium_mg),
+      potassium_mg: cleanMicro(m?.potassium_mg),
+      magnesium_mg: cleanMicro(m?.magnesium_mg),
+      iron_mg: cleanMicro(m?.iron_mg),
+      zinc_mg: cleanMicro(m?.zinc_mg),
+      vitamin_d_ug: cleanMicro(m?.vitamin_d_ug),
+      vitamin_b12_ug: cleanMicro(m?.vitamin_b12_ug),
+      vitamin_c_mg: cleanMicro(m?.vitamin_c_mg),
+      ...(caffeine > 0 ? { caffeine_mg: caffeine } : {}),
+      ...(extendedMicros ? { extended_micros: extendedMicros } : {}),
       data_source: 'user_custom',
       source_label: input.sourceLabel || 'AI Local (0 ms)',
     },
