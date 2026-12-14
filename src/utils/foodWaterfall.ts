@@ -65,10 +65,18 @@ export interface GeminiLabelExtraction {
 const CUSTOM_FOODS_STORAGE_KEY = 'hypertrophy_custom_barcode_foods_v1'
 const GEMINI_API_KEY_STORAGE_KEY = 'hypertrophy_gemini_api_key'
 
+interface SeedSearchEntry {
+  item: SeedFoodItem
+  normName: string
+  compactName: string
+  normFull: string
+  compactFull: string
+}
+
 // In-memory caches
 let seedItemsCache: SeedFoodItem[] = []
 let seedByCodeMap: Map<string, SeedFoodItem> = new Map()
-let seedSearchIndex: Array<{ item: SeedFoodItem; hay: string }> = []
+let seedSearchIndex: SeedSearchEntry[] = []
 let seedLoaded = false
 let seedLoadPromise: Promise<void> | null = null
 
@@ -76,6 +84,33 @@ let customFoodsMemCache: Record<string, FoodItem> | null = null
 
 export function normalizeBarcode(raw: string): string {
   return raw.replace(/\D/g, '').trim()
+}
+
+/**
+ * Normalize text for German food & supplement search:
+ * - lowercase
+ * - fold German umlauts/digraphs consistently (ß -> ss, ä/ae -> a, ö/oe -> o, ü/ue -> u)
+ * - strip other diacritics, replace punctuation/hyphens/slashes with spaces, collapse spaces
+ */
+export function normalizeText(str: string): string {
+  return str
+    .toLowerCase()
+    .replace(/ß/g, 'ss')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/ae/g, 'a')
+    .replace(/oe/g, 'o')
+    .replace(/ue/g, 'u')
+    .replace(/[^a-z0-9]+/g, ' ')
+    .trim()
+}
+
+/**
+ * Compact normalized text with all spaces removed
+ * (e.g. "Hafer Flocken" -> "haferflocken", "Omega-3" -> "omega3", "Pre-Workout" -> "preworkout").
+ */
+export function compactText(str: string): string {
+  return normalizeText(str).replace(/ /g, '')
 }
 
 /**
@@ -204,7 +239,7 @@ export function ensureSeedLoaded(): Promise<void> {
       const payload = (await res.json()) as SeedPayload
       const items = Array.isArray(payload?.items) ? payload.items : []
       const byCode = new Map<string, SeedFoodItem>()
-      const searchIdx: Array<{ item: SeedFoodItem; hay: string }> = new Array(items.length)
+      const searchIdx: SeedSearchEntry[] = new Array(items.length)
 
       for (let i = 0; i < items.length; i++) {
         const it = items[i]
@@ -212,9 +247,16 @@ export function ensureSeedLoaded(): Promise<void> {
           const norm = normalizeBarcode(it.code)
           if (norm) byCode.set(norm, it)
         }
+        const normName = normalizeText(it.name)
+        const compactName = normName.replace(/ /g, '')
+        const normFull = it.brand ? normalizeText(`${it.name} ${it.brand}`) : normName
+        const compactFull = normFull.replace(/ /g, '')
         searchIdx[i] = {
           item: it,
-          hay: `${it.name} ${it.brand}`.toLowerCase(),
+          normName,
+          compactName,
+          normFull,
+          compactFull,
         }
       }
 
@@ -474,14 +516,67 @@ export async function lookupBarcode(
 // Instant Offline Search + Explicit Online OFF Search
 // ============================================================================
 
+function scoreFoodMatch(
+  rawNameLength: number,
+  normName: string,
+  compactName: string,
+  normQuery: string,
+  compactQuery: string,
+  tokens: string[]
+): number {
+  let score = 0
+
+  // Highest boost: exact compact match or prefix match on name
+  if (compactQuery && compactName === compactQuery) {
+    score += 1000
+  } else if (
+    (normQuery && normName.startsWith(normQuery)) ||
+    (compactQuery && compactName.startsWith(compactQuery))
+  ) {
+    score += 500
+    if (normQuery && normName.startsWith(`${normQuery} `)) {
+      score += 40
+    }
+  } else if (
+    (normQuery && normName.includes(` ${normQuery}`)) ||
+    (compactQuery.length >= 3 && compactName.includes(compactQuery))
+  ) {
+    score += 220
+    if (normQuery && normName.includes(` ${normQuery}`)) {
+      score += 40
+    }
+  }
+
+  // Medium boost: all tokens match inside name (not just brand)
+  if (tokens.length > 0) {
+    let allInName = true
+    for (let i = 0; i < tokens.length; i++) {
+      const tok = tokens[i]
+      if (!normName.includes(tok) && !compactName.includes(tok)) {
+        allInName = false
+        break
+      }
+    }
+    if (allInName) {
+      score += 200
+    }
+  }
+
+  // Mild length penalty so clean base foods rank above long prepared recipes
+  score -= Math.min(rawNameLength, 120) * 1.5
+
+  return score
+}
+
 export function searchLocalFoods(
   query: string,
   limit = 25,
   userFoods: FoodItem[] = [],
   foodLogs: FoodLogEntry[] = []
 ): LocalSearchHit[] {
-  const q = query.trim().toLowerCase()
-  const tokens = q.split(/\s+/).filter(Boolean)
+  const normQuery = normalizeText(query)
+  const tokens = normQuery ? normQuery.split(' ') : []
+  const compactQuery = compactText(query)
 
   // Kick off seed loading in background if not yet loaded
   if (!seedLoaded && !seedLoadPromise) {
@@ -497,27 +592,43 @@ export function searchLocalFoods(
 
   const seenIds = new Set<string>()
   const seenBarcodes = new Set<string>()
-  const primaryHits: LocalSearchHit[] = []
+  const primaryHits: Array<{ hit: LocalSearchHit; score: number }> = []
 
-  const matchesTokens = (hay: string): boolean => {
+  const matchesEntry = (normFull: string, compactFull: string): boolean => {
     if (tokens.length === 0) return true
+    let allTokensMatch = true
     for (let i = 0; i < tokens.length; i++) {
-      if (!hay.includes(tokens[i])) return false
+      const tok = tokens[i]
+      if (!normFull.includes(tok) && !compactFull.includes(tok)) {
+        allTokensMatch = false
+        break
+      }
     }
-    return true
+    if (allTokensMatch) return true
+    if (compactQuery.length >= 3 && compactFull.includes(compactQuery)) return true
+    return false
   }
 
   // 1) Custom barcode foods (highest priority)
   const customFoods = getAllCustomBarcodeFoods()
   for (const item of customFoods) {
-    const hay = `${item.name} ${item.brand ?? ''} ${item.barcode ?? ''}`.toLowerCase()
-    if (!matchesTokens(hay)) continue
+    const normName = normalizeText(item.name)
+    const compactName = normName.replace(/ /g, '')
+    const normFull = normalizeText(`${item.name} ${item.brand ?? ''} ${item.barcode ?? ''}`)
+    const compactFull = normFull.replace(/ /g, '')
+    if (!matchesEntry(normFull, compactFull)) continue
     seenIds.add(item.id)
     if (item.barcode) seenBarcodes.add(normalizeBarcode(item.barcode))
     primaryHits.push({
-      item,
-      source: 'custom',
-      usageCount: freqMap.get(item.id) ?? 0,
+      hit: {
+        item,
+        source: 'custom',
+        usageCount: freqMap.get(item.id) ?? 0,
+      },
+      score:
+        tokens.length > 0
+          ? scoreFoodMatch(item.name.length, normName, compactName, normQuery, compactQuery, tokens)
+          : 0,
     })
   }
 
@@ -526,36 +637,71 @@ export function searchLocalFoods(
     if (seenIds.has(item.id)) continue
     const normCode = item.barcode ? normalizeBarcode(item.barcode) : ''
     if (normCode && seenBarcodes.has(normCode)) continue
-    const hay = `${item.name} ${item.brand ?? ''} ${normCode}`.toLowerCase()
-    if (!matchesTokens(hay)) continue
+    const normName = normalizeText(item.name)
+    const compactName = normName.replace(/ /g, '')
+    const normFull = normalizeText(`${item.name} ${item.brand ?? ''} ${normCode}`)
+    const compactFull = normFull.replace(/ /g, '')
+    if (!matchesEntry(normFull, compactFull)) continue
     seenIds.add(item.id)
     if (normCode) seenBarcodes.add(normCode)
     primaryHits.push({
-      item,
-      source: 'history',
-      usageCount: freqMap.get(item.id) ?? 0,
+      hit: {
+        item,
+        source: 'history',
+        usageCount: freqMap.get(item.id) ?? 0,
+      },
+      score:
+        tokens.length > 0
+          ? scoreFoodMatch(item.name.length, normName, compactName, normQuery, compactQuery, tokens)
+          : 0,
     })
   }
 
-  // Sort primary hits: usage frequency descending, then custom before history, then name
+  // Sort primary hits: usage frequency descending, then custom before history, then relevance, then name
   primaryHits.sort((a, b) => {
-    if (b.usageCount !== a.usageCount) return b.usageCount - a.usageCount
-    if (a.source !== b.source) return a.source === 'custom' ? -1 : 1
-    return a.item.name.localeCompare(b.item.name)
+    if (b.hit.usageCount !== a.hit.usageCount) return b.hit.usageCount - a.hit.usageCount
+    if (a.hit.source !== b.hit.source) return a.hit.source === 'custom' ? -1 : 1
+    if (b.score !== a.score) return b.score - a.score
+    return a.hit.item.name.localeCompare(b.hit.item.name)
   })
 
-  if (primaryHits.length >= limit || tokens.length === 0) {
-    return primaryHits.slice(0, limit)
+  const sortedPrimary = primaryHits.map((p) => p.hit)
+  if (sortedPrimary.length >= limit || tokens.length === 0) {
+    return sortedPrimary.slice(0, limit)
   }
 
-  // 3) Local DE seed (token-matching on name + brand, case-insensitive)
-  const remaining = limit - primaryHits.length
-  const seedMatches: LocalSearchHit[] = []
+  // 3) Local DE seed (normalized/compound matching + relevance ranking across all items)
+  const remaining = limit - sortedPrimary.length
+  const scoredSeed: Array<{ entry: SeedSearchEntry; score: number }> = []
 
   for (let i = 0; i < seedSearchIndex.length; i++) {
     const entry = seedSearchIndex[i]
-    if (!matchesTokens(entry.hay)) continue
+    if (!matchesEntry(entry.normFull, entry.compactFull)) continue
     const it = entry.item
+    if (seenIds.has(it.id)) continue
+    const normCode = it.code ? normalizeBarcode(it.code) : ''
+    if (normCode && seenBarcodes.has(normCode)) continue
+    scoredSeed.push({
+      entry,
+      score: scoreFoodMatch(
+        it.name.length,
+        entry.normName,
+        entry.compactName,
+        normQuery,
+        compactQuery,
+        tokens
+      ),
+    })
+  }
+
+  scoredSeed.sort((a, b) => {
+    if (b.score !== a.score) return b.score - a.score
+    return a.entry.item.name.localeCompare(b.entry.item.name)
+  })
+
+  const seedMatches: LocalSearchHit[] = []
+  for (let i = 0; i < scoredSeed.length && seedMatches.length < remaining; i++) {
+    const it = scoredSeed[i].entry.item
     if (seenIds.has(it.id)) continue
     const normCode = it.code ? normalizeBarcode(it.code) : ''
     if (normCode && seenBarcodes.has(normCode)) continue
@@ -566,10 +712,9 @@ export function searchLocalFoods(
       source: 'seed',
       usageCount: 0,
     })
-    if (seedMatches.length >= remaining) break
   }
 
-  return [...primaryHits, ...seedMatches]
+  return [...sortedPrimary, ...seedMatches]
 }
 
 /**
