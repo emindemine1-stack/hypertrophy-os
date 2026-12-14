@@ -23,6 +23,7 @@ import {
   EXTENDED_MICRO_DEFS,
   EXTENDED_MICRO_GROUPS,
 } from '../data/extendedMicros'
+import { computeDailyFattyAcids, FATTY_ACID_DEFS } from '../data/fattyAcids'
 import { getTodayIso, MICRONUTRIENT_TARGETS, SEED_FOOD_ITEMS } from '../data/nutritionSeed'
 import { useLanguage } from '../i18n/LanguageContext'
 import { translateMicroLabel } from '../i18n/translations'
@@ -135,6 +136,7 @@ export function FoodLogView({
   )
   const dailyTotals = useMemo(() => sumDailyNutrients(todayLogs), [todayLogs])
   const extendedMicroTotals = useMemo(() => computeDailyExtendedMicros(todayLogs), [todayLogs])
+  const fattyAcidSummary = useMemo(() => computeDailyFattyAcids(todayLogs), [todayLogs])
   const [showAllMicros, setShowAllMicros] = useState(false)
   const [expandedMicroKey, setExpandedMicroKey] = useState<string | null>(null)
   const exp = nutrition.expenditure
@@ -750,145 +752,248 @@ export function FoodLogView({
           </section>
         )}
 
-        {/* Sub-View 2: Micronutrients */}
+        {/* Sub-View 2: Micronutrients & Fatty Acids */}
         {subSection === 'micros' && (
-          <section className="n-card p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-[#8E8E8E]">
-                {tr('Mikronährstoffe & Ballaststoffe', 'Micronutrients & fiber')}
-              </span>
-              <button
-                id="toggle-all-micros-btn"
-                type="button"
-                onClick={() => {
-                  setShowAllMicros((prev) => !prev)
-                  setExpandedMicroKey(null)
-                }}
-                aria-pressed={showAllMicros}
-                className={`touch-btn px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
-                  showAllMicros
-                    ? 'bg-[#FFFFFF] text-[#000000]'
-                    : 'bg-[#1A1A1A] border border-white/[0.14] text-[#CCCCCC]'
-                }`}
-              >
-                {tr('Alle', 'All')}
-              </button>
-            </div>
+          <div className="space-y-3.5">
+            <section className="n-card p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#8E8E8E]">
+                  {tr('Mikronährstoffe & Ballaststoffe', 'Micronutrients & fiber')}
+                </span>
+                <button
+                  id="toggle-all-micros-btn"
+                  type="button"
+                  onClick={() => {
+                    setShowAllMicros((prev) => !prev)
+                    setExpandedMicroKey(null)
+                  }}
+                  aria-pressed={showAllMicros}
+                  className={`touch-btn px-3 py-1 rounded-full text-[11px] font-semibold transition-colors ${
+                    showAllMicros
+                      ? 'bg-[#FFFFFF] text-[#000000]'
+                      : 'bg-[#1A1A1A] border border-white/[0.14] text-[#CCCCCC]'
+                  }`}
+                >
+                  {tr('Alle', 'All')}
+                </button>
+              </div>
 
-            <div className="space-y-3">
-              {MICRONUTRIENT_TARGETS.map((m) => {
-                const currentVal = dailyTotals[m.key] ?? 0
-                const pct = Math.min(100, Math.round((currentVal / m.target) * 100))
-                return (
-                  <div key={m.key} className="space-y-1">
-                    <div className="flex items-baseline justify-between text-xs">
-                      <span className="font-medium text-[#FFFFFF]">
-                        {translateMicroLabel(m.key, m.label, lang)}
-                      </span>
-                      <span className="font-tech text-[11px] text-[#CCCCCC]">
-                        {currentVal} / {m.target} {m.unit}{' '}
-                        <span className="text-[#7D7D7D]">
-                          ({Math.round((currentVal / m.target) * 100)} %)
-                        </span>
-                      </span>
-                    </div>
-                    <div className="h-1.5 w-full rounded-full bg-white/[0.1] overflow-hidden">
-                      <div
-                        className="h-full bg-[#FFFFFF] transition-all duration-300"
-                        style={{ width: `${pct}%` }}
-                      />
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
-
-            {showAllMicros && (
-              <div className="pt-2 space-y-4 animate-pop">
-                {EXTENDED_MICRO_GROUPS.map((group) => {
-                  const items = EXTENDED_MICRO_DEFS.filter((d) => d.category === group.id)
+              <div className="space-y-3">
+                {MICRONUTRIENT_TARGETS.map((m) => {
+                  const currentVal = dailyTotals[m.key] ?? 0
+                  const pct = Math.min(100, Math.round((currentVal / m.target) * 100))
                   return (
-                    <div key={group.id} className="border-t border-white/[0.08] pt-3.5 space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-semibold text-[#8E8E8E]">
-                          {lang === 'en' ? group.labelEn : group.labelDe}
+                    <div key={m.key} className="space-y-1">
+                      <div className="flex items-baseline justify-between text-xs">
+                        <span className="font-medium text-[#FFFFFF]">
+                          {translateMicroLabel(m.key, m.label, lang)}
                         </span>
-                        <span className="font-tech text-[10px] text-[#6E6E6E]">{items.length}</span>
+                        <span className="font-tech text-[11px] text-[#CCCCCC]">
+                          {currentVal} / {m.target} {m.unit}{' '}
+                          <span className="text-[#7D7D7D]">
+                            ({Math.round((currentVal / m.target) * 100)} %)
+                          </span>
+                        </span>
                       </div>
-
-                      <div className="space-y-2.5">
-                        {items.map((def) => {
-                          const currentVal = extendedMicroTotals[def.key] ?? 0
-                          const rawPct = Math.round((currentVal / def.target) * 100)
-                          const barPct = Math.min(100, rawPct)
-                          const isOpen = expandedMicroKey === def.key
-                          return (
-                            <div key={def.key} className="space-y-1">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setExpandedMicroKey((prev) => (prev === def.key ? null : def.key))
-                                }
-                                aria-expanded={isOpen}
-                                className="w-full text-left space-y-1 group"
-                              >
-                                <div className="flex items-baseline justify-between gap-2 text-xs">
-                                  <span className="font-medium text-[#FFFFFF] inline-flex items-center gap-1 min-w-0 truncate">
-                                    <span className="truncate">
-                                      {lang === 'en' ? def.labelEn : def.labelDe}
-                                    </span>
-                                    <ChevronDown
-                                      className={`w-3 h-3 text-[#6E6E6E] shrink-0 transition-transform ${
-                                        isOpen ? 'rotate-180 text-[#FFFFFF]' : ''
-                                      }`}
-                                    />
-                                  </span>
-                                  <span className="font-tech text-[11px] text-[#CCCCCC] shrink-0">
-                                    {currentVal} / {def.target} {def.unit}{' '}
-                                    <span className="text-[#7D7D7D]">({rawPct} %)</span>
-                                  </span>
-                                </div>
-                                <div className="h-1.5 w-full rounded-full bg-white/[0.1] overflow-hidden">
-                                  <div
-                                    className="h-full bg-[#FFFFFF] transition-all duration-300"
-                                    style={{ width: `${barPct}%` }}
-                                  />
-                                </div>
-                              </button>
-
-                              {isOpen && (
-                                <div className="rounded-xl bg-[#0B0B0B] border border-white/[0.08] px-3 py-2 text-[11px] text-[#9E9E9E] space-y-1">
-                                  <div>
-                                    <span className="text-[#CCCCCC] font-semibold">
-                                      {tr('Funktion', 'Function')}:{' '}
-                                    </span>
-                                    {lang === 'en' ? def.functionEn : def.functionDe}
-                                  </div>
-                                  <div>
-                                    <span className="text-[#CCCCCC] font-semibold">
-                                      {tr('Vorkommen', 'Sources')}:{' '}
-                                    </span>
-                                    {lang === 'en' ? def.sourcesEn : def.sourcesDe}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          )
-                        })}
+                      <div className="h-1.5 w-full rounded-full bg-white/[0.1] overflow-hidden">
+                        <div
+                          className="h-full bg-[#FFFFFF] transition-all duration-300"
+                          style={{ width: `${pct}%` }}
+                        />
                       </div>
                     </div>
                   )
                 })}
-
-                <p className="text-[11px] text-[#6E6E6E] leading-relaxed border-t border-white/[0.08] pt-3">
-                  {tr(
-                    'Tippe auf einen Nährstoff für Funktion & Vorkommen. Aminosäuren werden bei fehlender Herstellerangabe aus deinem geloggten Protein geschätzt.',
-                    'Tap any nutrient for function & food sources. Amino acids are estimated from logged protein when not explicitly declared.'
-                  )}
-                </p>
               </div>
-            )}
-          </section>
+
+              {showAllMicros && (
+                <div className="pt-2 space-y-4 animate-pop">
+                  {EXTENDED_MICRO_GROUPS.map((group) => {
+                    const items = EXTENDED_MICRO_DEFS.filter((d) => d.category === group.id)
+                    return (
+                      <div key={group.id} className="border-t border-white/[0.08] pt-3.5 space-y-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[#8E8E8E]">
+                            {lang === 'en' ? group.labelEn : group.labelDe}
+                          </span>
+                          <span className="font-tech text-[10px] text-[#6E6E6E]">
+                            {items.length}
+                          </span>
+                        </div>
+
+                        <div className="space-y-2.5">
+                          {items.map((def) => {
+                            const currentVal = extendedMicroTotals[def.key] ?? 0
+                            const rawPct = Math.round((currentVal / def.target) * 100)
+                            const barPct = Math.min(100, rawPct)
+                            const isOpen = expandedMicroKey === def.key
+                            return (
+                              <div key={def.key} className="space-y-1">
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setExpandedMicroKey((prev) =>
+                                      prev === def.key ? null : def.key
+                                    )
+                                  }
+                                  aria-expanded={isOpen}
+                                  className="w-full text-left space-y-1 group"
+                                >
+                                  <div className="flex items-baseline justify-between gap-2 text-xs">
+                                    <span className="font-medium text-[#FFFFFF] inline-flex items-center gap-1 min-w-0 truncate">
+                                      <span className="truncate">
+                                        {lang === 'en' ? def.labelEn : def.labelDe}
+                                      </span>
+                                      <ChevronDown
+                                        className={`w-3 h-3 text-[#6E6E6E] shrink-0 transition-transform ${
+                                          isOpen ? 'rotate-180 text-[#FFFFFF]' : ''
+                                        }`}
+                                      />
+                                    </span>
+                                    <span className="font-tech text-[11px] text-[#CCCCCC] shrink-0">
+                                      {currentVal} / {def.target} {def.unit}{' '}
+                                      <span className="text-[#7D7D7D]">({rawPct} %)</span>
+                                    </span>
+                                  </div>
+                                  <div className="h-1.5 w-full rounded-full bg-white/[0.1] overflow-hidden">
+                                    <div
+                                      className="h-full bg-[#FFFFFF] transition-all duration-300"
+                                      style={{ width: `${barPct}%` }}
+                                    />
+                                  </div>
+                                </button>
+
+                                {isOpen && (
+                                  <div className="rounded-xl bg-[#0B0B0B] border border-white/[0.08] px-3 py-2 text-[11px] text-[#9E9E9E] space-y-1">
+                                    <div>
+                                      <span className="text-[#CCCCCC] font-semibold">
+                                        {tr('Funktion', 'Function')}:{' '}
+                                      </span>
+                                      {lang === 'en' ? def.functionEn : def.functionDe}
+                                    </div>
+                                    <div>
+                                      <span className="text-[#CCCCCC] font-semibold">
+                                        {tr('Vorkommen', 'Sources')}:{' '}
+                                      </span>
+                                      {lang === 'en' ? def.sourcesEn : def.sourcesDe}
+                                    </div>
+                                  </div>
+                                )}
+                              </div>
+                            )
+                          })}
+                        </div>
+                      </div>
+                    )
+                  })}
+
+                  <p className="text-[11px] text-[#6E6E6E] leading-relaxed border-t border-white/[0.08] pt-3">
+                    {tr(
+                      'Tippe auf einen Nährstoff für Funktion & Vorkommen. Aminosäuren werden bei fehlender Herstellerangabe aus deinem geloggten Protein geschätzt.',
+                      'Tap any nutrient for function & food sources. Amino acids are estimated from logged protein when not explicitly declared.'
+                    )}
+                  </p>
+                </div>
+              )}
+            </section>
+
+            {/* Fatty Acids Card (same progress-bar style as Micronutrients) */}
+            <section
+              aria-label={tr('Fettsäuren', 'Fatty acids')}
+              className="n-card p-4 space-y-3"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-[#8E8E8E]">
+                  {tr('Fettsäuren', 'Fatty acids')}
+                </span>
+                <span className="px-2.5 py-0.5 rounded-full bg-[#181818] border border-white/[0.12] font-tech text-[10px] text-[#CCCCCC]">
+                  {fattyAcidSummary.omega6To3Ratio !== null
+                    ? `O6:O3 ${fattyAcidSummary.omega6To3Ratio}:1 · ≤5:1`
+                    : 'O6:O3 ≤ 5:1'}
+                </span>
+              </div>
+
+              <div className="space-y-3">
+                {FATTY_ACID_DEFS.map((def) => {
+                  const currentVal = fattyAcidSummary.values[def.key] ?? 0
+                  const rawPct = Math.round((currentVal / def.target) * 100)
+                  const barPct = Math.min(100, rawPct)
+                  const isOpen = expandedMicroKey === def.key
+                  return (
+                    <div key={def.key} className="space-y-1">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setExpandedMicroKey((prev) => (prev === def.key ? null : def.key))
+                        }
+                        aria-expanded={isOpen}
+                        className="w-full text-left space-y-1"
+                      >
+                        <div className="flex items-baseline justify-between gap-2 text-xs">
+                          <span className="font-medium text-[#FFFFFF] inline-flex items-center gap-1 min-w-0 truncate">
+                            <span className="truncate">
+                              {lang === 'en' ? def.labelEn : def.labelDe}
+                            </span>
+                            <ChevronDown
+                              className={`w-3 h-3 text-[#6E6E6E] shrink-0 transition-transform ${
+                                isOpen ? 'rotate-180 text-[#FFFFFF]' : ''
+                              }`}
+                            />
+                          </span>
+                          <span className="font-tech text-[11px] text-[#CCCCCC] shrink-0">
+                            {currentVal} / {def.target} {def.unit}{' '}
+                            <span className="text-[#7D7D7D]">({rawPct} %)</span>
+                          </span>
+                        </div>
+                        <div className="h-1.5 w-full rounded-full bg-white/[0.1] overflow-hidden">
+                          <div
+                            className="h-full bg-[#FFFFFF] transition-all duration-300"
+                            style={{ width: `${barPct}%` }}
+                          />
+                        </div>
+                      </button>
+
+                      {isOpen && (
+                        <div className="rounded-xl bg-[#0B0B0B] border border-white/[0.08] px-3 py-2 text-[11px] text-[#9E9E9E] space-y-1">
+                          <div>
+                            <span className="text-[#CCCCCC] font-semibold">
+                              {tr('Richtwert', 'Target range')}:{' '}
+                            </span>
+                            {lang === 'en' ? def.rangeHintEn : def.rangeHintDe}
+                          </div>
+                          <div>
+                            <span className="text-[#CCCCCC] font-semibold">
+                              {tr('Funktion', 'Function')}:{' '}
+                            </span>
+                            {lang === 'en' ? def.functionEn : def.functionDe}
+                          </div>
+                          <div>
+                            <span className="text-[#CCCCCC] font-semibold">
+                              {tr('Vorkommen', 'Sources')}:{' '}
+                            </span>
+                            {lang === 'en' ? def.sourcesEn : def.sourcesDe}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )
+                })}
+              </div>
+
+              <div className="border-t border-white/[0.08] pt-2.5 flex items-center justify-between gap-2 text-[11px] text-[#8E8E8E]">
+                <span>{tr('Omega-6 : Omega-3 Verhältnis', 'Omega-6 : Omega-3 ratio')}</span>
+                <span className="font-tech text-[#CCCCCC]">
+                  {fattyAcidSummary.omega6To3Ratio !== null
+                    ? `${fattyAcidSummary.omega6To3Ratio} : 1 (${
+                        fattyAcidSummary.omega6To3Ratio <= 5
+                          ? tr('optimal ≤ 5:1', 'optimal ≤ 5:1')
+                          : tr('Ziel ≤ 5:1', 'target ≤ 5:1')
+                      })`
+                    : tr('Ziel ≤ 5:1', 'Target ≤ 5:1')}
+                </span>
+              </div>
+            </section>
+          </div>
         )}
 
         {/* Sub-View 3: TDEE & Weight Trend (Always-visible trend chart!) */}

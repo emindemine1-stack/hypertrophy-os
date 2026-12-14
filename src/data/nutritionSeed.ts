@@ -38,6 +38,7 @@ export const SEED_FOOD_ITEMS: FoodItem[] = [
       extended_micros: {
         vitamin_b3_mg: 13.7, vitamin_b5_mg: 1.0, vitamin_b6_mg: 0.6, choline_mg: 85,
         phosphorus_mg: 228, selenium_ug: 27.6, carnitine_mg: 3.9, taurine_mg: 18,
+        mufa_g: 1.2, pufa_g: 0.8, omega3_ala_g: 0.03, omega3_epa_dha_mg: 35, omega6_g: 0.6,
       },
       data_source: 'analytical', source_label: 'USDA Foundation Foods (CC0)',
     },
@@ -57,6 +58,7 @@ export const SEED_FOOD_ITEMS: FoodItem[] = [
         vitamin_b1_mg: 0.23, vitamin_b2_mg: 0.14, vitamin_b3_mg: 8.0, vitamin_b5_mg: 1.5,
         vitamin_b6_mg: 0.64, vitamin_e_mg: 1.1, choline_mg: 90, phosphorus_mg: 252,
         selenium_ug: 41.4, iodine_ug: 34, taurine_mg: 130,
+        mufa_g: 4.4, pufa_g: 4.4, omega3_ala_g: 0.15, omega3_epa_dha_mg: 1820, omega6_g: 1.1,
       },
       data_source: 'analytical', source_label: 'USDA Foundation Foods (CC0)',
     },
@@ -159,6 +161,7 @@ export const SEED_FOOD_ITEMS: FoodItem[] = [
         vitamin_b2_mg: 0.46, vitamin_b5_mg: 1.5, vitamin_h_ug: 20, vitamin_b9_ug: 47,
         choline_mg: 294, vitamin_e_mg: 1.05, calcium_mg: 56, phosphorus_mg: 198,
         selenium_ug: 30.7, iodine_ug: 49,
+        mufa_g: 3.7, pufa_g: 1.9, omega3_ala_g: 0.04, omega3_epa_dha_mg: 62, omega6_g: 1.5,
       },
       data_source: 'analytical', source_label: 'USDA Foundation Foods (CC0)',
     },

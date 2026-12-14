@@ -226,6 +226,21 @@ export async function lookupBarcodeOpenFoodFacts(
       extMicros.taurine_mg = 400
     }
 
+    // Fatty acids (OFF stores fat fractions in grams per 100g)
+    const putG = (key: ExtendedMicroKey, offKey: string, dec = 2) => {
+      const v = num(offKey)
+      if (v > 0) extMicros[key] = Number(v.toFixed(dec))
+    }
+    putG('mufa_g', 'monounsaturated-fat_100g', 1)
+    putG('pufa_g', 'polyunsaturated-fat_100g', 1)
+    const alaG = num('alpha-linolenic-acid_100g') || num('omega-3-fat_100g')
+    if (alaG > 0) extMicros.omega3_ala_g = Number(alaG.toFixed(2))
+    const epaDhaMg =
+      (num('eicosapentaenoic-acid_100g') + num('docosahexaenoic-acid_100g')) * 1000
+    if (epaDhaMg > 0) extMicros.omega3_epa_dha_mg = Math.round(epaDhaMg)
+    const o6G = num('linoleic-acid_100g') || num('omega-6-fat_100g')
+    if (o6G > 0) extMicros.omega6_g = Number(o6G.toFixed(1))
+
     const item: FoodItem = {
       id: `off_${barcode}`,
       name: p.product_name_de || p.product_name || `Produkt ${barcode}`,
@@ -369,6 +384,13 @@ export async function searchUsdaFoundationFoods(
       setIf('glutamic_acid_g', '515', 1, 2)
       setIf('glycine_g', '516', 1, 2)
       setIf('hydroxyproline_g', '521', 1, 2)
+      setIf('mufa_g', '645', 1, 1)
+      setIf('pufa_g', '646', 1, 1)
+      setIf('omega3_ala_g', '851', 1, 2)
+      const usdaEpaDhaMg = (getNut(fn, '629') + getNut(fn, '621')) * 1000
+      if (usdaEpaDhaMg > 0) ext.omega3_epa_dha_mg = Math.round(usdaEpaDhaMg)
+      const usdaOmega6G = getNut(fn, '675') || getNut(fn, '618')
+      if (usdaOmega6G > 0) ext.omega6_g = Number(usdaOmega6G.toFixed(1))
 
       return {
         id: `usda_${f.fdcId}`,

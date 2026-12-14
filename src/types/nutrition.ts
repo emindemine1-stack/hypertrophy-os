@@ -59,6 +59,12 @@ export type ExtendedMicroKey =
   | 'ornithine_mg'
   | 'taurine_mg'
   | 'tyrosine_g'
+  // Fettsäuren (MUFA, PUFA, Omega-3 ALA & EPA/DHA, Omega-6)
+  | 'mufa_g'
+  | 'pufa_g'
+  | 'omega3_ala_g'
+  | 'omega3_epa_dha_mg'
+  | 'omega6_g'
 
 export interface NutrientProfile {
   // Core Macros (always normalized per 100g on FoodItem, scaled on FoodLogEntry)
