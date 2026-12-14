@@ -1,9 +1,10 @@
-import { Check, Minus, Pill, Plus, Sparkles, Trash2, X } from 'lucide-react'
+import { AlertTriangle, Check, Minus, Pill, Plus, Sparkles, Trash2, X } from 'lucide-react'
 import { useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
-import type { MealSlot, NutrientProfile, ReviewFoodDraft, ServingUnit } from '../types/nutrition'
+import type { FoodItem, MealSlot, NutrientProfile, ReviewFoodDraft, ServingUnit } from '../types/nutrition'
 import { scaleNutrients } from '../utils/nutritionEngine'
 import { useVisualViewport } from '../utils/useVisualViewport'
+import { BarcodeQuickEntryModal } from './BarcodeQuickEntryModal'
 
 interface FoodReviewModalProps {
   title: string
@@ -12,6 +13,7 @@ interface FoodReviewModalProps {
   defaultMealSlot?: MealSlot
   onConfirm: (drafts: ReviewFoodDraft[], mealSlot: MealSlot) => void
   onClose: () => void
+  onItemFixed?: (item: FoodItem) => void
 }
 
 const SOURCE_LABELS: Record<string, string> = {
@@ -67,6 +69,7 @@ export function FoodReviewModal({
   defaultMealSlot = 'mittag',
   onConfirm,
   onClose,
+  onItemFixed,
 }: FoodReviewModalProps) {
   const { lang, tr } = useLanguage()
   const vp = useVisualViewport()
@@ -74,6 +77,7 @@ export function FoodReviewModal({
   const [mealSlot, setMealSlot] = useState<MealSlot>(defaultMealSlot)
   // Track per-draft whether user toggled to raw grams instead of countable serving unit
   const [gramModeMap, setGramModeMap] = useState<Record<string, boolean>>({})
+  const [fixingDraft, setFixingDraft] = useState<ReviewFoodDraft | null>(null)
 
   const MEAL_SLOTS: { id: MealSlot; label: string }[] = [
     { id: 'fruehstueck', label: tr('Frühstück', 'Breakfast') },
@@ -244,6 +248,30 @@ export function FoodReviewModal({
                     </button>
                   </div>
 
+                  {draft.needs_verification && (
+                    <div className="rounded-xl bg-[#D71921]/12 border border-[#D71921]/45 px-2.5 py-2 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <AlertTriangle className="w-3.5 h-3.5 text-[#D71921] shrink-0" />
+                        <span className="font-tech text-[11px] font-bold text-[#FFFFFF] truncate">
+                          {tr('Werte prüfen', 'Check Macros')}
+                          {typeof draft.expected_kcal === 'number' && (
+                            <span className="text-[#CCCCCC] font-normal">
+                              {' '}
+                              (≈ {draft.expected_kcal} kcal/100g)
+                            </span>
+                          )}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setFixingDraft(draft)}
+                        className="touch-btn px-2.5 py-1 rounded-full bg-[#D71921] text-[#FFFFFF] font-tech text-[10px] font-bold whitespace-nowrap shrink-0"
+                      >
+                        {tr('Korrigieren & lokal speichern', 'Fix & Save Locally')}
+                      </button>
+                    </div>
+                  )}
+
                   {draft.plausibility_note && (
                     <div className="rounded-xl bg-[#111111] border border-white/[0.12] px-2.5 py-1.5 text-[11px] text-[#CCCCCC]">
                       {draft.plausibility_note}
@@ -391,6 +419,26 @@ export function FoodReviewModal({
           </button>
         </div>
       </div>
+
+      {fixingDraft && (
+        <BarcodeQuickEntryModal
+          barcode={fixingDraft.food_item.barcode ?? ''}
+          initialItem={fixingDraft.food_item}
+          mode="fix"
+          onClose={() => setFixingDraft(null)}
+          onSaved={(savedItem) => {
+            updateDraft(fixingDraft.draft_id, (d) => ({
+              ...d,
+              food_item: savedItem,
+              grams: savedItem.default_grams,
+              needs_verification: false,
+              expected_kcal: undefined,
+            }))
+            onItemFixed?.(savedItem)
+            setFixingDraft(null)
+          }}
+        />
+      )}
     </div>
   )
 }

@@ -201,6 +201,8 @@ export interface ReviewFoodDraft {
   prep_alternatives?: PrepSauceAlternative[]
   selected_prep_id?: string
   plausibility_note?: string
+  needs_verification?: boolean
+  expected_kcal?: number
 }
 
 export interface OfflineContributionJob {

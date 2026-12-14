@@ -6,6 +6,7 @@ import {
   Copy,
   Download,
   Globe,
+  KeyRound,
   RefreshCw,
   RotateCcw,
   Scale,
@@ -29,6 +30,7 @@ import type {
   PersonalNutritionGoal,
   UserProfile,
 } from '../types/personal'
+import { getGeminiApiKey, setGeminiApiKey } from '../utils/foodWaterfall'
 import { calculateTrendWeight, shouldPauseCheckIn } from '../utils/personalEngine'
 import { playUiTick, useSoundEnabled } from '../utils/soundEngine'
 import { WeightTrendChart } from './WeightTrendChart'
@@ -78,6 +80,8 @@ export function PersonalTabView({
   const [contextOpen, setContextOpen] = useState(false)
   const [backfillOpen, setBackfillOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
+  const [geminiKey, setGeminiKeyState] = useState(() => getGeminiApiKey())
+  const [geminiSaved, setGeminiSaved] = useState(false)
   const importFileRef = useRef<HTMLInputElement | null>(null)
 
   const np = profile.nutrition_profile
@@ -1186,6 +1190,58 @@ export function PersonalTabView({
               }`}
             />
           </button>
+        </section>
+
+        {/* Optional Gemini API Key (Label OCR) */}
+        <section className="n-card p-4 space-y-2.5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
+                <KeyRound className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-sm font-bold text-[#FFFFFF]">
+                  {tr('Gemini API-Key (Label-OCR)', 'Gemini API Key (Label OCR)')}
+                </div>
+                <div className="text-xs text-[#8E8E8E]">
+                  {tr(
+                    'Optional · nur lokal gespeichert für Nährwert-Foto-Scan',
+                    'Optional · stored locally for nutrition label photo scan'
+                  )}
+                </div>
+              </div>
+            </div>
+            {geminiKey.trim() !== '' && (
+              <span className="font-tech text-[10px] px-2 py-0.5 rounded-full bg-white/[0.1] text-[#CCCCCC] shrink-0">
+                {tr('AKTIV', 'ACTIVE')}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              id="profile-gemini-api-key"
+              type="password"
+              value={geminiKey}
+              onChange={(e) => {
+                setGeminiKeyState(e.target.value)
+                setGeminiSaved(false)
+              }}
+              placeholder="AIza…"
+              autoComplete="off"
+              className="flex-1 min-w-0 h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] font-tech text-xs text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none focus:border-[#FFFFFF]"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                playUiTick()
+                setGeminiApiKey(geminiKey)
+                setGeminiSaved(true)
+              }}
+              className="touch-btn h-10 px-4 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold shrink-0"
+            >
+              {geminiSaved ? tr('Gespeichert', 'Saved') : tr('Speichern', 'Save')}
+            </button>
+          </div>
         </section>
 
         {/* Simple JSON Backup (Export / Import + Reset) */}

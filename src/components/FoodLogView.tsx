@@ -1,19 +1,22 @@
 import {
+  AlertTriangle,
   Camera,
   CheckCircle2,
   ChevronDown,
   Database,
+  Globe,
   MessageSquareText,
   Mic,
   Plus,
   RefreshCw,
   ScanBarcode,
   Scale,
+  Search,
   ShieldCheck,
   Sparkles,
   Trash2,
 } from 'lucide-react'
-import { lazy, Suspense, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import {
   computeDailyExtendedMicros,
   EXTENDED_MICRO_DEFS,
@@ -25,10 +28,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { translateMicroLabel } from '../i18n/translations'
 import {
   analyzeFoodPhoto,
-  createOffContributionJob,
-  lookupBarcodeOpenFoodFacts,
   parseNaturalFoodText,
-  parseNutritionLabelOcr,
   type PhotoDemoPreset,
 } from '../services/nutritionServices'
 import type {
@@ -40,8 +40,16 @@ import type {
   OfflineContributionJob,
   ReviewFoodDraft,
 } from '../types/nutrition'
+import {
+  ensureSeedLoaded,
+  lookupBarcode,
+  searchLocalFoods,
+  searchOnlineOpenFoodFacts,
+  type OnlineSearchHit,
+} from '../utils/foodWaterfall'
 import { scaleNutrients, sumDailyNutrients } from '../utils/nutritionEngine'
 import { playUiTick } from '../utils/soundEngine'
+import { BarcodeQuickEntryModal } from './BarcodeQuickEntryModal'
 import { FoodReviewModal } from './FoodReviewModal'
 import { WeightTrendChart } from './WeightTrendChart'
 
@@ -68,14 +76,6 @@ interface FoodLogViewProps {
 type InputTab = 'nlp' | 'barcode' | 'photo'
 type SubSection = 'diary' | 'micros' | 'tdee'
 
-const SAMPLE_OCR_TEXT = `Nährwerte pro 100 g
-Brennwert: 1620 kJ / 385 kcal
-Fett: 11,5 g
-Kohlenhydrate: 46,0 g
-Ballaststoffe: 7,5 g
-Eiweiß: 24,0 g
-Salz: 1,1 g`
-
 export function FoodLogView({
   nutrition,
   checkInPauseNote,
@@ -84,7 +84,6 @@ export function FoodLogView({
   onLogDailyWeight,
   onRunWeeklyCheckIn,
   onChangeGoal,
-  onQueueOffContribution,
   onNotify,
 }: FoodLogViewProps) {
   const { lang, tr, locale } = useLanguage()
@@ -94,14 +93,16 @@ export function FoodLogView({
 
   const [nlpText, setNlpText] = useState('')
   const [listening, setListening] = useState(false)
+  const [seedReady, setSeedReady] = useState(false)
+  const [onlineHits, setOnlineHits] = useState<OnlineSearchHit[]>([])
+  const [onlineSearchBusy, setOnlineSearchBusy] = useState(false)
+  const [onlineSearchedQuery, setOnlineSearchedQuery] = useState<string | null>(null)
 
   const [scannerOpen, setScannerOpen] = useState(false)
   const [barcodeInput, setBarcodeInput] = useState('')
   const [barcodeBusy, setBarcodeBusy] = useState(false)
   const [barcodeNote, setBarcodeNote] = useState<string | null>(null)
-  const [ocrFallbackOpen, setOcrFallbackOpen] = useState(false)
-  const [ocrProductName, setOcrProductName] = useState('')
-  const [ocrRawText, setOcrRawText] = useState(SAMPLE_OCR_TEXT)
+  const [quickEntryBarcode, setQuickEntryBarcode] = useState<string | null>(null)
 
   const photoInputRef = useRef<HTMLInputElement | null>(null)
   const [photoBusy, setPhotoBusy] = useState(false)
@@ -113,6 +114,17 @@ export function FoodLogView({
     defaultSlot?: MealSlot
     nlpEtag?: string
   } | null>(null)
+
+  // Lazy-load local DE food seed once at runtime and cache in memory
+  useEffect(() => {
+    let mounted = true
+    void ensureSeedLoaded().then(() => {
+      if (mounted) setSeedReady(true)
+    })
+    return () => {
+      mounted = false
+    }
+  }, [])
 
   const latestWeight = nutrition.weight_logs[nutrition.weight_logs.length - 1]
   const [weightInput, setWeightInput] = useState(
@@ -148,6 +160,12 @@ export function FoodLogView({
     return Array.from(map.values())
   }, [nutrition.food_cache])
 
+  // Instant 0 ms offline search across custom foods, user history (frequency-ranked), and DE seed
+  const localSearchHits = useMemo(() => {
+    if (nlpText.trim().length < 2) return []
+    return searchLocalFoods(nlpText, seedReady ? 25 : 25, mergedCatalog, nutrition.food_logs)
+  }, [nlpText, mergedCatalog, nutrition.food_logs, seedReady])
+
   const kcalDiff = dailyTotals.kcal - exp.target_kcal
   const kcalPct = Math.min(100, Math.round((dailyTotals.kcal / Math.max(1, exp.target_kcal)) * 100))
 
@@ -161,18 +179,57 @@ export function FoodLogView({
     [nutrition.weight_logs]
   )
 
+  const handleOnlineSearch = async (overrideQuery?: string) => {
+    const query = (overrideQuery ?? nlpText).trim()
+    if (query.length < 2) return
+    setOnlineSearchBusy(true)
+    setOnlineSearchedQuery(query)
+    const hits = await searchOnlineOpenFoodFacts(query, 15)
+    setOnlineHits(hits)
+    setOnlineSearchBusy(false)
+  }
+
+  const handleSelectSearchItem = (
+    item: FoodItem,
+    subtitle: string,
+    needsVerification = false,
+    expectedKcal?: number
+  ) => {
+    playUiTick()
+    setReviewState({
+      title: item.name,
+      subtitle,
+      drafts: [
+        {
+          draft_id: `draft_srch_${Date.now().toString(36)}`,
+          food_item: item,
+          grams: item.default_grams,
+          confidence: 100,
+          input_mode: 'preset',
+          needs_verification: needsVerification,
+          expected_kcal: expectedKcal,
+        },
+      ],
+    })
+  }
+
   const handleRunNlp = (overrideText?: string) => {
     const query = (overrideText ?? nlpText).trim()
     if (!query) return
     const res = parseNaturalFoodText(query, mergedCatalog, nutrition.nlp_cache)
-    setReviewState({
-      title: tr('Freitext-Analyse', 'Text analysis'),
-      subtitle: res.cacheHit
-        ? `${tr('Cache-Treffer', 'Cache hit')} (${res.etag})`
-        : `${res.items.length} ${tr('Zutaten erkannt', 'items detected')}`,
-      drafts: res.items,
-      nlpEtag: res.etag,
-    })
+    if (res.items.length > 0) {
+      setReviewState({
+        title: tr('Freitext-Analyse', 'Text analysis'),
+        subtitle: res.cacheHit
+          ? `${tr('Cache-Treffer', 'Cache hit')} (${res.etag})`
+          : `${res.items.length} ${tr('Zutaten erkannt', 'items detected')}`,
+        drafts: res.items,
+        nlpEtag: res.etag,
+      })
+    } else {
+      // Explicit Enter fallback -> Online Open Food Facts search
+      void handleOnlineSearch(query)
+    }
   }
 
   const handleVoiceCapture = () => {
@@ -225,15 +282,23 @@ export function FoodLogView({
     setBarcodeInput(code)
     setBarcodeBusy(true)
     setBarcodeNote(null)
-    const res = await lookupBarcodeOpenFoodFacts(code, nutrition.food_cache)
+    const res = await lookupBarcode(code, mergedCatalog)
     setBarcodeBusy(false)
-    setBarcodeNote(res.message)
 
-    if (res.item) {
-      setOcrFallbackOpen(false)
+    if (res.found && res.item) {
+      const stageNote =
+        res.stage === '0a_custom'
+          ? tr('Eigener Eintrag (0 ms, offline)', 'Custom entry (0 ms, offline)')
+          : res.stage === '0b_history'
+            ? tr('Verlauf-Treffer (0 ms, offline)', 'History hit (0 ms, offline)')
+            : res.stage === '0b_seed'
+              ? tr('DE-Seed Treffer (0 ms, offline)', 'DE Seed hit (0 ms, offline)')
+              : tr('Open Food Facts (API)', 'Open Food Facts (API)')
+
+      setBarcodeNote(stageNote)
       setReviewState({
         title: res.item.name,
-        subtitle: res.message,
+        subtitle: stageNote,
         drafts: [
           {
             draft_id: `draft_bc_${Date.now().toString(36)}`,
@@ -241,36 +306,20 @@ export function FoodLogView({
             grams: res.item.default_grams,
             confidence: 100,
             input_mode: 'barcode',
+            needs_verification: res.needsVerification,
+            expected_kcal: res.expectedKcal,
           },
         ],
       })
     } else {
-      setOcrFallbackOpen(true)
-      setOcrProductName(`${tr('Unbekanntes Produkt', 'Unknown product')} (${code})`)
-    }
-  }
-
-  const handleRunLabelOcr = (queueForOff: boolean) => {
-    const parsed = parseNutritionLabelOcr(
-      ocrProductName,
-      ocrRawText,
-      barcodeInput.trim() || undefined
-    )
-    if (queueForOff && barcodeInput.trim()) {
-      onQueueOffContribution(
-        createOffContributionJob(
-          barcodeInput.trim(),
-          parsed.draft.food_item.name,
-          parsed.draft.food_item.nutrients_per_100g
+      setBarcodeNote(
+        tr(
+          `Barcode ${res.code || code} nicht gefunden — Schnelleingabe geöffnet.`,
+          `Barcode ${res.code || code} not found — quick entry opened.`
         )
       )
+      setQuickEntryBarcode(res.code || code)
     }
-    setOcrFallbackOpen(false)
-    setReviewState({
-      title: tr('Label-OCR Prüfung', 'Label OCR check'),
-      subtitle: parsed.plausibility_message,
-      drafts: [parsed.draft],
-    })
   }
 
   const handlePhotoPreset = (preset: PhotoDemoPreset, label: string) => {
@@ -456,13 +505,17 @@ export function FoodLogView({
                   id="food-nlp-input"
                   type="text"
                   value={nlpText}
-                  onChange={(e) => setNlpText(e.target.value)}
+                  onChange={(e) => {
+                    setNlpText(e.target.value)
+                    setOnlineHits([])
+                    setOnlineSearchedQuery(null)
+                  }}
                   onKeyDown={(e) => {
                     if (e.key === 'Enter') handleRunNlp()
                   }}
                   placeholder={tr(
-                    'z. B. 250g Magerquark mit Banane…',
-                    'e.g. 250g low-fat quark with banana…'
+                    'Suchen (Offline-Seed) oder z. B. 250g Magerquark…',
+                    'Search (offline seed) or e.g. 250g quark…'
                   )}
                   className="flex-1 min-w-0 w-full h-10 px-3.5 rounded-full bg-[#000000] border border-white/[0.16] text-xs text-[#FFFFFF] placeholder:text-[#666666] focus:outline-none focus:border-[#FFFFFF]"
                 />
@@ -488,25 +541,184 @@ export function FoodLogView({
                   {tr('Hinzufügen', 'Add')}
                 </button>
               </div>
-              <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
-                {[
-                  'Flatwhite mit Sandwich (2 Scheiben Toastbrot, 1 Scheibe Gouda)',
-                  '250g Magerquark mit 1 Banane und 50g Haferflocken',
-                  '3 Eier mit 2 Scheiben Toastbrot',
-                ].map((example) => (
-                  <button
-                    key={example}
-                    type="button"
-                    onClick={() => {
-                      setNlpText(example)
-                      handleRunNlp(example)
-                    }}
-                    className="touch-btn px-2.5 py-1 rounded-full bg-[#181818] border border-white/[0.1] text-[11px] text-[#B5B5B5] whitespace-nowrap"
-                  >
-                    „{example.slice(0, 32)}…“
-                  </button>
-                ))}
-              </div>
+
+              {/* Instant Offline Search Results + Explicit Online OFF Search Trigger */}
+              {nlpText.trim().length >= 2 && (
+                <div className="n-card-soft p-2.5 space-y-2 animate-pop">
+                  <div className="flex items-center justify-between gap-2 px-1">
+                    <span className="font-tech text-[10px] tracking-[0.12em] text-[#8E8E8E] uppercase flex items-center gap-1">
+                      <Search className="w-3 h-3" />
+                      <span>
+                        {tr('LOKALE TREFFER', 'OFFLINE MATCHES')} ({localSearchHits.length})
+                      </span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={onlineSearchBusy}
+                      onClick={() => void handleOnlineSearch()}
+                      className="touch-btn px-2.5 py-1 rounded-full bg-[#1C1C1C] border border-white/[0.16] font-tech text-[10px] font-bold text-[#FFFFFF] flex items-center gap-1"
+                    >
+                      <Globe className="w-3 h-3" />
+                      <span>
+                        {onlineSearchBusy
+                          ? tr('SUCHE…', 'SEARCHING…')
+                          : tr('Online suchen', 'Search Online')}
+                      </span>
+                    </button>
+                  </div>
+
+                  {localSearchHits.length > 0 && (
+                    <div className="max-h-56 overflow-y-auto space-y-1 pr-0.5">
+                      {localSearchHits.map((hit) => (
+                        <button
+                          key={`${hit.source}_${hit.item.id}`}
+                          type="button"
+                          onClick={() =>
+                            handleSelectSearchItem(
+                              hit.item,
+                              hit.source === 'custom'
+                                ? tr('Eigener Eintrag (0 ms)', 'Custom local (0 ms)')
+                                : hit.source === 'history'
+                                  ? tr('Verlauf (0 ms)', 'History (0 ms)')
+                                  : tr('DE-Seed (Offline)', 'DE Seed (Offline)')
+                            )
+                          }
+                          className="touch-btn w-full text-left px-2.5 py-2 rounded-xl bg-[#0C0C0C] hover:bg-[#161616] border border-white/[0.08] flex items-center justify-between gap-2"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-semibold text-[#FFFFFF] truncate">
+                                {hit.item.name}
+                              </span>
+                              <span className="font-tech text-[9px] px-1.5 py-0.5 rounded bg-white/[0.08] text-[#9E9E9E] shrink-0 uppercase">
+                                {hit.source === 'custom'
+                                  ? 'CUSTOM'
+                                  : hit.source === 'history'
+                                    ? 'HISTORY'
+                                    : 'DE'}
+                              </span>
+                            </div>
+                            {hit.item.brand && (
+                              <div className="text-[10px] text-[#7D7D7D] truncate">
+                                {hit.item.brand}
+                              </div>
+                            )}
+                          </div>
+                          <div className="text-right font-tech text-[10px] text-[#CCCCCC] shrink-0">
+                            <div className="font-bold text-[#FFFFFF]">
+                              {hit.item.nutrients_per_100g.kcal} kcal
+                            </div>
+                            <div className="text-[#8E8E8E]">
+                              P{hit.item.nutrients_per_100g.protein_g} · C
+                              {hit.item.nutrients_per_100g.carbs_g} · F
+                              {hit.item.nutrients_per_100g.fat_g}
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  )}
+
+                  {localSearchHits.length === 0 && !onlineSearchedQuery && (
+                    <div className="px-1 py-1.5 text-[11px] text-[#8E8E8E]">
+                      {tr(
+                        'Kein Offline-Treffer — tippe auf „Online suchen“ oder Enter für Open Food Facts.',
+                        'No offline match — tap "Search Online" or press Enter for Open Food Facts.'
+                      )}
+                    </div>
+                  )}
+
+                  {/* Explicit Online Open Food Facts Results */}
+                  {onlineSearchedQuery && (
+                    <div className="pt-2 border-t border-dashed border-white/[0.12] space-y-1.5">
+                      <div className="font-tech text-[10px] tracking-[0.12em] text-[#8E8E8E] uppercase px-1">
+                        OPEN FOOD FACTS ({onlineHits.length})
+                      </div>
+                      {onlineSearchBusy ? (
+                        <div className="px-1 py-2 font-tech text-[11px] text-[#9E9E9E]">
+                          {tr('Lade Online-Ergebnisse…', 'Loading online results…')}
+                        </div>
+                      ) : onlineHits.length === 0 ? (
+                        <div className="px-1 py-1.5 text-[11px] text-[#7D7D7D]">
+                          {tr(
+                            'Keine Online-Treffer auf Open Food Facts gefunden.',
+                            'No online matches found on Open Food Facts.'
+                          )}
+                        </div>
+                      ) : (
+                        <div className="max-h-56 overflow-y-auto space-y-1 pr-0.5">
+                          {onlineHits.map((hit) => (
+                            <button
+                              key={`off_${hit.item.id}`}
+                              type="button"
+                              onClick={() =>
+                                handleSelectSearchItem(
+                                  hit.item,
+                                  'Open Food Facts (Online)',
+                                  hit.needsVerification,
+                                  hit.expectedKcal
+                                )
+                              }
+                              className="touch-btn w-full text-left px-2.5 py-2 rounded-xl bg-[#0C0C0C] hover:bg-[#161616] border border-white/[0.08] flex items-center justify-between gap-2"
+                            >
+                              <div className="min-w-0 flex-1">
+                                <div className="flex items-center gap-1.5">
+                                  <span className="text-xs font-semibold text-[#FFFFFF] truncate">
+                                    {hit.item.name}
+                                  </span>
+                                  {hit.needsVerification && (
+                                    <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-[#D71921]/20 border border-[#D71921]/50 font-tech text-[9px] font-bold text-[#FFFFFF] shrink-0">
+                                      <AlertTriangle className="w-2.5 h-2.5 text-[#D71921]" />
+                                      <span>{tr('Prüfen', 'Check')}</span>
+                                    </span>
+                                  )}
+                                </div>
+                                {hit.item.brand && (
+                                  <div className="text-[10px] text-[#7D7D7D] truncate">
+                                    {hit.item.brand}
+                                  </div>
+                                )}
+                              </div>
+                              <div className="text-right font-tech text-[10px] text-[#CCCCCC] shrink-0">
+                                <div className="font-bold text-[#FFFFFF]">
+                                  {hit.item.nutrients_per_100g.kcal} kcal
+                                </div>
+                                <div className="text-[#8E8E8E]">
+                                  P{hit.item.nutrients_per_100g.protein_g} · C
+                                  {hit.item.nutrients_per_100g.carbs_g} · F
+                                  {hit.item.nutrients_per_100g.fat_g}
+                                </div>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {nlpText.trim().length < 2 && (
+                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                  {[
+                    'Flatwhite mit Sandwich (2 Scheiben Toastbrot, 1 Scheibe Gouda)',
+                    '250g Magerquark mit 1 Banane und 50g Haferflocken',
+                    '3 Eier mit 2 Scheiben Toastbrot',
+                  ].map((example) => (
+                    <button
+                      key={example}
+                      type="button"
+                      onClick={() => {
+                        setNlpText(example)
+                        handleRunNlp(example)
+                      }}
+                      className="touch-btn px-2.5 py-1 rounded-full bg-[#181818] border border-white/[0.1] text-[11px] text-[#B5B5B5] whitespace-nowrap"
+                    >
+                      „{example.slice(0, 32)}…“
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -553,7 +765,7 @@ export function FoodLogView({
                 {[
                   { code: '4008400404127', label: tr('Magerquark', 'Quark') },
                   { code: '4260123456789', label: 'Whey Isolate' },
-                  { code: '4009999000001', label: tr('Unbekannt → OCR', 'Unknown → OCR') },
+                  { code: '4009999000001', label: tr('Unbekannt → Neu', 'Unknown → New') },
                 ].map((b) => (
                   <button
                     key={b.code}
@@ -566,44 +778,7 @@ export function FoodLogView({
                 ))}
               </div>
 
-              {barcodeNote && <div className="text-xs text-[#9E9E9E]">{barcodeNote}</div>}
-
-              {ocrFallbackOpen && (
-                <div className="n-card-soft p-3 space-y-2.5 animate-pop">
-                  <div className="text-xs font-bold text-[#FFFFFF]">
-                    {tr('Nährwerttabelle erfassen (OCR-Fallback)', 'Scan nutrition label (OCR)')}
-                  </div>
-                  <input
-                    type="text"
-                    value={ocrProductName}
-                    onChange={(e) => setOcrProductName(e.target.value)}
-                    placeholder={tr('Produktname', 'Product name')}
-                    className="w-full h-9 px-3 rounded-full bg-[#000000] border border-white/[0.14] text-xs text-[#FFFFFF] focus:outline-none"
-                  />
-                  <textarea
-                    rows={5}
-                    value={ocrRawText}
-                    onChange={(e) => setOcrRawText(e.target.value)}
-                    className="w-full p-2.5 rounded-2xl bg-[#000000] border border-white/[0.14] font-tech text-[11px] text-[#CCCCCC] focus:outline-none resize-none"
-                  />
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => handleRunLabelOcr(false)}
-                      className="touch-btn h-10 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold"
-                    >
-                      {tr('Prüfen', 'Parse')}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleRunLabelOcr(true)}
-                      className="touch-btn h-10 rounded-full bg-[#1C1C1C] border border-white/[0.15] text-[#FFFFFF] text-xs font-semibold"
-                    >
-                      {tr('Prüfen + OFF-Queue', 'Parse + OFF queue')}
-                    </button>
-                  </div>
-                </div>
-              )}
+              {barcodeNote && <div className="font-tech text-[11px] text-[#9E9E9E]">{barcodeNote}</div>}
             </div>
           )}
 
@@ -1177,7 +1352,45 @@ export function FoodLogView({
           initialDrafts={reviewState.drafts}
           defaultMealSlot={reviewState.defaultSlot}
           onConfirm={handleConfirmReview}
+          onItemFixed={() =>
+            onNotify(
+              tr(
+                'Korrigierte Makros lokal gespeichert (0 ms)',
+                'Corrected macros saved locally (0 ms)'
+              )
+            )
+          }
           onClose={() => setReviewState(null)}
+        />
+      )}
+
+      {quickEntryBarcode !== null && (
+        <BarcodeQuickEntryModal
+          barcode={quickEntryBarcode}
+          mode="new"
+          onClose={() => setQuickEntryBarcode(null)}
+          onSaved={(savedItem) => {
+            setQuickEntryBarcode(null)
+            onNotify(
+              tr(
+                'Lokal gespeichert — künftige Scans lösen in 0 ms auf.',
+                'Saved locally — future scans resolve in 0 ms.'
+              )
+            )
+            setReviewState({
+              title: savedItem.name,
+              subtitle: tr('Eigener Eintrag (0 ms, offline)', 'Custom entry (0 ms, offline)'),
+              drafts: [
+                {
+                  draft_id: `draft_custom_${Date.now().toString(36)}`,
+                  food_item: savedItem,
+                  grams: savedItem.default_grams,
+                  confidence: 100,
+                  input_mode: 'barcode',
+                },
+              ],
+            })
+          }}
         />
       )}
     </div>
