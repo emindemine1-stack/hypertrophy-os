@@ -1,0 +1,48 @@
+# HYPERTROPHY (HYPERTROPHY OS)
+
+> Minimalist, mobile-first Gym, Hypertrophy, Food, Micronutrient & Fatty-Acid Tracking PWA (Nothing-OS dark aesthetic).
+> Live App: https://emindemine1-stack.github.io/hypertrophy-os/
+> Source Code (Public GitHub): https://github.com/emindemine1-stack/hypertrophy-os
+
+## Overview & Architecture
+- **Tech Stack:** React 19, TypeScript, Vite 8, Tailwind CSS v4, lucide-react, `@zxing/browser` (live camera barcode scanner), IndexedDB (`src/utils/storage.ts`), Network-First Service Worker (`public/sw.js`).
+- **Privacy & Storage:** 100% local-first on the user's device (IndexedDB + localStorage for language). No backend database or user accounts. Each user starts with a clean slate (2-step onboarding: Basic Stats + Nutrition Goal).
+- **Languages:** English (default) & German (`EN / DE` toggle in onboarding & Profile tab).
+- **Navigation:** 4 bottom tabs — `Workout`, `Food`, `Volume`, `Profile`.
+
+## 1. Workout Tab (`src/components/WorkoutView.tsx`)
+- Fully manual, user-defined training splits and training days (create, rename, reorder, delete).
+- Add exercises per day with name, primary muscle group, target sets, target rep range, and rest duration.
+- Compact single-row active set logging: `Set # | Previous | KG (+/-) | REPS (+/-) | Complete ✓`, optional exercise notes, exercise swap, `+ Add set`, and automatic floating rest timer (`src/components/FloatingRestTimer.tsx`).
+
+## 2. Food Tab (`src/components/FoodLogView.tsx`)
+- **Non-shaming Macro Dashboard:** Daily kcal, Protein, Carbs, Fat (no red warning states for overshoots; protects fat minimum first and protein second at low calorie budgets).
+- **3 Input Modes → 1-Tap Review (`src/components/FoodReviewModal.tsx`):**
+  1. Free-text / Voice NLP logging (`src/services/nutritionServices.ts`)
+  2. Live Camera Barcode Scanner (`src/components/CameraBarcodeScannerModal.tsx`, `@zxing/browser`) + Open Food Facts v2/v3 lookup + 3-stage Label-OCR fallback
+  3. Hybrid Photo Analysis presets with editable grams and sauce/prep alternatives
+- **4 Sub-Tabs:**
+  - **Diary:** Logged meals, daily totals, offline contribution queue.
+  - **Micros:**
+    - Default 10 core nutrients: Caffeine (with 3-tier Energy Drink / Coffee / Cola / Mate detection), Fiber, Potassium, Sodium, Magnesium, Iron, Zinc, Vitamin D, Vitamin B12, Vitamin C.
+    - **`All` / `Alle` toggle:** Expands 46 additional micronutrients (`src/data/extendedMicros.ts`) grouped into Additional Vitamins (13), Additional Minerals (11), Essential Amino Acids (9), and Non-essential Amino Acids (13), with tap-to-view function & food sources.
+    - **Fatty Acids card (`src/data/fattyAcids.ts`):** Monounsaturated (MUFA, ~25–35 g/day), Polyunsaturated (PUFA, ~15–25 g/day), Omega-3 ALA (min. ~1.5 g/day), Omega-3 EPA/DHA (~250 mg/day), Omega-6, and live `Omega-6 : Omega-3` ratio (target ≤ 5:1).
+  - **TDEE & Trend:** EWMA smoothed weight trend chart (`src/components/WeightTrendChart.tsx`), adaptive TDEE (MacroFactor-style after ≥14 days), adherence-neutral weekly check-ins.
+  - **Calculator:** Integrated BMR/TDEE & macro calculator with plateau adjustment.
+
+## 3. Volume Tab (`src/components/VolumeOverviewView.tsx`)
+- Automatic weekly Working Sets per muscle group (direct + indirect sets) calculated from logged workouts and templates.
+- Monthly Training Calendar (Mon–Sun) highlighting trained days with tap-for-day workout details.
+
+## 4. Profile Tab (`src/components/PersonalTabView.tsx`)
+- Energy, Goal & Weight Hub: daily scale weigh-in, EWMA trend line, 4/8/12-week weight & calorie forecast with custom target weight ETA and 3 clickable calorie scenarios, Coached vs Collaborative mode, NEAT activity level, context flags (creatine/diet break/pause check-ins), Habits Backfill.
+- Language switcher (`EN / DE`).
+- Backup & Data: 1-Tap **Copy for AI / Gemini** summary, JSON Backup Export/Import, and Tabula Rasa reset.
+
+## Key Source Files
+- `src/App.tsx` — Root state, IndexedDB persistence, onboarding gate
+- `src/types/hypertrophy.ts`, `src/types/nutrition.ts`, `src/types/personal.ts` — Core schemas
+- `src/utils/nutritionEngine.ts` — Scaling, EWMA weight trend, adaptive TDEE, protected macros
+- `src/services/nutritionServices.ts` — Open Food Facts, USDA FoodData Central, OCR, NLP, photo parser
+- `src/data/extendedMicros.ts` — 46 extended vitamins, minerals & amino acids
+- `src/data/fattyAcids.ts` — MUFA, PUFA, Omega-3 (ALA & EPA/DHA), Omega-6 & O6:O3 ratio engine

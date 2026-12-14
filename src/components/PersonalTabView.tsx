@@ -2,6 +2,7 @@ import {
   Calendar,
   ChevronDown,
   ChevronUp,
+  Copy,
   Download,
   Globe,
   RefreshCw,
@@ -38,6 +39,7 @@ interface PersonalTabViewProps {
   onUpdateBaselineActivity: (neat: DailyNeatLevel, freqPerWeek: number) => void
   onUpdateContextFlags: (patch: Partial<NutritionContextFlags>) => void
   onApplyHabitsBackfill: (days: number, startKg: number, endKg: number, avgKcal: number) => void
+  onCopyAiSummary: () => void
   onExportBackup: () => void
   onImportBackup: (rawJson: string) => void
   onResetTabulaRasa: () => void
@@ -52,6 +54,7 @@ export function PersonalTabView({
   onUpdateBaselineActivity,
   onUpdateContextFlags,
   onApplyHabitsBackfill,
+  onCopyAiSummary,
   onExportBackup,
   onImportBackup,
   onResetTabulaRasa,
@@ -899,6 +902,15 @@ export function PersonalTabView({
               )}
             </p>
           </div>
+
+          <button
+            type="button"
+            onClick={onCopyAiSummary}
+            className="touch-btn w-full h-11 rounded-full bg-[#181818] border border-white/[0.16] text-[#FFFFFF] text-xs font-semibold flex items-center justify-center gap-1.5"
+          >
+            <Copy className="w-3.5 h-3.5" />
+            <span>{tr('Für Gemini / KI kopieren', 'Copy summary for Gemini / AI')}</span>
+          </button>
 
           <div className="grid grid-cols-2 gap-2">
             <button

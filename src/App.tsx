@@ -47,6 +47,7 @@ import type {
   NutritionContextFlags,
   PersonalNutritionGoal,
 } from './types/personal'
+import { buildAiCoachSummary } from './utils/aiSummaryExport'
 import { playDigitalBlip, unlockAudio, vibrateDevice } from './utils/audioFeedback'
 import { formatInputWeight, parseDecimal } from './utils/hypertrophyEngine'
 import {
@@ -1411,6 +1412,33 @@ export function App() {
               onUpdateBaselineActivity={handleUpdateBaselineActivity}
               onUpdateContextFlags={handleUpdateContextFlags}
               onApplyHabitsBackfill={handleApplyHabitsBackfill}
+              onCopyAiSummary={() => {
+                const summary = buildAiCoachSummary(store)
+                if (navigator.clipboard?.writeText) {
+                  navigator.clipboard
+                    .writeText(summary)
+                    .then(() =>
+                      showToast(
+                        tr('Für Gemini kopiert — einfach einfügen', 'Copied for Gemini — ready to paste')
+                      )
+                    )
+                    .catch(() => {
+                      showToast(tr('Kopieren fehlgeschlagen', 'Copy failed'))
+                    })
+                } else {
+                  const ta = document.createElement('textarea')
+                  ta.value = summary
+                  ta.style.position = 'fixed'
+                  ta.style.opacity = '0'
+                  document.body.appendChild(ta)
+                  ta.select()
+                  document.execCommand('copy')
+                  document.body.removeChild(ta)
+                  showToast(
+                    tr('Für Gemini kopiert — einfach einfügen', 'Copied for Gemini — ready to paste')
+                  )
+                }
+              }}
               onExportBackup={() => {
                 exportStateJson(store)
                 showToast(tr('Backup exportiert', 'Backup exported'))

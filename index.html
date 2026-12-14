@@ -17,6 +17,7 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="HYPERTROPHY" />
     <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="alternate" type="text/plain" href="./llms.txt" title="HYPERTROPHY App Overview for AI Assistants" />
     <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
     <link rel="icon" type="image/png" sizes="192x192" href="./icon-192.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -28,6 +29,23 @@
   </head>
   <body class="bg-[#000000] text-[#FFFFFF] antialiased selection:bg-[#D71921] selection:text-[#FFFFFF]">
     <div id="root"></div>
+    <noscript>
+      <main style="max-width:680px;margin:0 auto;padding:24px;font-family:sans-serif;line-height:1.5">
+        <h1>HYPERTROPHY — Mobile-First Gym, Food &amp; Micronutrient Tracker PWA</h1>
+        <p>
+          HYPERTROPHY is a local-first React/TypeScript/Tailwind PWA stored 100% locally on the user's device (IndexedDB).
+          Full plain-text specification: <a href="./llms.txt">llms.txt</a> · Source code:
+          <a href="https://github.com/emindemine1-stack/hypertrophy-os">github.com/emindemine1-stack/hypertrophy-os</a>.
+        </p>
+        <h2>4 Main Tabs</h2>
+        <ul>
+          <li><strong>Workout:</strong> Fully manual custom splits &amp; training days, compact single-row set logging (KG, Reps, Previous, Check), exercise notes/swap, floating rest timer.</li>
+          <li><strong>Food:</strong> Non-shaming macro dashboard (kcal, protein, carbs, fat), free-text/voice NLP, live camera barcode scanner (Open Food Facts + Label-OCR fallback), photo analysis, 4 sub-tabs: Diary, Micros (10 core micros incl. Caffeine + expandable "All" toggle with 46 additional vitamins, minerals, essential &amp; non-essential amino acids + Fatty Acids card with MUFA, PUFA, Omega-3 ALA &amp; EPA/DHA, Omega-6 &amp; O6:O3 ratio), TDEE &amp; EWMA Weight Trend, and Macro Calculator.</li>
+          <li><strong>Volume:</strong> Weekly direct &amp; indirect working sets per muscle group + Monthly Training Calendar.</li>
+          <li><strong>Profile:</strong> Energy/Goal/Weight Hub with EWMA trend chart, 4/8/12-week weight &amp; calorie forecast, Coached/Collaborative modes, EN/DE language toggle, 1-Tap Copy for AI summary, and JSON Backup Export/Import.</li>
+        </ul>
+      </main>
+    </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
