@@ -12,14 +12,17 @@ import type { NutritionContextFlags } from '../types/personal'
 import { vibrateDevice } from '../utils/audioFeedback'
 import { computeWeekMetrics, getMondayOfWeek } from '../utils/avatarEngine'
 
-const CUTE_REACTIONS: { de: string; en: string }[] = [
-  { de: 'fieps! ♥', en: 'eep! ♥' },
-  { de: 'boop! ✦', en: 'boop! ✦' },
-  { de: 'schnurr… ♥', en: 'purr… ♥' },
-  { de: 'noch ’ne Banane?', en: 'more bananas?' },
-  { de: 'stolz auf dich ♥', en: 'proud of you ♥' },
-  { de: 'bereit fürs Gym!', en: 'ready to lift!' },
-  { de: 'weiter so! ✦', en: 'let’s grow! ✦' },
+const TAP_ESCALATION_STAGES: readonly [string, string][] = [
+  ["Yay! Let's grow.", "Let's grow!"],
+  ['Yo! Ready to lift?', 'Feeling pumped today?'],
+  ['Hehe, that tickles.', 'Hehe, okay, that tickles.'],
+  ['Eep! Watch the pixels.', 'Alright, alright, hands off.'],
+  ['Haha, okay—go train.', "Tapping me doesn't count as cardio."],
+  ["Hey. That's enough.", "Bro, I'm trying to recover here."],
+  ['Seriously, leave me alone.', 'Leave me alone, man.'],
+  ['Enough, enough, enough!', 'Enough! Enough! Enough!'],
+  ['Move your ass to the gym.', 'Close the app and move your ass to the gym.'],
+  ['*silent judgment*', "I'm deducting 10 points."],
 ]
 
 interface LevelSceneFx {
@@ -136,7 +139,7 @@ export function AvatarView({
   const [sharing, setSharing] = useState(false)
   const [nowMs] = useState(() => Date.now())
   const [isBooping, setIsBooping] = useState(false)
-  const [boopCount, setBoopCount] = useState(0)
+  const [tapCount, setTapCount] = useState(0)
   const [reactionText, setReactionText] = useState<string | null>(null)
   const [heartBursts, setHeartBursts] = useState<
     { id: number; left: string; top: string; symbol: string; color: string; delay: string }[]
@@ -144,6 +147,7 @@ export function AvatarView({
   const boopTimerRef = useRef<number | null>(null)
   const bubbleTimerRef = useRef<number | null>(null)
   const heartTimerRef = useRef<number | null>(null)
+  const inactivityTimerRef = useRef<number | null>(null)
   const burstSeqRef = useRef(0)
 
   useEffect(() => {
@@ -151,13 +155,27 @@ export function AvatarView({
       if (boopTimerRef.current) window.clearTimeout(boopTimerRef.current)
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current)
       if (heartTimerRef.current) window.clearTimeout(heartTimerRef.current)
+      if (inactivityTimerRef.current) window.clearTimeout(inactivityTimerRef.current)
     }
   }, [])
 
   const handleBoopLemur = () => {
     vibrateDevice(12)
-    const nextCount = boopCount + 1
-    setBoopCount(nextCount)
+
+    // Pick a random quote from the current escalation stage (0..9)
+    const stageOptions = TAP_ESCALATION_STAGES[tapCount] ?? TAP_ESCALATION_STAGES[0]
+    const quote = stageOptions[Math.floor(Math.random() * stageOptions.length)]
+    setReactionText(quote)
+
+    // Increment tapCount (0..9), looping between the final two annoyed stages (8 <-> 9) once capped
+    const nextTapCount = tapCount < 9 ? tapCount + 1 : 8
+    setTapCount(nextTapCount)
+
+    // 5-second inactivity timer: resets tapCount back to 0 when user stops tapping
+    if (inactivityTimerRef.current) window.clearTimeout(inactivityTimerRef.current)
+    inactivityTimerRef.current = window.setTimeout(() => {
+      setTapCount(0)
+    }, 5000)
 
     // Re-trigger squish-hop & happy tail wag even on rapid taps
     setIsBooping(false)
@@ -165,15 +183,8 @@ export function AvatarView({
     if (boopTimerRef.current) window.clearTimeout(boopTimerRef.current)
     boopTimerRef.current = window.setTimeout(() => setIsBooping(false), 580)
 
-    // Pick a cute reaction (extra ticklish reaction every 5th tap!)
-    if (nextCount % 5 === 0) {
-      setReactionText(tr('hehe, das kitzelt! ♥', 'hehe, that tickles! ♥'))
-    } else {
-      const pick = CUTE_REACTIONS[(nextCount - 1) % CUTE_REACTIONS.length]
-      setReactionText(lang === 'en' ? pick.en : pick.de)
-    }
     if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current)
-    bubbleTimerRef.current = window.setTimeout(() => setReactionText(null), 2200)
+    bubbleTimerRef.current = window.setTimeout(() => setReactionText(null), 2600)
 
     // Spawn 3 tiny cute floating hearts/sparkles around Lemurmin's head/ears
     const seq = ++burstSeqRef.current
@@ -655,7 +666,7 @@ export function AvatarView({
                   {reactionText && (
                     <div
                       aria-live="polite"
-                      className="pointer-events-none absolute top-2.5 left-2.5 z-20 px-2.5 py-1 rounded-full bg-[#0D0D0D]/90 backdrop-blur-md border border-white/[0.18] font-tech text-[11px] font-bold text-[#FFFFFF] shadow-lg animate-pop"
+                      className="pointer-events-none absolute top-2.5 left-2.5 z-20 max-w-[calc(100%-20px)] px-2.5 py-1 rounded-2xl bg-[#0D0D0D]/90 backdrop-blur-md border border-white/[0.18] font-tech text-[11px] font-bold text-[#FFFFFF] shadow-lg animate-pop leading-snug"
                     >
                       {reactionText}
                     </div>
