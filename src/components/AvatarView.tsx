@@ -7,6 +7,7 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
+  Users,
   Utensils,
   Volume2,
   VolumeX,
@@ -19,7 +20,8 @@ import {
   type AvatarPhysiqueLevel,
   type AvatarState,
 } from '../types/avatar'
-import type { WorkoutLog } from '../types/hypertrophy'
+import type { Exercise, WorkoutLog } from '../types/hypertrophy'
+import type { BuddyPairConfig } from '../types/lemurmin'
 import type { FoodLogEntry } from '../types/nutrition'
 import type { NutritionContextFlags, PersonalNutritionGoal } from '../types/personal'
 import {
@@ -29,12 +31,19 @@ import {
   getMondayOfWeek,
 } from '../utils/avatarEngine'
 import {
+  buildMockBuddySnapshot,
+  getBuddySyncAdapter,
+  readBuddyConfig,
+  writeBuddyConfig,
+} from '../utils/buddySync'
+import {
   getCachedLemurClips,
   playCustomLemurVoice,
   preloadLemurVoices,
   subscribeLemurVoices,
   type LemurMood,
 } from '../utils/lemurVoiceStore'
+import { buildLiveSnapshotFromStores } from '../utils/lemurminLiveEngine'
 import {
   playTapFriendly,
   playTapIrritated,
@@ -43,6 +52,8 @@ import {
   playWorkoutFinish,
   useSoundEnabled,
 } from '../utils/soundEngine'
+import { BuddyPairingModal } from './BuddyPairingModal'
+import { LemurminScene } from './LemurminScene'
 import { LemurVoiceModal } from './LemurVoiceModal'
 
 const TAP_ESCALATION_STAGES: readonly [string, string][] = [
@@ -147,6 +158,8 @@ const RAIN_DROPS = [
 interface AvatarViewProps {
   avatar: AvatarState
   workoutHistory: WorkoutLog[]
+  activeWorkout?: WorkoutLog | null
+  exercises: Exercise[]
   foodLogs: FoodLogEntry[]
   dailyProteinTargetG: number
   dailyKcalTarget: number
@@ -187,6 +200,8 @@ function drawRoundedRect(
 export function AvatarView({
   avatar,
   workoutHistory,
+  activeWorkout,
+  exercises,
   foodLogs,
   dailyProteinTargetG,
   dailyKcalTarget,
@@ -199,7 +214,10 @@ export function AvatarView({
   const { lang, tr } = useLanguage()
   const [soundEnabled, setSoundEnabledState] = useSoundEnabled()
   const [voiceModalOpen, setVoiceModalOpen] = useState(false)
+  const [buddyModalOpen, setBuddyModalOpen] = useState(false)
   const [editingGoals, setEditingGoals] = useState(false)
+  const [buddyConfig, setBuddyConfig] = useState<BuddyPairConfig>(() => readBuddyConfig())
+  const [inspectedTarget, setInspectedTarget] = useState<'user' | 'buddy' | null>(null)
   const [customVoiceCount, setCustomVoiceCount] = useState(() => getCachedLemurClips().length)
   const [sharing, setSharing] = useState(false)
   const [nowMs] = useState(() => Date.now())
@@ -323,6 +341,87 @@ export function AvatarView({
   const levelTitle = getAvatarLevelTitle(avatar.physiqueLevel, lang)
   const filledSegments = Math.min(20, Math.floor(metrics.totalScore / 5))
   const calRange = getFoodHitCalorieRange(nutritionGoal)
+
+  const effectiveDisplayName = buddyConfig.customDisplayName.trim() || displayName?.trim() || tr('Du', 'You')
+
+  const userSnapshot = useMemo(
+    () =>
+      buildLiveSnapshotFromStores({
+        displayName: effectiveDisplayName,
+        level: avatar.physiqueLevel,
+        weeklyScore: metrics.totalScore,
+        streak: avatar.streakWeeks,
+        fallbackStatusTag: levelTitle,
+        workoutHistory,
+        activeWorkout,
+        exercises,
+        foodLogs,
+        dailyProteinTargetG,
+        dailyKcalTarget,
+        nutritionGoal,
+        now: new Date(nowMs),
+      }),
+    [
+      effectiveDisplayName,
+      avatar.physiqueLevel,
+      avatar.streakWeeks,
+      metrics.totalScore,
+      levelTitle,
+      workoutHistory,
+      activeWorkout,
+      exercises,
+      foodLogs,
+      dailyProteinTargetG,
+      dailyKcalTarget,
+      nutritionGoal,
+      nowMs,
+    ]
+  )
+
+  const buddySnapshot = useMemo(() => {
+    if (buddyConfig.mockEnabled) {
+      return buildMockBuddySnapshot(buddyConfig.mockPreset, nowMs)
+    }
+    if (buddyConfig.pairCode && buddyConfig.slot) {
+      return buddyConfig.cachedBuddySnapshot
+    }
+    return null
+  }, [buddyConfig, nowMs])
+
+  const buddyActive = buddySnapshot !== null || Boolean(buddyConfig.pairCode && buddyConfig.slot)
+
+  // Fetch buddy snapshot on Lemurmin tab mount / focus
+  useEffect(() => {
+    if (!buddyConfig.pairCode || !buddyConfig.slot || buddyConfig.mockEnabled) return
+    let active = true
+    const adapter = getBuddySyncAdapter()
+    void adapter
+      .fetchBuddySnapshot(buddyConfig.pairCode, buddyConfig.slot)
+      .then((snap) => {
+        if (!active || !snap) return
+        setBuddyConfig((prev) => {
+          const next = { ...prev, cachedBuddySnapshot: snap }
+          writeBuddyConfig(next)
+          return next
+        })
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+  }, [buddyConfig.pairCode, buddyConfig.slot, buddyConfig.mockEnabled])
+
+  // Debounced auto-push of user's live snapshot when paired
+  useEffect(() => {
+    if (!buddyConfig.pairCode || !buddyConfig.slot || buddyConfig.mockEnabled) return
+    const pairCode = buddyConfig.pairCode
+    const slot = buddyConfig.slot
+    const timer = window.setTimeout(() => {
+      const adapter = getBuddySyncAdapter()
+      void adapter.pushSnapshot(pairCode, slot, userSnapshot).catch(() => undefined)
+    }, 1000)
+    return () => window.clearTimeout(timer)
+  }, [buddyConfig.pairCode, buddyConfig.slot, buddyConfig.mockEnabled, userSnapshot])
 
   const projectionText = useMemo(() => {
     const nextTitle = getAvatarLevelTitle(metrics.projectedLevel, lang)
@@ -645,6 +744,29 @@ export function AvatarView({
                 <VolumeX className="w-3.5 h-3.5 text-[#6E6E6E]" />
               )}
             </button>
+            <button
+              id="avatar-buddy-btn"
+              type="button"
+              aria-label={tr('1v1 Buddy Modus', '1v1 Buddy Mode')}
+              title={tr('1v1 Buddy Modus', '1v1 Buddy Mode')}
+              onClick={() => {
+                playUiTick()
+                setBuddyModalOpen(true)
+              }}
+              className={`relative touch-btn w-7 h-7 rounded-full border flex items-center justify-center transition-colors ${
+                buddyActive
+                  ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
+                  : 'bg-[#161616] border-white/[0.12] text-[#CCCCCC] hover:text-[#FFFFFF]'
+              }`}
+            >
+              <Users className="w-3.5 h-3.5" />
+              {buddyActive && (
+                <span
+                  aria-hidden="true"
+                  className="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-[#000000]"
+                />
+              )}
+            </button>
             {metrics.recoveryActive ? (
               <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#161616] border border-white/[0.16] font-tech text-[10px] text-[#FFFFFF]">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -693,7 +815,7 @@ export function AvatarView({
               </div>
             </div>
 
-            {/* 16:9 Widescreen Lemur Stage with Perpetual Ambient & Escalating Annoyance FX */}
+            {/* 4-Layer 16:9 Widescreen Lemurmin Scene (Solo or 1v1 Shared Buddy Mode) */}
             {(() => {
               const fx = SCENE_FX[avatar.physiqueLevel]
               const isIrritated = tapCount >= 4 && tapCount <= 6
@@ -707,29 +829,15 @@ export function AvatarView({
                 : 'lemur-idle'
               const tailAnimClass =
                 isBooping && tapCount <= 3 ? 'lemur-tail-wag' : 'lemur-tail-sway'
+              const stageBorderClass = isPissed
+                ? 'border-[#D71921]/70 shadow-[0_0_24px_rgba(215,25,33,0.28)]'
+                : isIrritated
+                  ? 'border-white/[0.22]'
+                  : 'border-white/[0.1] active:border-white/[0.24]'
 
-              return (
-                <button
-                  type="button"
-                  onClick={handleBoopLemur}
-                  aria-label={tr('Lemurmin antippen', 'Tap Lemurmin')}
-                  className={`relative block w-full aspect-video rounded-2xl overflow-hidden bg-[#000000] border cursor-pointer focus:outline-none transition-all duration-300 text-left ${
-                    isPissed
-                      ? 'border-[#D71921]/70 shadow-[0_0_24px_rgba(215,25,33,0.28)]'
-                      : isIrritated
-                        ? 'border-white/[0.22]'
-                        : 'border-white/[0.1] active:border-white/[0.24]'
-                  }`}
-                >
-                  {/* Layer 1: Grounded Organic Breathing (or Bounce / Micro-Shake / Heavy Shake on Tap) */}
-                  <img
-                    src={meta.imagePath}
-                    alt={`Lemurmin Level ${avatar.physiqueLevel} — ${levelTitle}`}
-                    className={`w-full h-full object-cover select-none ${bodyAnimClass}`}
-                    draggable={false}
-                  />
-
-                  {/* Layer 2: Feathered Masked Tail Overlay (Subtle Sway or Happy Wag on Friendly Tap) */}
+              const soloOverlays = (
+                <>
+                  {/* Feathered Masked Tail Overlay (Subtle Sway or Happy Wag on Friendly Tap) */}
                   <img
                     src={meta.imagePath}
                     alt=""
@@ -1003,35 +1111,72 @@ export function AvatarView({
                       )
                     })}
                   </div>
-                </button>
+                </>
+              )
+
+              return (
+                <LemurminScene
+                  userSnapshot={userSnapshot}
+                  buddySnapshot={buddySnapshot}
+                  userBodyAnimClass={bodyAnimClass}
+                  userStageBorderClass={stageBorderClass}
+                  userExtraOverlays={soloOverlays}
+                  inspectedTarget={inspectedTarget}
+                  onTapUser={() => {
+                    handleBoopLemur()
+                    setInspectedTarget((prev) => (prev === 'user' ? null : 'user'))
+                  }}
+                  onTapBuddy={() => {
+                    playUiTick()
+                    setInspectedTarget((prev) => (prev === 'buddy' ? null : 'buddy'))
+                  }}
+                  onSelectInspect={setInspectedTarget}
+                  nowMs={nowMs}
+                />
               )
             })()}
 
-            {/* Physique Status Footer below uncropped 16:9 artwork */}
-            <div className="pt-3 px-0.5 flex items-end justify-between gap-2">
-              <div>
-                <div className="font-tech text-[10px] uppercase tracking-[0.14em] text-[#8E8E8E]">
-                  {tr('Physique-Status', 'Physique status')}
+            {/* Physique Status Footer below uncropped 16:9 artwork (Solo mode) */}
+            {!buddySnapshot && (
+              <div className="pt-3 px-0.5 flex items-end justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-tech text-[10px] uppercase tracking-[0.14em] text-[#8E8E8E]">
+                    {tr('Physique-Status', 'Physique status')}
+                  </div>
+                  <div className="flex items-center gap-2 mt-0.5">
+                    <span className="text-xl font-extrabold tracking-tight text-[#FFFFFF] leading-tight truncate">
+                      {levelTitle}
+                    </span>
+                    {userSnapshot.statusTag !== levelTitle && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playUiTick()
+                          setInspectedTarget((prev) => (prev === 'user' ? null : 'user'))
+                        }}
+                        className="touch-btn px-2 py-0.5 rounded-full bg-[#161616] border border-white/[0.14] font-tech text-[10px] text-[#CCCCCC] truncate max-w-[165px]"
+                      >
+                        {userSnapshot.statusTag}
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="text-xl font-extrabold tracking-tight text-[#FFFFFF] leading-tight">
-                  {levelTitle}
+                <div className="flex items-center gap-1 pb-1.5 shrink-0">
+                  {([1, 2, 3, 4, 5, 6, 7] as const).map((lvl) => (
+                    <span
+                      key={lvl}
+                      className={`h-1.5 rounded-full transition-all ${
+                        lvl === avatar.physiqueLevel
+                          ? 'w-4 bg-[#D71921]'
+                          : lvl < avatar.physiqueLevel
+                            ? 'w-1.5 bg-[#FFFFFF]'
+                            : 'w-1.5 bg-white/[0.18]'
+                      }`}
+                    />
+                  ))}
                 </div>
               </div>
-              <div className="flex items-center gap-1 pb-1.5">
-                {([1, 2, 3, 4, 5, 6, 7] as const).map((lvl) => (
-                  <span
-                    key={lvl}
-                    className={`h-1.5 rounded-full transition-all ${
-                      lvl === avatar.physiqueLevel
-                        ? 'w-4 bg-[#D71921]'
-                        : lvl < avatar.physiqueLevel
-                          ? 'w-1.5 bg-[#FFFFFF]'
-                          : 'w-1.5 bg-white/[0.18]'
-                    }`}
-                  />
-                ))}
-              </div>
-            </div>
+            )}
           </div>
         </section>
 
@@ -1330,6 +1475,20 @@ export function AvatarView({
         <LemurVoiceModal
           onClose={() => setVoiceModalOpen(false)}
           onNotify={onNotify}
+        />
+      )}
+
+      {buddyModalOpen && (
+        <BuddyPairingModal
+          config={buddyConfig}
+          fallbackDisplayName={displayName ?? ''}
+          mySnapshot={userSnapshot}
+          onUpdateConfig={(next) => {
+            setBuddyConfig(next)
+            setInspectedTarget(null)
+          }}
+          onNotify={onNotify}
+          onClose={() => setBuddyModalOpen(false)}
         />
       )}
     </div>

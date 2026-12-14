@@ -259,6 +259,41 @@ input[type="number"] {
   will-change: transform, opacity;
 }
 
+/* Crisp pixel-art rendering & 2-step pixel float for Layer 4 emote bubbles */
+.pixel-art {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}
+
+@keyframes lemurPixelFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+.lemur-pixel-float {
+  animation: lemurPixelFloat 1.4s steps(2, end) infinite;
+  will-change: transform;
+}
+
+@keyframes lemurStarTwinkle {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.28;
+  }
+}
+
+.lemur-star-twinkle {
+  animation: lemurStarTwinkle 2.6s steps(2, end) infinite;
+}
+
 /* Ambient floating voxel dust motes */
 @keyframes lemurMote {
   0% {

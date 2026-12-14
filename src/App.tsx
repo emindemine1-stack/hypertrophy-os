@@ -1594,6 +1594,8 @@ export function App() {
             <AvatarView
               avatar={avatarState}
               workoutHistory={store.workout_history}
+              activeWorkout={store.active_workout}
+              exercises={store.exercises}
               foodLogs={nutritionState.food_logs}
               dailyProteinTargetG={nutritionState.expenditure.target_protein_g}
               dailyKcalTarget={nutritionState.expenditure.target_kcal}

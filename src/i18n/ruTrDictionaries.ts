@@ -659,6 +659,48 @@ export const RU_DICT: Record<string, string> = {
   'Your TDEE is actively calculated from your EWMA weight trend and logged calorie intake.':
     'Твой TDEE рассчитывается на основе тренда веса (EWMA) и записанных калорий.',
   'last 7d': 'за 7 дн.',
+  '1v1 Buddy Mode': 'Режим 1v1 Buddy',
+  '1v1 Buddy Pairing': 'Связь 1v1 Buddy',
+  '3+ consecutive Food Hit days — Protein Streak active.':
+    '3+ дней подряд с выполненным питанием — активна серия белка.',
+  'Active pair code': 'Активный код пары',
+  'At least 1 workout logged today — fresh pump active.':
+    'Сегодня записана минимум 1 тренировка — свежий памп активен.',
+  'Buddy unlinked': 'Buddy отключён',
+  Copied: 'Скопировано',
+  Copy: 'Копировать',
+  'Could not create pair code.': 'Не удалось создать код пары.',
+  'Crunchtime Storm': 'Шторм дедлайна',
+  'Dumbbell (Crunchtime)': 'Гантель (дедлайн)',
+  'Failed to join pair.': 'Не удалось присоединиться.',
+  'Fresh Pump': 'Свежий памп',
+  'Generate Pair Code (LEM-XXXX)': 'Создать код пары (LEM-XXXX)',
+  'Imbalance detected: 2+ workouts in 10d with 0 direct quad/back sets.':
+    'Дисбаланс: 2+ тренировки за 10 дн. без прямых подходов на ноги/спину.',
+  'Inspect Buddy Lemurmin': 'Осмотреть Lemurmin друга',
+  Join: 'Войти',
+  'Link with a Buddy': 'Связаться с другом',
+  'Mock Buddy Preview': 'Предпросмотр Buddy (Mock)',
+  'Name saved': 'Имя сохранено',
+  'No Back (10d)': 'Нет спины (10 дн.)',
+  'No Legs (10d)': 'Нет ног (10 дн.)',
+  'No Legs Debuff': 'Дебафф: без ног',
+  'Pair code not found.': 'Код пары не найден.',
+  'Privacy-first: Only your Lemurmin snapshot (~150 bytes: name, level, score, mood & buffs) is synced — never body weight, calories, macros, or raw logs.':
+    'Приватность: синхронизируется только статус Lemurmin (~150 байт: имя, уровень, счёт, настроение) — никогда вес, калории, макро или логи.',
+  'Protein Streak': 'Серия белка',
+  'Pump / Sweat (Trained today)': 'Памп / Пот (тренировка сегодня)',
+  'Shaker (3+d Protein)': 'Шейкер (3+ дн. белок)',
+  'Steady idle physique state.': 'Спокойное состояние.',
+  'Tap your Lemurmin': 'Нажми на своего Lemurmin',
+  'Test the 1v1 shared scene & live states immediately without backend keys':
+    'Тестируй 1v1-сцену и живые состояния сразу без бэкенда',
+  'Unlink Buddy': 'Отключить Buddy',
+  'Weekend >= 16:00 & under 50 pts — Crunchtime!':
+    'Выходные >= 16:00 и меньше 50 очков — дедлайн!',
+  You: 'Ты',
+  'Your display name': 'Твоё имя',
+  synced: 'обновлено',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1316,6 +1358,48 @@ export const TR_DICT: Record<string, string> = {
   'Your TDEE is actively calculated from your EWMA weight trend and logged calorie intake.':
     'TDEE değerin, EWMA kilo trendin ve kaydettiğin kalorilerden canlı olarak hesaplanır.',
   'last 7d': 'son 7g',
+  '1v1 Buddy Mode': '1v1 Buddy Modu',
+  '1v1 Buddy Pairing': '1v1 Buddy Eşleştirme',
+  '3+ consecutive Food Hit days — Protein Streak active.':
+    'Üst üste 3+ beslenme günü — Protein Serisi aktif.',
+  'Active pair code': 'Aktif eşleşme kodu',
+  'At least 1 workout logged today — fresh pump active.':
+    'Bugün en az 1 antrenman kaydedildi — taze pump aktif.',
+  'Buddy unlinked': 'Buddy bağlantısı kesildi',
+  Copied: 'Kopyalandı',
+  Copy: 'Kopyala',
+  'Could not create pair code.': 'Eşleşme kodu oluşturulamadı.',
+  'Crunchtime Storm': 'Son Dakika Fırtınası',
+  'Dumbbell (Crunchtime)': 'Dambıl (Son Dakika)',
+  'Failed to join pair.': 'Eşleşmeye katılınamadı.',
+  'Fresh Pump': 'Taze Pump',
+  'Generate Pair Code (LEM-XXXX)': 'Kod Oluştur (LEM-XXXX)',
+  'Imbalance detected: 2+ workouts in 10d with 0 direct quad/back sets.':
+    'Dengesizlik: Son 10 günde 2+ antrenman, 0 doğrudan bacak/sırt seti.',
+  'Inspect Buddy Lemurmin': 'Buddy Lemurmin’i incele',
+  Join: 'Katıl',
+  'Link with a Buddy': 'Bir Buddy ile eşleş',
+  'Mock Buddy Preview': 'Mock Buddy Önizleme',
+  'Name saved': 'İsim kaydedildi',
+  'No Back (10d)': 'Sırt Yok (10g)',
+  'No Legs (10d)': 'Bacak Yok (10g)',
+  'No Legs Debuff': 'Bacak Yok Debuff',
+  'Pair code not found.': 'Eşleşme kodu bulunamadı.',
+  'Privacy-first: Only your Lemurmin snapshot (~150 bytes: name, level, score, mood & buffs) is synced — never body weight, calories, macros, or raw logs.':
+    'Gizlilik öncelikli: Sadece Lemurmin durumu (~150 bayt: ad, seviye, skor, ruh hali) senkronize edilir — kilo, kalori veya ham kayıtlar asla paylaşılmaz.',
+  'Protein Streak': 'Protein Serisi',
+  'Pump / Sweat (Trained today)': 'Pump / Ter (Bugün antrenman)',
+  'Shaker (3+d Protein)': 'Shaker (3+g Protein)',
+  'Steady idle physique state.': 'Sakin fizik durumu.',
+  'Tap your Lemurmin': 'Lemurmin’ine dokun',
+  'Test the 1v1 shared scene & live states immediately without backend keys':
+    'Backend olmadan 1v1 ortak sahneyi ve canlı durumları hemen test et',
+  'Unlink Buddy': 'Buddy’yi ayır',
+  'Weekend >= 16:00 & under 50 pts — Crunchtime!':
+    'Hafta sonu >= 16:00 ve 50 puan altı — Son Dakika!',
+  You: 'Sen',
+  'Your display name': 'Görünen adın',
+  synced: 'senkron',
 }
 
 /**
