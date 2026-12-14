@@ -179,6 +179,73 @@ export function saveCustomBarcodeFood(item: FoodItem): FoodItem {
   return normalizedItem
 }
 
+export interface CustomNamedFoodInput {
+  name: string
+  brand?: string
+  per100g: {
+    kcal: number
+    p: number
+    c: number
+    f: number
+  }
+  defaultGrams?: number
+  serving?: number
+  sourceLabel?: string
+}
+
+/**
+ * Persists a named (barcode-less) food or supplement (e.g. from AI Food Assistant)
+ * into the local custom foods store so future searches in searchLocalFoods()
+ * resolve in 0 ms offline without repeat AI calls.
+ */
+export function saveCustomNamedFood(input: CustomNamedFoodInput): FoodItem {
+  const cleanName = input.name.trim()
+  const cleanBrand = input.brand?.trim() || undefined
+  const slugSource = cleanBrand ? `${cleanBrand} ${cleanName}` : cleanName
+  const slug = compactText(slugSource).slice(0, 48) || Date.now().toString(36)
+  const id = `custom_ai_${slug}`
+
+  const defaultGrams = Math.max(
+    1,
+    Math.round(input.serving && input.serving > 0 ? input.serving : input.defaultGrams ?? 100)
+  )
+  const p = Math.round(Math.max(0, input.per100g.p) * 10) / 10
+  const c = Math.round(Math.max(0, input.per100g.c) * 10) / 10
+  const f = Math.round(Math.max(0, input.per100g.f) * 10) / 10
+  const kcal = Math.max(0, Math.round(input.per100g.kcal))
+
+  const item: FoodItem = {
+    id,
+    name: cleanName,
+    brand: cleanBrand,
+    default_grams: defaultGrams,
+    serving_unit: 'g',
+    serving_grams: 1,
+    default_servings: defaultGrams,
+    serving_hint: input.serving && input.serving > 0 ? `${Math.round(input.serving)} g` : undefined,
+    cached_at: Date.now(),
+    nutrients_per_100g: {
+      kcal,
+      protein_g: p,
+      carbs_g: c,
+      fat_g: f,
+      fiber_g: 0,
+      sodium_mg: 0,
+      potassium_mg: 0,
+      magnesium_mg: 0,
+      iron_mg: 0,
+      zinc_mg: 0,
+      vitamin_d_ug: 0,
+      vitamin_b12_ug: 0,
+      vitamin_c_mg: 0,
+      data_source: 'user_custom',
+      source_label: input.sourceLabel || 'AI Local (0 ms)',
+    },
+  }
+
+  return saveCustomBarcodeFood(item)
+}
+
 export function deleteCustomBarcodeFood(codeOrId: string): void {
   const store = { ...getCustomBarcodeFoods() }
   const norm = normalizeBarcode(codeOrId)

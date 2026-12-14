@@ -60,6 +60,7 @@ import {
 } from '../utils/foodWaterfall'
 import { scaleNutrients, sumDailyNutrients } from '../utils/nutritionEngine'
 import { playSetComplete, playUiTick } from '../utils/soundEngine'
+import { AiFoodAssistantModal } from './AiFoodAssistantModal'
 import { BarcodeQuickEntryModal } from './BarcodeQuickEntryModal'
 import { CopyYesterdayModal } from './CopyYesterdayModal'
 import { FoodReviewModal } from './FoodReviewModal'
@@ -134,6 +135,7 @@ export function FoodLogView({
   const [suppStackModalOpen, setSuppStackModalOpen] = useState(false)
   const [copyYesterdayOpen, setCopyYesterdayOpen] = useState(false)
   const [quickMacroOpen, setQuickMacroOpen] = useState(false)
+  const [aiAssistantOpen, setAiAssistantOpen] = useState(false)
 
   // Lazy-load local DE food seed once at runtime and cache in memory
   useEffect(() => {
@@ -491,6 +493,17 @@ export function FoodLogView({
     )
   }
 
+  const handleAiAssistantLog = (entries: FoodLogEntry[], cachedItems: FoodItem[]) => {
+    onAddFoodEntries(entries, cachedItems)
+    const totals = sumDailyNutrients(entries)
+    onNotify(
+      `${tr('KI-Chat', 'AI Ask')} · ${entries.length} ${tr(
+        entries.length === 1 ? 'Eintrag' : 'Einträge',
+        entries.length === 1 ? 'item' : 'items'
+      )} · +${totals.kcal} kcal · +${Math.round(totals.protein_g)}g P`
+    )
+  }
+
   return (
     <div className="pb-28">
       <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header">
@@ -637,34 +650,50 @@ export function FoodLogView({
           )}
         </section>
 
-        {/* Central 3-Mode Quick-Input Bar + Quick-Macro Button */}
-        <section aria-label={tr('Schnelle Erfassung', 'Quick log')} className="n-card p-3.5 space-y-3">
+        {/* Central 3-Mode Quick-Input Bar + AI Ask & Quick-Macro Buttons */}
+        <section aria-label={tr('Schnelle Erfassung', 'Quick log')} className="n-card p-3.5 space-y-2.5">
+          <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.12]">
+            {(
+              [
+                { id: 'nlp', label: tr('Text', 'Text'), icon: MessageSquareText },
+                { id: 'barcode', label: 'Barcode', icon: ScanBarcode },
+                { id: 'photo', label: tr('Foto', 'Photo'), icon: Camera },
+              ] as const
+            ).map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                id={`food-mode-${id}`}
+                type="button"
+                onClick={() => {
+                  if (inputMode !== id) playUiTick()
+                  setInputMode(id)
+                }}
+                className={`touch-btn h-9 rounded-full text-xs font-semibold flex items-center justify-center gap-1.5 px-2 ${
+                  inputMode === id ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{label}</span>
+              </button>
+            ))}
+          </div>
+
           <div className="flex items-center gap-1.5">
-            <div className="flex-1 min-w-0 grid grid-cols-3 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.12]">
-              {(
-                [
-                  { id: 'nlp', label: tr('Text', 'Text'), icon: MessageSquareText },
-                  { id: 'barcode', label: 'Barcode', icon: ScanBarcode },
-                  { id: 'photo', label: tr('Foto', 'Photo'), icon: Camera },
-                ] as const
-              ).map(({ id, label, icon: Icon }) => (
-                <button
-                  key={id}
-                  id={`food-mode-${id}`}
-                  type="button"
-                  onClick={() => {
-                    if (inputMode !== id) playUiTick()
-                    setInputMode(id)
-                  }}
-                  className={`touch-btn h-9 rounded-full text-xs font-semibold flex items-center justify-center gap-1 px-1 ${
-                    inputMode === id ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
-                  }`}
-                >
-                  <Icon className="w-3.5 h-3.5 shrink-0" />
-                  <span className="truncate">{label}</span>
-                </button>
-              ))}
-            </div>
+            <button
+              id="food-ai-assistant-btn"
+              type="button"
+              onClick={() => {
+                playUiTick()
+                setAiAssistantOpen(true)
+              }}
+              className="touch-btn flex-1 h-10 px-3.5 rounded-full bg-[#121212] border border-[#D71921]/55 hover:border-[#D71921] font-tech text-[11px] font-bold text-[#FFFFFF] flex items-center justify-center gap-1.5 whitespace-nowrap"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#D71921] shrink-0" />
+              <span>{tr('KI-Chat', 'AI Ask')}</span>
+              <span className="text-[9px] text-[#8E8E8E] font-normal">
+                · {tr('Foto & Suche', 'Photo & Search')}
+              </span>
+            </button>
             <button
               id="food-quick-macro-btn"
               type="button"
@@ -672,7 +701,7 @@ export function FoodLogView({
                 playUiTick()
                 setQuickMacroOpen(true)
               }}
-              className="touch-btn h-11 px-3 rounded-full bg-[#151515] border border-white/[0.16] hover:border-[#D71921] font-tech text-[11px] font-bold text-[#FFFFFF] flex items-center gap-1 whitespace-nowrap shrink-0"
+              className="touch-btn h-10 px-3.5 rounded-full bg-[#151515] border border-white/[0.16] hover:border-[#D71921] font-tech text-[11px] font-bold text-[#FFFFFF] flex items-center gap-1 whitespace-nowrap shrink-0"
             >
               <span className="text-[#D71921]">+</span>
               <span>{tr('Makros', 'Macros')}</span>
@@ -1599,6 +1628,14 @@ export function FoodLogView({
           dateIso={today}
           onLog={handleQuickMacroLog}
           onClose={() => setQuickMacroOpen(false)}
+        />
+      )}
+
+      {aiAssistantOpen && (
+        <AiFoodAssistantModal
+          dateIso={today}
+          onLogItems={handleAiAssistantLog}
+          onClose={() => setAiAssistantOpen(false)}
         />
       )}
     </div>
