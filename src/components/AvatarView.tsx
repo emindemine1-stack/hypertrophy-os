@@ -31,6 +31,9 @@ interface LevelSceneFx {
   goldAura?: boolean
   tailOrigin: string
   tailMask: string
+  eyes: { x: string; y: string; w: string }
+  vein: { x: string; y: string }
+  steam: { leftX: string; rightX: string; y: string }
 }
 
 const SCENE_FX: Record<AvatarPhysiqueLevel, LevelSceneFx> = {
@@ -38,36 +41,57 @@ const SCENE_FX: Record<AvatarPhysiqueLevel, LevelSceneFx> = {
     rain: true,
     tailOrigin: '55% 76%',
     tailMask: 'radial-gradient(ellipse 10% 18% at 62% 72%, #000 55%, transparent 100%)',
+    eyes: { x: '50%', y: '40%', w: '14%' },
+    vein: { x: '59%', y: '27%' },
+    steam: { leftX: '39%', rightX: '61%', y: '37%' },
   },
   2: {
     sun: { x: '27%', y: '18%', size: 120 },
     tailOrigin: '59% 68%',
     tailMask: 'radial-gradient(ellipse 10% 30% at 64% 46%, #000 55%, transparent 100%)',
+    eyes: { x: '49.5%', y: '24.5%', w: '14.5%' },
+    vein: { x: '59.5%', y: '13%' },
+    steam: { leftX: '38%', rightX: '61%', y: '23%' },
   },
   3: {
     sun: { x: '82%', y: '22%', size: 165 },
     tailOrigin: '59% 68%',
     tailMask: 'radial-gradient(ellipse 10% 30% at 64% 46%, #000 55%, transparent 100%)',
+    eyes: { x: '50%', y: '24.5%', w: '14.5%' },
+    vein: { x: '59.5%', y: '13%' },
+    steam: { leftX: '38%', rightX: '61.5%', y: '23%' },
   },
   4: {
     sun: { x: '64%', y: '8%', size: 165 },
     tailOrigin: '59% 68%',
     tailMask: 'radial-gradient(ellipse 10% 30% at 64% 46%, #000 55%, transparent 100%)',
+    eyes: { x: '49.5%', y: '24.5%', w: '15%' },
+    vein: { x: '59.5%', y: '13%' },
+    steam: { leftX: '38%', rightX: '61.5%', y: '23%' },
   },
   5: {
     sun: { x: '29%', y: '20%', size: 155 },
     tailOrigin: '59% 66%',
     tailMask: 'radial-gradient(ellipse 10% 28% at 64% 46%, #000 55%, transparent 100%)',
+    eyes: { x: '49.5%', y: '25%', w: '15%' },
+    vein: { x: '59.5%', y: '14%' },
+    steam: { leftX: '38%', rightX: '61.5%', y: '24%' },
   },
   6: {
     sun: { x: '31%', y: '24%', size: 155 },
     tailOrigin: '64% 58%',
     tailMask: 'radial-gradient(ellipse 10% 26% at 68% 38%, #000 55%, transparent 100%)',
+    eyes: { x: '49.5%', y: '24%', w: '15%' },
+    vein: { x: '59.5%', y: '13%' },
+    steam: { leftX: '38%', rightX: '61.5%', y: '23%' },
   },
   7: {
     goldAura: true,
     tailOrigin: '62% 62%',
     tailMask: 'radial-gradient(ellipse 11% 28% at 68% 42%, #000 55%, transparent 100%)',
+    eyes: { x: '50%', y: '24%', w: '15.5%' },
+    vein: { x: '60%', y: '12%' },
+    steam: { leftX: '38%', rightX: '62%', y: '22%' },
   },
 }
 
@@ -160,15 +184,16 @@ export function AvatarView({
   }, [])
 
   const handleBoopLemur = () => {
-    vibrateDevice(12)
+    const currentStage = tapCount
+    vibrateDevice(currentStage >= 7 ? 24 : currentStage >= 4 ? 16 : 12)
 
     // Pick a random quote from the current escalation stage (0..9)
-    const stageOptions = TAP_ESCALATION_STAGES[tapCount] ?? TAP_ESCALATION_STAGES[0]
+    const stageOptions = TAP_ESCALATION_STAGES[currentStage] ?? TAP_ESCALATION_STAGES[0]
     const quote = stageOptions[Math.floor(Math.random() * stageOptions.length)]
     setReactionText(quote)
 
     // Increment tapCount (0..9), looping between the final two annoyed stages (8 <-> 9) once capped
-    const nextTapCount = tapCount < 9 ? tapCount + 1 : 8
+    const nextTapCount = currentStage < 9 ? currentStage + 1 : 8
     setTapCount(nextTapCount)
 
     // 5-second inactivity timer: resets tapCount back to 0 when user stops tapping
@@ -177,24 +202,31 @@ export function AvatarView({
       setTapCount(0)
     }, 5000)
 
-    // Re-trigger squish-hop & happy tail wag even on rapid taps
+    // Re-trigger tap motion (bounce when friendly, micro-shake when irritated, heavy shake when pissed)
     setIsBooping(false)
     window.requestAnimationFrame(() => setIsBooping(true))
     if (boopTimerRef.current) window.clearTimeout(boopTimerRef.current)
-    boopTimerRef.current = window.setTimeout(() => setIsBooping(false), 580)
+    boopTimerRef.current = window.setTimeout(
+      () => setIsBooping(false),
+      currentStage >= 4 ? 440 : 580
+    )
 
     if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current)
     bubbleTimerRef.current = window.setTimeout(() => setReactionText(null), 2600)
 
-    // Spawn 3 tiny cute floating hearts/sparkles around Lemurmin's head/ears
-    const seq = ++burstSeqRef.current
-    setHeartBursts([
-      { id: seq * 10 + 1, left: '41%', top: '26%', symbol: '♥', color: '#D71921', delay: '0ms' },
-      { id: seq * 10 + 2, left: '53%', top: '18%', symbol: '✦', color: '#FFE380', delay: '90ms' },
-      { id: seq * 10 + 3, left: '61%', top: '28%', symbol: '♥', color: '#FFFFFF', delay: '160ms' },
-    ])
-    if (heartTimerRef.current) window.clearTimeout(heartTimerRef.current)
-    heartTimerRef.current = window.setTimeout(() => setHeartBursts([]), 1150)
+    // Spawn cute floating hearts/sparkles only during Friendly stages (tapCount 0..3)
+    if (currentStage <= 3) {
+      const seq = ++burstSeqRef.current
+      setHeartBursts([
+        { id: seq * 10 + 1, left: '41%', top: '26%', symbol: '♥', color: '#D71921', delay: '0ms' },
+        { id: seq * 10 + 2, left: '53%', top: '18%', symbol: '✦', color: '#FFE380', delay: '90ms' },
+        { id: seq * 10 + 3, left: '61%', top: '28%', symbol: '♥', color: '#FFFFFF', delay: '160ms' },
+      ])
+      if (heartTimerRef.current) window.clearTimeout(heartTimerRef.current)
+      heartTimerRef.current = window.setTimeout(() => setHeartBursts([]), 1150)
+    } else {
+      setHeartBursts([])
+    }
   }
 
   const metrics = useMemo(() => {
@@ -518,35 +550,49 @@ export function AvatarView({
               </div>
             </div>
 
-            {/* 16:9 Widescreen Lemur Stage with Perpetual Ambient Micro-Animations */}
+            {/* 16:9 Widescreen Lemur Stage with Perpetual Ambient & Escalating Annoyance FX */}
             {(() => {
               const fx = SCENE_FX[avatar.physiqueLevel]
+              const isIrritated = tapCount >= 4 && tapCount <= 6
+              const isPissed = tapCount >= 7
+              const bodyAnimClass = isBooping
+                ? isPissed
+                  ? 'lemur-shake-hard'
+                  : isIrritated
+                    ? 'lemur-shake-mild'
+                    : 'lemur-boop'
+                : 'lemur-idle'
+              const tailAnimClass =
+                isBooping && tapCount <= 3 ? 'lemur-tail-wag' : 'lemur-tail-sway'
+
               return (
                 <button
                   type="button"
                   onClick={handleBoopLemur}
                   aria-label={tr('Lemurmin antippen', 'Tap Lemurmin')}
-                  className="relative block w-full aspect-video rounded-2xl overflow-hidden bg-[#000000] border border-white/[0.1] cursor-pointer focus:outline-none active:border-white/[0.24] transition-colors text-left"
+                  className={`relative block w-full aspect-video rounded-2xl overflow-hidden bg-[#000000] border cursor-pointer focus:outline-none transition-all duration-300 text-left ${
+                    isPissed
+                      ? 'border-[#D71921]/70 shadow-[0_0_24px_rgba(215,25,33,0.28)]'
+                      : isIrritated
+                        ? 'border-white/[0.22]'
+                        : 'border-white/[0.1] active:border-white/[0.24]'
+                  }`}
                 >
-                  {/* Layer 1: Grounded Organic Breathing (or Cute Squish-Hop on Tap) */}
+                  {/* Layer 1: Grounded Organic Breathing (or Bounce / Micro-Shake / Heavy Shake on Tap) */}
                   <img
                     src={meta.imagePath}
                     alt={`Lemurmin Level ${avatar.physiqueLevel} — ${levelTitle}`}
-                    className={`w-full h-full object-cover select-none ${
-                      isBooping ? 'lemur-boop' : 'lemur-idle'
-                    }`}
+                    className={`w-full h-full object-cover select-none ${bodyAnimClass}`}
                     draggable={false}
                   />
 
-                  {/* Layer 2: Feathered Masked Tail Overlay (Subtle Sway or Happy Wag on Tap) */}
+                  {/* Layer 2: Feathered Masked Tail Overlay (Subtle Sway or Happy Wag on Friendly Tap) */}
                   <img
                     src={meta.imagePath}
                     alt=""
                     aria-hidden="true"
                     draggable={false}
-                    className={`pointer-events-none select-none absolute inset-0 w-full h-full object-cover ${
-                      isBooping ? 'lemur-tail-wag' : 'lemur-tail-sway'
-                    }`}
+                    className={`pointer-events-none select-none absolute inset-0 w-full h-full object-cover ${tailAnimClass}`}
                     style={{
                       transformOrigin: fx.tailOrigin,
                       WebkitMaskImage: fx.tailMask,
@@ -642,7 +688,128 @@ export function AvatarView({
                     ))}
                   </div>
 
-                  {/* Layer 5: Cute Tap Heart & Sparkle Bursts */}
+                  {/* Layer 4b: Dynamic Pixel-Art Facial Expression Overlays (Irritated / Pissed) */}
+                  {(isIrritated || isPissed) && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute z-10 -translate-x-1/2 -translate-y-1/2"
+                      style={{
+                        left: fx.eyes.x,
+                        top: fx.eyes.y,
+                        width: fx.eyes.w,
+                      }}
+                    >
+                      <svg
+                        viewBox="0 0 40 18"
+                        className="w-full h-auto overflow-visible"
+                        shapeRendering="crispEdges"
+                      >
+                        {isIrritated && (
+                          /* Minimal furrowed brow (\ /) for stages 5-7 */
+                          <g>
+                            <rect x="3" y="2" width="5" height="2" fill="#0A0A0A" />
+                            <rect x="8" y="3" width="5" height="2" fill="#0A0A0A" />
+                            <rect x="13" y="4" width="3" height="2" fill="#0A0A0A" />
+                            <rect x="32" y="2" width="5" height="2" fill="#0A0A0A" />
+                            <rect x="27" y="3" width="5" height="2" fill="#0A0A0A" />
+                            <rect x="24" y="4" width="3" height="2" fill="#0A0A0A" />
+                          </g>
+                        )}
+                        {isPissed && (
+                          /* Heavier angry brows (\ /) + subtle glowing #D71921 pixel eye-glint for stages 8-10 */
+                          <g>
+                            <rect x="2" y="1" width="5" height="3" fill="#060606" />
+                            <rect x="7" y="2" width="5" height="3" fill="#060606" />
+                            <rect x="12" y="4" width="5" height="3" fill="#060606" />
+                            <rect x="33" y="1" width="5" height="3" fill="#060606" />
+                            <rect x="28" y="2" width="5" height="3" fill="#060606" />
+                            <rect x="23" y="4" width="5" height="3" fill="#060606" />
+                            {/* Glowing Nothing-Red pixel eye glints */}
+                            <g
+                              className="lemur-eye-glint"
+                              style={{ filter: 'drop-shadow(0 0 4px #D71921)' }}
+                            >
+                              <rect x="9" y="10" width="3" height="3" fill="#D71921" />
+                              <rect x="10" y="10" width="1" height="1" fill="#FFFFFF" />
+                              <rect x="28" y="10" width="3" height="3" fill="#D71921" />
+                              <rect x="29" y="10" width="1" height="1" fill="#FFFFFF" />
+                            </g>
+                          </g>
+                        )}
+                      </svg>
+                    </div>
+                  )}
+
+                  {/* Layer 4c: Pixel Anger Vein (tapCount >= 5, faster pulse at >= 8) */}
+                  {tapCount >= 5 && (
+                    <div
+                      aria-hidden="true"
+                      className={`pointer-events-none absolute z-10 w-[5.5%] min-w-[16px] max-w-[26px] ${
+                        tapCount >= 8 ? 'lemur-vein-fast' : 'lemur-vein-pulse'
+                      }`}
+                      style={{
+                        left: fx.vein.x,
+                        top: fx.vein.y,
+                        filter: 'drop-shadow(0 0 6px rgba(215,25,33,0.65))',
+                      }}
+                    >
+                      <svg
+                        viewBox="0 0 16 16"
+                        className="w-full h-auto"
+                        shapeRendering="crispEdges"
+                      >
+                        {/* Top-left elbow */}
+                        <rect x="2" y="5" width="4" height="2" fill="#D71921" />
+                        <rect x="4" y="2" width="2" height="5" fill="#D71921" />
+                        {/* Top-right elbow */}
+                        <rect x="10" y="5" width="4" height="2" fill="#D71921" />
+                        <rect x="10" y="2" width="2" height="5" fill="#D71921" />
+                        {/* Bottom-left elbow */}
+                        <rect x="2" y="9" width="4" height="2" fill="#D71921" />
+                        <rect x="4" y="9" width="2" height="5" fill="#D71921" />
+                        {/* Bottom-right elbow */}
+                        <rect x="10" y="9" width="4" height="2" fill="#D71921" />
+                        <rect x="10" y="9" width="2" height="5" fill="#D71921" />
+                      </svg>
+                    </div>
+                  )}
+
+                  {/* Layer 4d: Pixel Steam Puffs rising from sides of head (tapCount >= 8) */}
+                  {tapCount >= 8 && (
+                    <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
+                      <span
+                        className="absolute w-2 h-2 rounded-[1px] bg-[#FFFFFF]/80 lemur-steam-puff"
+                        style={{ left: fx.steam.leftX, top: fx.steam.y, animationDelay: '0ms' }}
+                      />
+                      <span
+                        className="absolute w-1.5 h-1.5 rounded-[1px] bg-[#D71921]/85 lemur-steam-puff"
+                        style={{ left: fx.steam.rightX, top: fx.steam.y, animationDelay: '450ms' }}
+                      />
+                      <span
+                        className="absolute w-1.5 h-1.5 rounded-[1px] bg-[#CCCCCC]/75 lemur-steam-puff"
+                        style={{
+                          left: fx.steam.leftX,
+                          top: fx.steam.y,
+                          marginLeft: '-6px',
+                          animationDelay: '850ms',
+                        }}
+                      />
+                    </div>
+                  )}
+
+                  {/* Layer 4e: Subtle Red Radial Vignette Glow when Pissed (tapCount >= 7) */}
+                  {isPissed && (
+                    <div
+                      aria-hidden="true"
+                      className="pointer-events-none absolute inset-0 z-10 transition-opacity duration-300"
+                      style={{
+                        background:
+                          'radial-gradient(circle at 50% 45%, transparent 52%, rgba(215, 25, 33, 0.28) 100%)',
+                      }}
+                    />
+                  )}
+
+                  {/* Layer 5: Cute Tap Heart & Sparkle Bursts (Friendly stages only) */}
                   {heartBursts.length > 0 && (
                     <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10">
                       {heartBursts.map((h) => (
@@ -666,11 +833,33 @@ export function AvatarView({
                   {reactionText && (
                     <div
                       aria-live="polite"
-                      className="pointer-events-none absolute top-2.5 left-2.5 z-20 max-w-[calc(100%-20px)] px-2.5 py-1 rounded-2xl bg-[#0D0D0D]/90 backdrop-blur-md border border-white/[0.18] font-tech text-[11px] font-bold text-[#FFFFFF] shadow-lg animate-pop leading-snug"
+                      className={`pointer-events-none absolute top-2.5 left-2.5 z-20 max-w-[calc(100%-20px)] px-2.5 py-1 rounded-2xl bg-[#0D0D0D]/90 backdrop-blur-md border font-tech text-[11px] font-bold text-[#FFFFFF] shadow-lg animate-pop leading-snug ${
+                        isPissed ? 'border-[#D71921]/60' : 'border-white/[0.18]'
+                      }`}
                     >
                       {reactionText}
                     </div>
                   )}
+
+                  {/* Layer 7: Compact Nothing-OS Dot-Matrix Annoyance Meter (tapCount >= 4) */}
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute bottom-2 right-2 z-20 flex items-center gap-1 px-2 py-1 rounded-full bg-[#0A0A0A]/85 backdrop-blur-md border border-white/[0.14] transition-opacity duration-300 ${
+                      tapCount >= 4 ? 'opacity-100' : 'opacity-0'
+                    }`}
+                  >
+                    {Array.from({ length: 9 }, (_, i) => {
+                      const filled = i < tapCount
+                      return (
+                        <span
+                          key={i}
+                          className={`w-1.5 h-1.5 rounded-full transition-colors duration-200 ${
+                            filled ? 'bg-[#D71921]' : 'bg-white/[0.16]'
+                          }`}
+                        />
+                      )
+                    })}
+                  </div>
                 </button>
               )
             })()}
