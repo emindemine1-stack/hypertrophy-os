@@ -831,47 +831,85 @@ export function App() {
     [userProfile.nutrition_profile.context_flags]
   )
 
-  const handleChangeMacroProfile = useCallback((patch: Partial<MacroProfile>) => {
-    setStore((prev) => ({
-      ...prev,
-      macro_profile: { ...prev.macro_profile, ...patch },
-    }))
-  }, [])
-
-  const handleApplyCalculatedTargets = useCallback(
-    (kcal: number, proteinG: number, carbsG: number, fatG: number) => {
+  const handleUpdateBodySettings = useCallback(
+    (patch: Partial<MacroProfile>) => {
       setStore((prev) => {
         const curNut = prev.nutrition ?? createInitialNutritionState()
         const curProf = prev.user_profile ?? createInitialUserProfile(curNut.weight_logs)
+        const nextMacro: MacroProfile = { ...prev.macro_profile, ...patch }
+        const np = curProf.nutrition_profile
+        const baseExp = computeAdaptiveExpenditure({
+          weightLogs: curNut.weight_logs,
+          heightCm: nextMacro.height_cm,
+          age: nextMacro.age,
+          sex: nextMacro.sex,
+          neatFactor: curNut.expenditure.neat_factor,
+          trainingFactor: curNut.expenditure.training_factor,
+          targetGoal: curNut.expenditure.target_goal,
+          targetRatePctPerWeek: curNut.expenditure.target_rate_pct_per_week,
+          existingCheckins: curNut.expenditure.weekly_checkins,
+          lastCheckinDate: curNut.expenditure.last_checkin_date,
+        })
+
+        // Apply optional 10% Plateau Adjustment (5% calorie shift + 5% activity cue)
+        let targetKcal = baseExp.target_kcal
+        if (nextMacro.plateau_active) {
+          const factor = np.goal === 'surplus' ? 1.05 : 0.95
+          targetKcal = Math.max(1350, Math.round((baseExp.target_kcal * factor) / 5) * 5)
+        }
+
+        const ratiosTouched =
+          patch.protein_per_kg !== undefined || patch.fat_per_kg !== undefined
+        let proteinG: number
+        let fatG: number
+        let carbsG: number
+        let fatFloorProtected = baseExp.fat_floor_protected
+        let nextCoachingMode = np.coaching_mode
+        let nextCollab = np.collaborative_macros
+
+        if (ratiosTouched) {
+          const w = baseExp.trend_weight_kg
+          const minFat = Math.round(w * 0.65)
+          proteinG = Math.round(w * nextMacro.protein_per_kg)
+          fatG = Math.max(minFat, Math.round(w * nextMacro.fat_per_kg))
+          fatFloorProtected = fatG === minFat
+          carbsG = Math.max(20, Math.round((targetKcal - proteinG * 4 - fatG * 9) / 4))
+          nextCoachingMode = 'collaborative'
+          nextCollab = { protein_g: proteinG, fat_g: fatG, carbs_g: carbsG }
+        } else {
+          const macros = computeProfileMacros(np, targetKcal, baseExp.trend_weight_kg)
+          proteinG = macros.protein_g
+          fatG = macros.fat_g
+          carbsG = macros.carbs_g
+          fatFloorProtected = macros.fat_floor_protected
+        }
+
         return {
           ...prev,
+          macro_profile: nextMacro,
           nutrition: {
             ...curNut,
             expenditure: {
-              ...curNut.expenditure,
-              target_kcal: kcal,
+              ...baseExp,
+              target_kcal: targetKcal,
               target_protein_g: proteinG,
-              target_carbs_g: carbsG,
               target_fat_g: fatG,
+              target_carbs_g: carbsG,
+              fat_floor_protected: fatFloorProtected,
             },
           },
           user_profile: {
             ...curProf,
             nutrition_profile: {
-              ...curProf.nutrition_profile,
-              coaching_mode: 'collaborative',
-              collaborative_macros: {
-                protein_g: proteinG,
-                carbs_g: carbsG,
-                fat_g: fatG,
-              },
+              ...np,
+              coaching_mode: nextCoachingMode,
+              collaborative_macros: nextCollab,
             },
           },
         }
       })
-      showToast(`Tagesziel übernommen (${kcal} kcal)`)
     },
-    [showToast]
+    []
   )
 
   const handleAddFoodEntries = useCallback(
@@ -1376,10 +1414,7 @@ export function App() {
           {activeTab === 'food' && (
             <FoodLogView
               nutrition={nutritionState}
-              macroProfile={store.macro_profile}
               checkInPauseNote={checkInPause.paused ? checkInPause.reason : null}
-              onChangeMacroProfile={handleChangeMacroProfile}
-              onApplyCalculatedTargets={handleApplyCalculatedTargets}
               onAddFoodEntries={handleAddFoodEntries}
               onDeleteFoodEntry={handleDeleteFoodEntry}
               onLogDailyWeight={handleLogDailyWeight}
@@ -1406,10 +1441,12 @@ export function App() {
             <PersonalTabView
               profile={userProfile}
               nutrition={nutritionState}
+              macroProfile={store.macro_profile}
               onLogDailyWeight={handleLogDailyWeight}
               onUpdateNutritionGoal={handleUpdatePersonalGoal}
               onUpdateCoachingMode={handleUpdateCoachingMode}
               onUpdateBaselineActivity={handleUpdateBaselineActivity}
+              onUpdateBodySettings={handleUpdateBodySettings}
               onUpdateContextFlags={handleUpdateContextFlags}
               onApplyHabitsBackfill={handleApplyHabitsBackfill}
               onCopyAiSummary={() => {

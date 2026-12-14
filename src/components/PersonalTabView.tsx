@@ -1,4 +1,5 @@
 import {
+  Activity,
   Calendar,
   ChevronDown,
   ChevronUp,
@@ -9,11 +10,14 @@ import {
   RotateCcw,
   Scale,
   ShieldCheck,
+  SlidersHorizontal,
   Upload,
+  Zap,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
 import { getTodayIso } from '../data/nutritionSeed'
 import { useLanguage } from '../i18n/LanguageContext'
+import type { MacroProfile } from '../types/hypertrophy'
 import type { NutritionState } from '../types/nutrition'
 import type {
   CoachingMode,
@@ -29,6 +33,7 @@ import { WeightTrendChart } from './WeightTrendChart'
 interface PersonalTabViewProps {
   profile: UserProfile
   nutrition: NutritionState
+  macroProfile: MacroProfile
   onLogDailyWeight: (weightKg: number) => void
   onUpdateNutritionGoal: (goal: PersonalNutritionGoal, weeklyRatePct: number) => void
   onUpdateCoachingMode: (
@@ -37,6 +42,7 @@ interface PersonalTabViewProps {
     collab?: { protein_g: number; fat_g: number; carbs_g: number }
   ) => void
   onUpdateBaselineActivity: (neat: DailyNeatLevel, freqPerWeek: number) => void
+  onUpdateBodySettings: (patch: Partial<MacroProfile>) => void
   onUpdateContextFlags: (patch: Partial<NutritionContextFlags>) => void
   onApplyHabitsBackfill: (days: number, startKg: number, endKg: number, avgKcal: number) => void
   onCopyAiSummary: () => void
@@ -48,10 +54,12 @@ interface PersonalTabViewProps {
 export function PersonalTabView({
   profile,
   nutrition,
+  macroProfile,
   onLogDailyWeight,
   onUpdateNutritionGoal,
   onUpdateCoachingMode,
   onUpdateBaselineActivity,
+  onUpdateBodySettings,
   onUpdateContextFlags,
   onApplyHabitsBackfill,
   onCopyAiSummary,
@@ -62,6 +70,7 @@ export function PersonalTabView({
   const { lang, setLang, tr, locale } = useLanguage()
   const today = getTodayIso()
   const [todayBaseMs] = useState(() => Date.now())
+  const [calcOpen, setCalcOpen] = useState(false)
   const [contextOpen, setContextOpen] = useState(false)
   const [backfillOpen, setBackfillOpen] = useState(false)
   const [confirmReset, setConfirmReset] = useState(false)
@@ -477,17 +486,40 @@ export function PersonalTabView({
                 </div>
               )}
 
-              <div className="flex items-center justify-between rounded-2xl bg-[#161616] border border-white/[0.1] px-3 py-2 font-tech text-xs">
-                <span className="text-[#FFFFFF]">
-                  {exp.target_protein_g}g P · {exp.target_carbs_g}g C · {exp.target_fat_g}g F
-                </span>
-                <span className="flex items-center gap-1 text-[10px] text-[#A3A3A3]">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#FFFFFF]" />
-                  {exp.fat_floor_protected
-                    ? tr('Fett-Floor aktiv', 'Fat floor active')
-                    : tr('Geschützt', 'Protected')}
-                </span>
-              </div>
+              {(() => {
+                const totalMacroKcal = Math.max(
+                  1,
+                  exp.target_protein_g * 4 + exp.target_carbs_g * 4 + exp.target_fat_g * 9
+                )
+                const pPct = Math.round(((exp.target_protein_g * 4) / totalMacroKcal) * 100)
+                const fPct = Math.round(((exp.target_fat_g * 9) / totalMacroKcal) * 100)
+                const cPct = Math.max(0, 100 - pPct - fPct)
+                return (
+                  <div className="rounded-2xl bg-[#161616] border border-white/[0.1] px-3 py-2.5 space-y-2">
+                    <div className="flex items-center justify-between font-tech text-xs">
+                      <span className="text-[#FFFFFF]">
+                        {exp.target_protein_g}g P · {exp.target_carbs_g}g C · {exp.target_fat_g}g F
+                      </span>
+                      <span className="flex items-center gap-1 text-[10px] text-[#A3A3A3]">
+                        <ShieldCheck className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                        {exp.fat_floor_protected
+                          ? tr('Fett-Floor aktiv', 'Fat floor active')
+                          : tr('Geschützt', 'Protected')}
+                      </span>
+                    </div>
+                    <div className="h-1.5 w-full rounded-full overflow-hidden flex bg-white/[0.08]">
+                      <div className="bg-[#FFFFFF]" style={{ width: `${pPct}%` }} />
+                      <div className="bg-[#8E8E8E]" style={{ width: `${cPct}%` }} />
+                      <div className="bg-[#4D4D4D]" style={{ width: `${fPct}%` }} />
+                    </div>
+                    <div className="flex items-center justify-between font-tech text-[10px] text-[#7D7D7D]">
+                      <span>P {pPct}%</span>
+                      <span>C {cPct}%</span>
+                      <span>F {fPct}% · BMR {exp.initial_bmr_kcal}</span>
+                    </div>
+                  </div>
+                )
+              })()}
             </div>
 
             {/* Weight & Calorie Forecast (Hochrechnung) */}
@@ -685,6 +717,222 @@ export function PersonalTabView({
                   </button>
                 ))}
               </div>
+            </div>
+
+            {/* Collapsible Body Stats, g/kg Sliders & 10% Plateau Adjustment */}
+            <div className="pt-2 n-divider">
+              <button
+                type="button"
+                onClick={() => setCalcOpen((v) => !v)}
+                className="touch-btn w-full flex items-center justify-between text-xs text-[#8E8E8E] py-1"
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  <SlidersHorizontal className="w-3.5 h-3.5 text-[#FFFFFF]" />
+                  <span>
+                    {tr('Körperdaten, g/kg & Plateau', 'Body stats, g/kg & Plateau')}
+                    {macroProfile.plateau_active ? ` (${tr('Plateau aktiv', 'Plateau on')})` : ''}
+                  </span>
+                </span>
+                {calcOpen ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
+              </button>
+
+              {calcOpen && (
+                <div className="pt-2.5 space-y-3.5 animate-pop">
+                  {/* Height, Age, Sex */}
+                  <div className="grid grid-cols-3 gap-2">
+                    <div className="space-y-1">
+                      <span className="text-[11px] text-[#8E8E8E] block">
+                        {tr('Größe (cm)', 'Height (cm)')}
+                      </span>
+                      <div className="flex items-center h-9 rounded-full bg-[#000000] border border-white/[0.14] px-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateBodySettings({
+                              height_cm: Math.max(140, macroProfile.height_cm - 1),
+                            })
+                          }
+                          className="w-6 h-6 rounded-full bg-[#1C1C1C] text-xs font-bold text-[#FFFFFF]"
+                        >
+                          −
+                        </button>
+                        <span className="flex-1 text-center font-tech text-xs font-bold text-[#FFFFFF]">
+                          {macroProfile.height_cm}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateBodySettings({
+                              height_cm: Math.min(220, macroProfile.height_cm + 1),
+                            })
+                          }
+                          className="w-6 h-6 rounded-full bg-[#1C1C1C] text-xs font-bold text-[#FFFFFF]"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="text-[11px] text-[#8E8E8E] block">
+                        {tr('Alter', 'Age')}
+                      </span>
+                      <div className="flex items-center h-9 rounded-full bg-[#000000] border border-white/[0.14] px-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateBodySettings({
+                              age: Math.max(14, macroProfile.age - 1),
+                            })
+                          }
+                          className="w-6 h-6 rounded-full bg-[#1C1C1C] text-xs font-bold text-[#FFFFFF]"
+                        >
+                          −
+                        </button>
+                        <span className="flex-1 text-center font-tech text-xs font-bold text-[#FFFFFF]">
+                          {macroProfile.age}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateBodySettings({
+                              age: Math.min(90, macroProfile.age + 1),
+                            })
+                          }
+                          className="w-6 h-6 rounded-full bg-[#1C1C1C] text-xs font-bold text-[#FFFFFF]"
+                        >
+                          +
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1">
+                      <span className="text-[11px] text-[#8E8E8E] block">
+                        {tr('Geschlecht', 'Sex')}
+                      </span>
+                      <div className="grid grid-cols-2 gap-1 h-9 p-0.5 rounded-full bg-[#000000] border border-white/[0.14]">
+                        {(
+                          [
+                            { id: 'male', label: 'M' },
+                            { id: 'female', label: 'F' },
+                          ] as const
+                        ).map((s) => (
+                          <button
+                            key={s.id}
+                            type="button"
+                            onClick={() => onUpdateBodySettings({ sex: s.id })}
+                            className={`rounded-full font-tech text-xs font-bold ${
+                              macroProfile.sex === s.id
+                                ? 'bg-[#FFFFFF] text-[#000000]'
+                                : 'text-[#8E8E8E]'
+                            }`}
+                          >
+                            {s.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Protein & Fat g/kg sliders */}
+                  <div className="grid grid-cols-2 gap-3 pt-1">
+                    <label className="space-y-1 block">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-[#8E8E8E]">Protein</span>
+                        <span className="font-tech text-[#FFFFFF] font-bold">
+                          {macroProfile.protein_per_kg} g/kg
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="1.6"
+                        max="2.6"
+                        step="0.1"
+                        value={macroProfile.protein_per_kg}
+                        onChange={(e) =>
+                          onUpdateBodySettings({ protein_per_kg: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#FFFFFF]"
+                      />
+                    </label>
+                    <label className="space-y-1 block">
+                      <div className="flex justify-between text-xs">
+                        <span className="text-[#8E8E8E]">{tr('Fett', 'Fat')}</span>
+                        <span className="font-tech text-[#FFFFFF] font-bold">
+                          {macroProfile.fat_per_kg} g/kg
+                        </span>
+                      </div>
+                      <input
+                        type="range"
+                        min="0.6"
+                        max="1.2"
+                        step="0.1"
+                        value={macroProfile.fat_per_kg}
+                        onChange={(e) =>
+                          onUpdateBodySettings({ fat_per_kg: Number(e.target.value) })
+                        }
+                        className="w-full accent-[#9E9E9E]"
+                      />
+                    </label>
+                  </div>
+
+                  {/* 10% Plateau Adjustment Toggle */}
+                  <div className="rounded-2xl bg-[#161616] border border-white/[0.1] p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Zap className="w-4 h-4 text-[#FFFFFF] shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-xs font-bold text-[#FFFFFF]">
+                            {tr('10-%-Plateau-Anpassung', '10% plateau adjustment')}
+                          </div>
+                          <div className="text-[11px] text-[#8E8E8E]">
+                            {tr('5 % Kalorien · 5 % Aktivität', '5% calories · 5% activity')}
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        id="profile-plateau-toggle"
+                        type="button"
+                        role="switch"
+                        aria-checked={macroProfile.plateau_active}
+                        onClick={() =>
+                          onUpdateBodySettings({ plateau_active: !macroProfile.plateau_active })
+                        }
+                        className={`w-11 h-6 rounded-full p-0.5 transition-colors border shrink-0 ${
+                          macroProfile.plateau_active
+                            ? 'bg-[#FFFFFF] border-[#FFFFFF]'
+                            : 'bg-[#1C1C1C] border-white/[0.16]'
+                        }`}
+                      >
+                        <span
+                          className={`block w-4 h-4 rounded-full transition-transform ${
+                            macroProfile.plateau_active
+                              ? 'translate-x-5 bg-[#000000]'
+                              : 'translate-x-0 bg-[#FFFFFF]'
+                          }`}
+                        />
+                      </button>
+                    </div>
+
+                    {macroProfile.plateau_active && (
+                      <div className="flex items-start gap-2 text-[11px] text-[#CCCCCC] pt-1 border-t border-white/[0.08]">
+                        <Activity className="w-3.5 h-3.5 text-[#FFFFFF] mt-0.5 shrink-0" />
+                        <span>
+                          {np.goal === 'surplus'
+                            ? tr(
+                                '+5 % Kalorien im Budget aktiv · zusätzlich ~5 % weniger NEAT/Cardio für sauberen Aufbau.',
+                                '+5% calories active in budget · reduce NEAT/cardio ~5% to restart lean gain.'
+                              )
+                            : tr(
+                                '−5 % Kalorien im Budget aktiv · zusätzlich ~5 % mehr Alltagsaktivität (+1.500–2.000 Schritte/Tag).',
+                                '−5% calories active in budget · add ~5% daily activity (+1,500–2,000 steps/day).'
+                              )}
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              )}
             </div>
 
             {/* Optional Context Flags & Backfill */}

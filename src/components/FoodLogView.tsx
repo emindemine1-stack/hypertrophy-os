@@ -1,13 +1,10 @@
 import {
-  Activity,
   Camera,
   CheckCircle2,
   ChevronDown,
   Database,
-  Flame,
   MessageSquareText,
   Mic,
-  Minus,
   Plus,
   RefreshCw,
   ScanBarcode,
@@ -15,7 +12,6 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
-  Zap,
 } from 'lucide-react'
 import { lazy, Suspense, useMemo, useRef, useState } from 'react'
 import {
@@ -35,7 +31,6 @@ import {
   parseNutritionLabelOcr,
   type PhotoDemoPreset,
 } from '../services/nutritionServices'
-import type { MacroGoal, MacroProfile } from '../types/hypertrophy'
 import type {
   ExpenditureGoal,
   FoodItem,
@@ -45,7 +40,6 @@ import type {
   OfflineContributionJob,
   ReviewFoodDraft,
 } from '../types/nutrition'
-import { calculateMacros } from '../utils/hypertrophyEngine'
 import { scaleNutrients, sumDailyNutrients } from '../utils/nutritionEngine'
 import { FoodReviewModal } from './FoodReviewModal'
 import { WeightTrendChart } from './WeightTrendChart'
@@ -56,10 +50,7 @@ const CameraBarcodeScannerModal = lazy(() =>
 
 interface FoodLogViewProps {
   nutrition: NutritionState
-  macroProfile: MacroProfile
   checkInPauseNote?: string | null
-  onChangeMacroProfile: (patch: Partial<MacroProfile>) => void
-  onApplyCalculatedTargets: (kcal: number, proteinG: number, carbsG: number, fatG: number) => void
   onAddFoodEntries: (
     entries: FoodLogEntry[],
     newItemsToCache: FoodItem[],
@@ -74,7 +65,7 @@ interface FoodLogViewProps {
 }
 
 type InputTab = 'nlp' | 'barcode' | 'photo'
-type SubSection = 'diary' | 'micros' | 'tdee' | 'calculator'
+type SubSection = 'diary' | 'micros' | 'tdee'
 
 const SAMPLE_OCR_TEXT = `Nährwerte pro 100 g
 Brennwert: 1620 kJ / 385 kcal
@@ -86,10 +77,7 @@ Salz: 1,1 g`
 
 export function FoodLogView({
   nutrition,
-  macroProfile,
   checkInPauseNote,
-  onChangeMacroProfile,
-  onApplyCalculatedTargets,
   onAddFoodEntries,
   onDeleteFoodEntry,
   onLogDailyWeight,
@@ -127,7 +115,7 @@ export function FoodLogView({
 
   const latestWeight = nutrition.weight_logs[nutrition.weight_logs.length - 1]
   const [weightInput, setWeightInput] = useState(
-    latestWeight ? String(latestWeight.scale_weight_kg) : String(macroProfile.bodyweight_kg)
+    latestWeight ? String(latestWeight.scale_weight_kg) : String(nutrition.expenditure.trend_weight_kg)
   )
 
   const todayLogs = useMemo(
@@ -161,27 +149,6 @@ export function FoodLogView({
 
   const kcalDiff = dailyTotals.kcal - exp.target_kcal
   const kcalPct = Math.min(100, Math.round((dailyTotals.kcal / Math.max(1, exp.target_kcal)) * 100))
-
-  const calcResult = useMemo(() => calculateMacros(macroProfile), [macroProfile])
-  const totalCalcKcal = Math.max(
-    1,
-    calcResult.proteinG * 4 + calcResult.fatG * 9 + calcResult.carbsG * 4
-  )
-  const calcPPct = Math.round(((calcResult.proteinG * 4) / totalCalcKcal) * 100)
-  const calcCPct = Math.round(((calcResult.carbsG * 4) / totalCalcKcal) * 100)
-  const calcFPct = Math.max(0, 100 - calcPPct - calcCPct)
-
-  const macroGoals: { id: MacroGoal; label: string; sub: string }[] = [
-    { id: 'cut', label: tr('Diät', 'Cut'), sub: '-15 %' },
-    { id: 'maintain', label: tr('Erhalt', 'Maintain'), sub: '0 %' },
-    { id: 'bulk', label: tr('Aufbau', 'Bulk'), sub: '+10 %' },
-  ]
-
-  const activities: { value: number; label: string }[] = [
-    { value: 1.35, label: tr('Büro · 3× Gym', 'Desk · 3× gym') },
-    { value: 1.55, label: tr('Aktiv · 4× Gym', 'Active · 4× gym') },
-    { value: 1.72, label: tr('Sehr aktiv · 5–6×', 'Very active · 5–6×') },
-  ]
 
   const trendPoints = useMemo(
     () =>
@@ -355,7 +322,7 @@ export function FoodLogView({
           <div>
             <h1 className="text-xl font-extrabold tracking-tight text-[#FFFFFF]">Food</h1>
             <p className="text-xs text-[#8E8E8E]">
-              {tr('Ernährung, Mikros & Rechner', 'Nutrition, micros & calculator')}
+              {tr('Ernährung, Mikros & Trend', 'Nutrition, micros & trend')}
             </p>
           </div>
           <div className="text-right">
@@ -666,14 +633,13 @@ export function FoodLogView({
           )}
         </section>
 
-        {/* 4 Sub-Tabs: Tagebuch/Diary | Mikros/Micros | TDEE | Rechner/Calc */}
-        <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-[#111111] border border-white/[0.12]">
+        {/* 3 Sub-Tabs: Tagebuch/Diary | Mikros/Micros | TDEE */}
+        <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-[#111111] border border-white/[0.12]">
           {(
             [
               { id: 'diary', label: tr('Tagebuch', 'Diary') },
               { id: 'micros', label: tr('Mikros', 'Micros') },
               { id: 'tdee', label: 'TDEE' },
-              { id: 'calculator', label: tr('Rechner', 'Calc') },
             ] as const
           ).map((t) => (
             <button
@@ -1156,288 +1122,6 @@ export function FoodLogView({
                   ))}
                 </div>
               )}
-            </div>
-          </section>
-        )}
-
-        {/* Sub-View 4: Integrated Macro Calculator */}
-        {subSection === 'calculator' && (
-          <section className="space-y-4 animate-pop">
-            <div className="n-card p-4 space-y-4">
-              <div className="flex items-start justify-between gap-2">
-                <div>
-                  <div className="text-xs text-[#8E8E8E]">
-                    {tr('Ziel-Kalorien / Tag', 'Target calories / day')}
-                  </div>
-                  <div className="flex items-baseline gap-2 mt-0.5">
-                    <span
-                      id="macro-final-kcal"
-                      className="font-tech text-3xl font-bold text-[#FFFFFF]"
-                    >
-                      {calcResult.finalCalories.toLocaleString(locale)}
-                    </span>
-                    <span className="text-xs text-[#8E8E8E]">kcal</span>
-                  </div>
-                  <div className="text-xs text-[#7D7D7D] mt-0.5">
-                    TDEE {calcResult.tdee.toLocaleString(locale)} · BMR{' '}
-                    {calcResult.bmr.toLocaleString(locale)}
-                  </div>
-                </div>
-                <div className="w-10 h-10 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF]">
-                  <Flame className="w-5 h-5" />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                <div className="n-card-soft p-3 text-center">
-                  <div className="text-[11px] text-[#8E8E8E]">Protein</div>
-                  <div className="font-tech text-lg font-bold text-[#FFFFFF] mt-0.5">
-                    {calcResult.proteinG}g
-                  </div>
-                  <div className="text-[10px] text-[#7D7D7D]">{calcPPct} %</div>
-                </div>
-                <div className="n-card-soft p-3 text-center">
-                  <div className="text-[11px] text-[#8E8E8E]">Carbs</div>
-                  <div className="font-tech text-lg font-bold text-[#FFFFFF] mt-0.5">
-                    {calcResult.carbsG}g
-                  </div>
-                  <div className="text-[10px] text-[#7D7D7D]">{calcCPct} %</div>
-                </div>
-                <div className="n-card-soft p-3 text-center">
-                  <div className="text-[11px] text-[#8E8E8E]">{tr('Fett', 'Fat')}</div>
-                  <div className="font-tech text-lg font-bold text-[#FFFFFF] mt-0.5">
-                    {calcResult.fatG}g
-                  </div>
-                  <div className="text-[10px] text-[#7D7D7D]">{calcFPct} %</div>
-                </div>
-              </div>
-
-              <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-white/[0.08]">
-                <div className="bg-[#FFFFFF]" style={{ width: `${calcPPct}%` }} />
-                <div className="bg-[#8E8E8E]" style={{ width: `${calcCPct}%` }} />
-                <div className="bg-[#4D4D4D]" style={{ width: `${calcFPct}%` }} />
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  onApplyCalculatedTargets(
-                    calcResult.finalCalories,
-                    calcResult.proteinG,
-                    calcResult.carbsG,
-                    calcResult.fatG
-                  )
-                }
-                className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold"
-              >
-                {tr('Als Tagesziel übernehmen', 'Apply as daily target')}
-              </button>
-
-              <div className="pt-3 n-divider space-y-2.5">
-                <div className="flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2">
-                    <Zap className="w-4 h-4 text-[#FFFFFF]" />
-                    <div>
-                      <div className="text-sm font-bold text-[#FFFFFF]">
-                        {tr('10-%-Plateau-Anpassung', '10% plateau adjustment')}
-                      </div>
-                      <div className="text-xs text-[#8E8E8E]">
-                        {tr('5 % Kalorien · 5 % Aktivität', '5% calories · 5% activity')}
-                      </div>
-                    </div>
-                  </div>
-                  <button
-                    id="macro-plateau-toggle"
-                    type="button"
-                    role="switch"
-                    aria-checked={macroProfile.plateau_active}
-                    onClick={() =>
-                      onChangeMacroProfile({ plateau_active: !macroProfile.plateau_active })
-                    }
-                    className={`w-12 h-7 rounded-full p-1 transition-colors border shrink-0 ${
-                      macroProfile.plateau_active
-                        ? 'bg-[#FFFFFF] border-[#FFFFFF]'
-                        : 'bg-[#1C1C1C] border-white/[0.16]'
-                    }`}
-                  >
-                    <span
-                      className={`block w-[18px] h-[18px] rounded-full transition-transform ${
-                        macroProfile.plateau_active
-                          ? 'translate-x-5 bg-[#000000]'
-                          : 'translate-x-0 bg-[#FFFFFF]'
-                      }`}
-                    />
-                  </button>
-                </div>
-
-                {calcResult.plateauSummary && (
-                  <div className="rounded-2xl bg-[#181818] border border-white/[0.14] p-3 flex items-start gap-2 text-xs text-[#CCCCCC] animate-pop">
-                    <Activity className="w-4 h-4 text-[#FFFFFF] mt-0.5 shrink-0" />
-                    <span>{calcResult.plateauSummary}</span>
-                  </div>
-                )}
-              </div>
-            </div>
-
-            <div className="n-card p-4 space-y-4">
-              <div className="text-xs font-semibold text-[#8E8E8E]">
-                {tr('Parameter', 'Parameters')}
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                {macroGoals.map((g) => {
-                  const active = macroProfile.goal === g.id
-                  return (
-                    <button
-                      key={g.id}
-                      type="button"
-                      onClick={() => onChangeMacroProfile({ goal: g.id })}
-                      className={`touch-btn py-2.5 rounded-2xl border text-center ${
-                        active
-                          ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
-                          : 'bg-[#161616] border-white/[0.1] text-[#9E9E9E]'
-                      }`}
-                    >
-                      <div className="text-xs font-bold">{g.label}</div>
-                      <div className="text-[10px] opacity-75">{g.sub}</div>
-                    </button>
-                  )
-                })}
-              </div>
-
-              <div className="grid grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <span className="text-xs text-[#8E8E8E]">{tr('Gewicht (kg)', 'Weight (kg)')}</span>
-                  <div className="flex items-center h-11 rounded-full bg-[#000000] border border-white/[0.14] p-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChangeMacroProfile({
-                          bodyweight_kg: Math.max(
-                            40,
-                            Math.round((macroProfile.bodyweight_kg - 0.5) * 10) / 10
-                          ),
-                        })
-                      }
-                      className="touch-btn w-8 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF]"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="flex-1 text-center font-tech text-sm font-bold text-[#FFFFFF]">
-                      {macroProfile.bodyweight_kg}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChangeMacroProfile({
-                          bodyweight_kg: Math.min(
-                            200,
-                            Math.round((macroProfile.bodyweight_kg + 0.5) * 10) / 10
-                          ),
-                        })
-                      }
-                      className="touch-btn w-8 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF]"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <span className="text-xs text-[#8E8E8E]">{tr('Größe (cm)', 'Height (cm)')}</span>
-                  <div className="flex items-center h-11 rounded-full bg-[#000000] border border-white/[0.14] p-1">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChangeMacroProfile({
-                          height_cm: Math.max(140, macroProfile.height_cm - 1),
-                        })
-                      }
-                      className="touch-btn w-8 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF]"
-                    >
-                      <Minus className="w-3.5 h-3.5" />
-                    </button>
-                    <span className="flex-1 text-center font-tech text-sm font-bold text-[#FFFFFF]">
-                      {macroProfile.height_cm}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChangeMacroProfile({
-                          height_cm: Math.min(220, macroProfile.height_cm + 1),
-                        })
-                      }
-                      className="touch-btn w-8 h-full rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF]"
-                    >
-                      <Plus className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              </div>
-
-              <div className="space-y-1.5">
-                <span className="text-xs text-[#8E8E8E]">
-                  {tr('Aktivitätsniveau', 'Activity level')}
-                </span>
-                <div className="grid grid-cols-3 gap-1.5">
-                  {activities.map((a) => {
-                    const active = Math.abs(macroProfile.activity_factor - a.value) < 0.05
-                    return (
-                      <button
-                        key={a.value}
-                        type="button"
-                        onClick={() => onChangeMacroProfile({ activity_factor: a.value })}
-                        className={`touch-btn px-2 py-2 rounded-2xl border text-[11px] font-semibold text-center ${
-                          active
-                            ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
-                            : 'bg-[#161616] border-white/[0.1] text-[#9E9E9E]'
-                        }`}
-                      >
-                        {a.label}
-                      </button>
-                    )
-                  })}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 pt-2 n-divider">
-                <label className="space-y-1 block">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-[#8E8E8E]">Protein</span>
-                    <span className="font-tech text-[#FFFFFF] font-bold">
-                      {macroProfile.protein_per_kg} g/kg
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="1.6"
-                    max="2.6"
-                    step="0.1"
-                    value={macroProfile.protein_per_kg}
-                    onChange={(e) =>
-                      onChangeMacroProfile({ protein_per_kg: Number(e.target.value) })
-                    }
-                    className="w-full accent-[#FFFFFF]"
-                  />
-                </label>
-                <label className="space-y-1 block">
-                  <div className="flex justify-between text-xs">
-                    <span className="text-[#8E8E8E]">{tr('Fett', 'Fat')}</span>
-                    <span className="font-tech text-[#FFFFFF] font-bold">
-                      {macroProfile.fat_per_kg} g/kg
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min="0.6"
-                    max="1.2"
-                    step="0.1"
-                    value={macroProfile.fat_per_kg}
-                    onChange={(e) => onChangeMacroProfile({ fat_per_kg: Number(e.target.value) })}
-                    className="w-full accent-[#9E9E9E]"
-                  />
-                </label>
-              </div>
             </div>
           </section>
         )}
