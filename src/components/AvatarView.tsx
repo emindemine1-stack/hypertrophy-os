@@ -1,4 +1,14 @@
-import { Dumbbell, Flame, Minus, Plus, Share2, ShieldCheck, Utensils } from 'lucide-react'
+import {
+  Dumbbell,
+  Flame,
+  Minus,
+  Plus,
+  Share2,
+  ShieldCheck,
+  Utensils,
+  Volume2,
+  VolumeX,
+} from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
 import {
@@ -9,8 +19,15 @@ import {
 import type { WorkoutLog } from '../types/hypertrophy'
 import type { FoodLogEntry } from '../types/nutrition'
 import type { NutritionContextFlags } from '../types/personal'
-import { vibrateDevice } from '../utils/audioFeedback'
 import { computeWeekMetrics, getMondayOfWeek } from '../utils/avatarEngine'
+import {
+  playTapFriendly,
+  playTapIrritated,
+  playTapPissed,
+  playUiTick,
+  playWorkoutFinish,
+  useSoundEnabled,
+} from '../utils/soundEngine'
 
 const TAP_ESCALATION_STAGES: readonly [string, string][] = [
   ["Yay! Let's grow.", "Let's grow!"],
@@ -160,6 +177,7 @@ export function AvatarView({
   onNotify,
 }: AvatarViewProps) {
   const { lang, tr } = useLanguage()
+  const [soundEnabled, setSoundEnabledState] = useSoundEnabled()
   const [sharing, setSharing] = useState(false)
   const [nowMs] = useState(() => Date.now())
   const [isBooping, setIsBooping] = useState(false)
@@ -173,6 +191,14 @@ export function AvatarView({
   const heartTimerRef = useRef<number | null>(null)
   const inactivityTimerRef = useRef<number | null>(null)
   const burstSeqRef = useRef(0)
+  const prevLevelRef = useRef<AvatarPhysiqueLevel>(avatar.physiqueLevel)
+
+  useEffect(() => {
+    if (avatar.physiqueLevel > prevLevelRef.current) {
+      playWorkoutFinish()
+    }
+    prevLevelRef.current = avatar.physiqueLevel
+  }, [avatar.physiqueLevel])
 
   useEffect(() => {
     return () => {
@@ -185,7 +211,13 @@ export function AvatarView({
 
   const handleBoopLemur = () => {
     const currentStage = tapCount
-    vibrateDevice(currentStage >= 7 ? 24 : currentStage >= 4 ? 16 : 12)
+    if (currentStage >= 7) {
+      playTapPissed()
+    } else if (currentStage >= 4) {
+      playTapIrritated()
+    } else {
+      playTapFriendly()
+    }
 
     // Pick a random quote from the current escalation stage (0..9)
     const stageOptions = TAP_ESCALATION_STAGES[currentStage] ?? TAP_ESCALATION_STAGES[0]
@@ -503,25 +535,49 @@ export function AvatarView({
               {metrics.weekKey} · {tr('Auto-Sync (Mo–So)', 'Auto-sync (Mon–Sun)')}
             </p>
           </div>
-          {metrics.recoveryActive ? (
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#161616] border border-white/[0.16] font-tech text-[10px] text-[#FFFFFF]">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>{tr('Recovery', 'Recovery')}</span>
-            </span>
-          ) : (
-            <span
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-tech text-[10px] font-bold ${
-                avatar.streakWeeks > 0
-                  ? 'bg-[#D71921] text-[#FFFFFF]'
-                  : 'bg-[#161616] border border-white/[0.12] text-[#9E9E9E]'
-              }`}
+          <div className="flex items-center gap-1.5 shrink-0">
+            <button
+              id="avatar-quick-mute-btn"
+              type="button"
+              aria-label={
+                soundEnabled
+                  ? tr('Sound stummschalten', 'Mute sound')
+                  : tr('Sound aktivieren', 'Unmute sound')
+              }
+              aria-pressed={!soundEnabled}
+              onClick={() => {
+                const next = !soundEnabled
+                setSoundEnabledState(next)
+                if (next) playUiTick()
+              }}
+              className="touch-btn w-7 h-7 rounded-full bg-[#161616] border border-white/[0.12] flex items-center justify-center text-[#CCCCCC]"
             >
-              <Flame className="w-3 h-3" />
-              <span>
-                {avatar.streakWeeks} {tr('Wo. Streak', 'W Streak')}
+              {soundEnabled ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#FFFFFF]" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-[#6E6E6E]" />
+              )}
+            </button>
+            {metrics.recoveryActive ? (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#161616] border border-white/[0.16] font-tech text-[10px] text-[#FFFFFF]">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>{tr('Recovery', 'Recovery')}</span>
               </span>
-            </span>
-          )}
+            ) : (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full font-tech text-[10px] font-bold ${
+                  avatar.streakWeeks > 0
+                    ? 'bg-[#D71921] text-[#FFFFFF]'
+                    : 'bg-[#161616] border border-white/[0.12] text-[#9E9E9E]'
+                }`}
+              >
+                <Flame className="w-3 h-3" />
+                <span>
+                  {avatar.streakWeeks} {tr('Wo. Streak', 'W Streak')}
+                </span>
+              </span>
+            )}
+          </div>
         </div>
       </header>
 
@@ -996,9 +1052,10 @@ export function AvatarView({
                   <button
                     type="button"
                     aria-label={tr('Wochenziel Workouts verringern', 'Decrease weekly gym goal')}
-                    onClick={() =>
+                    onClick={() => {
+                      playUiTick()
                       onUpdateGoals({ weeklyGymGoal: Math.max(1, avatar.weeklyGymGoal - 1) })
-                    }
+                    }}
                     className="touch-btn w-6 h-6 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
                   >
                     <Minus className="w-3 h-3" />
@@ -1009,9 +1066,10 @@ export function AvatarView({
                   <button
                     type="button"
                     aria-label={tr('Wochenziel Workouts erhöhen', 'Increase weekly gym goal')}
-                    onClick={() =>
+                    onClick={() => {
+                      playUiTick()
                       onUpdateGoals({ weeklyGymGoal: Math.min(7, avatar.weeklyGymGoal + 1) })
-                    }
+                    }}
                     className="touch-btn w-6 h-6 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
                   >
                     <Plus className="w-3 h-3" />
@@ -1050,9 +1108,10 @@ export function AvatarView({
                   <button
                     type="button"
                     aria-label={tr('Wochenziel Food-Tage verringern', 'Decrease weekly food goal')}
-                    onClick={() =>
+                    onClick={() => {
+                      playUiTick()
                       onUpdateGoals({ weeklyFoodGoal: Math.max(1, avatar.weeklyFoodGoal - 1) })
-                    }
+                    }}
                     className="touch-btn w-6 h-6 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
                   >
                     <Minus className="w-3 h-3" />
@@ -1063,9 +1122,10 @@ export function AvatarView({
                   <button
                     type="button"
                     aria-label={tr('Wochenziel Food-Tage erhöhen', 'Increase weekly food goal')}
-                    onClick={() =>
+                    onClick={() => {
+                      playUiTick()
                       onUpdateGoals({ weeklyFoodGoal: Math.min(7, avatar.weeklyFoodGoal + 1) })
-                    }
+                    }}
                     className="touch-btn w-6 h-6 rounded-full bg-[#242424] flex items-center justify-center text-[#FFFFFF]"
                   >
                     <Plus className="w-3 h-3" />

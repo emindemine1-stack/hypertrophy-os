@@ -4,6 +4,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 import { translateMuscle } from '../i18n/translations'
 import type { Exercise, Program, WorkoutLog } from '../types/hypertrophy'
 import { computeWeeklyMuscleVolume, countSessionWorkingSets } from '../utils/hypertrophyEngine'
+import { playUiTick } from '../utils/soundEngine'
 
 interface VolumeOverviewViewProps {
   program: Program
@@ -167,6 +168,7 @@ export function VolumeOverviewView({
                 type="button"
                 aria-label={tr('Vorheriger Monat', 'Previous month')}
                 onClick={() => {
+                  playUiTick()
                   setMonthOffset((o) => o - 1)
                   setSelectedDayKey(null)
                 }}
@@ -179,6 +181,7 @@ export function VolumeOverviewView({
                 disabled={monthOffset >= 0}
                 aria-label={tr('Nächster Monat', 'Next month')}
                 onClick={() => {
+                  playUiTick()
                   setMonthOffset((o) => Math.min(0, o + 1))
                   setSelectedDayKey(null)
                 }}
@@ -209,7 +212,10 @@ export function VolumeOverviewView({
                   key={cell.key}
                   type="button"
                   disabled={!trained}
-                  onClick={() => setSelectedDayKey(isSelected ? null : cell.key)}
+                  onClick={() => {
+                    playUiTick()
+                    setSelectedDayKey(isSelected ? null : cell.key)
+                  }}
                   className={`touch-btn h-9 rounded-xl font-tech text-xs flex flex-col items-center justify-center transition-colors ${
                     trained
                       ? isSelected

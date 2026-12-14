@@ -51,6 +51,13 @@ import type {
 import { buildAiCoachSummary } from './utils/aiSummaryExport'
 import { playDigitalBlip, unlockAudio, vibrateDevice } from './utils/audioFeedback'
 import { createInitialAvatarState, evaluateAvatarWeekRollover } from './utils/avatarEngine'
+import {
+  playDeleteOrError,
+  playNavTick,
+  playSetComplete,
+  playUiTick,
+  playWorkoutFinish,
+} from './utils/soundEngine'
 import { formatInputWeight, parseDecimal } from './utils/hypertrophyEngine'
 import {
   computeAdaptiveExpenditure,
@@ -462,6 +469,7 @@ export function App() {
   }, [])
 
   const handleFinishWorkout = useCallback(() => {
+    playWorkoutFinish()
     setRestTimer(null)
     setStore((prev) => {
       if (!prev.active_workout) return prev
@@ -476,6 +484,7 @@ export function App() {
   }, [showToast])
 
   const handleDiscardWorkout = useCallback(() => {
+    playDeleteOrError()
     setRestTimer(null)
     setStore((prev) => ({ ...prev, active_workout: null }))
     showToast('Workout verworfen')
@@ -573,8 +582,7 @@ export function App() {
       })
 
       if (becomingCompleted) {
-        playDigitalBlip(false)
-        vibrateDevice(35)
+        playSetComplete()
         const sec = targetEx.rest_sec || exMeta?.default_rest_sec || 120
         setRestTimer({
           exerciseName: exMeta?.name ?? 'Übung',
@@ -583,6 +591,8 @@ export function App() {
           endAt: Date.now() + sec * 1000,
           paused: false,
         })
+      } else {
+        playUiTick()
       }
     },
     [store.active_workout, exerciseMap]
@@ -982,6 +992,7 @@ export function App() {
           },
         }
       })
+      playSetComplete()
       const kcalSum = entries.reduce((s, e) => s + e.computed_nutrients.kcal, 0)
       showToast(`Gespeichert · +${kcalSum} kcal`)
     },
@@ -989,6 +1000,7 @@ export function App() {
   )
 
   const handleDeleteFoodEntry = useCallback((entryId: string) => {
+    playDeleteOrError()
     setStore((prev) => {
       const cur = prev.nutrition ?? createInitialNutritionState()
       return {
@@ -1340,6 +1352,7 @@ export function App() {
   // --- Rest Timer Controls ---
 
   const handleAdjustRest = useCallback((deltaSec: number) => {
+    playUiTick()
     setRestTimer((prev) => {
       if (!prev) return null
       const nextRem = Math.max(5, prev.remainingSeconds + deltaSec)
@@ -1354,6 +1367,7 @@ export function App() {
   }, [])
 
   const handleToggleRestPause = useCallback(() => {
+    playUiTick()
     setRestTimer((prev) => {
       if (!prev) return null
       if (prev.paused) {
@@ -1564,7 +1578,10 @@ export function App() {
                       key={id}
                       id={`nav-tab-${id}`}
                       type="button"
-                      onClick={() => setActiveTab(id)}
+                      onClick={() => {
+                        if (activeTab !== id) playNavTick()
+                        setActiveTab(id)
+                      }}
                       className={`touch-btn py-1.5 rounded-2xl flex flex-col items-center justify-center gap-0.5 ${
                         active ? 'text-[#FFFFFF]' : 'text-[#707070]'
                       }`}

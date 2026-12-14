@@ -12,6 +12,8 @@ import {
   ShieldCheck,
   SlidersHorizontal,
   Upload,
+  Volume2,
+  VolumeX,
   Zap,
 } from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
@@ -28,6 +30,7 @@ import type {
   UserProfile,
 } from '../types/personal'
 import { calculateTrendWeight, shouldPauseCheckIn } from '../utils/personalEngine'
+import { playUiTick, useSoundEnabled } from '../utils/soundEngine'
 import { WeightTrendChart } from './WeightTrendChart'
 
 interface PersonalTabViewProps {
@@ -68,6 +71,7 @@ export function PersonalTabView({
   onResetTabulaRasa,
 }: PersonalTabViewProps) {
   const { lang, setLang, tr, locale } = useLanguage()
+  const [soundEnabled, setSoundEnabledState] = useSoundEnabled()
   const today = getTodayIso()
   const [todayBaseMs] = useState(() => Date.now())
   const [calcOpen, setCalcOpen] = useState(false)
@@ -1128,7 +1132,10 @@ export function PersonalTabView({
               <button
                 key={opt.id}
                 type="button"
-                onClick={() => setLang(opt.id)}
+                onClick={() => {
+                  playUiTick()
+                  setLang(opt.id)
+                }}
                 className={`touch-btn px-3.5 h-8 rounded-full font-tech text-xs font-bold ${
                   lang === opt.id ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
                 }`}
@@ -1137,6 +1144,48 @@ export function PersonalTabView({
               </button>
             ))}
           </div>
+        </section>
+
+        {/* Global Sound & Haptics Toggle Card */}
+        <section className="n-card p-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
+              {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4 text-[#7D7D7D]" />}
+            </div>
+            <div className="min-w-0">
+              <div className="text-sm font-bold text-[#FFFFFF]">
+                {tr('Sound & Haptik', 'Sound & Haptics')}
+              </div>
+              <div className="text-xs text-[#8E8E8E]">
+                {soundEnabled
+                  ? tr('Mikro-Sounds & Vibration aktiv', 'Micro-sounds & haptics on')
+                  : tr('Stummgeschaltet', 'Muted')}
+              </div>
+            </div>
+          </div>
+          <button
+            id="profile-sound-toggle"
+            type="button"
+            role="switch"
+            aria-checked={soundEnabled}
+            aria-label={tr('Sound & Haptik umschalten', 'Toggle Sound & Haptics')}
+            onClick={() => {
+              const next = !soundEnabled
+              setSoundEnabledState(next)
+              if (next) playUiTick()
+            }}
+            className={`w-12 h-7 rounded-full p-1 transition-colors border shrink-0 ${
+              soundEnabled
+                ? 'bg-[#FFFFFF] border-[#FFFFFF]'
+                : 'bg-[#1C1C1C] border-white/[0.16]'
+            }`}
+          >
+            <span
+              className={`block w-[18px] h-[18px] rounded-full transition-transform ${
+                soundEnabled ? 'translate-x-5 bg-[#000000]' : 'translate-x-0 bg-[#FFFFFF]'
+              }`}
+            />
+          </button>
         </section>
 
         {/* Simple JSON Backup (Export / Import + Reset) */}

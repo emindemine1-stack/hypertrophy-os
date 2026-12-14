@@ -41,6 +41,7 @@ import type {
   ReviewFoodDraft,
 } from '../types/nutrition'
 import { scaleNutrients, sumDailyNutrients } from '../utils/nutritionEngine'
+import { playUiTick } from '../utils/soundEngine'
 import { FoodReviewModal } from './FoodReviewModal'
 import { WeightTrendChart } from './WeightTrendChart'
 
@@ -666,7 +667,10 @@ export function FoodLogView({
               key={t.id}
               id={`food-subtab-${t.id}`}
               type="button"
-              onClick={() => setSubSection(t.id)}
+              onClick={() => {
+                if (subSection !== t.id) playUiTick()
+                setSubSection(t.id)
+              }}
               className={`touch-btn h-9 rounded-full text-xs font-semibold ${
                 subSection === t.id ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
               }`}
