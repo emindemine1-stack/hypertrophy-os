@@ -1,11 +1,37 @@
 import type { AppLanguage, MuscleGroup } from '../types/hypertrophy'
+import { RU_DICT, TR_DICT } from './ruTrDictionaries'
 
 export const LANG_STORAGE_KEY = 'hypertrophy_os_lang'
+
+export const LANGUAGE_OPTIONS: ReadonlyArray<{
+  id: AppLanguage
+  short: string
+  native: string
+  locale: 'en-US' | 'de-DE' | 'ru-RU' | 'tr-TR'
+}> = [
+  { id: 'en', short: 'EN', native: 'English', locale: 'en-US' },
+  { id: 'de', short: 'DE', native: 'Deutsch', locale: 'de-DE' },
+  { id: 'ru', short: 'RU', native: 'Русский', locale: 'ru-RU' },
+  { id: 'tr', short: 'TR', native: 'Türkçe', locale: 'tr-TR' },
+]
+
+export function getLocaleForLanguage(lang: AppLanguage): 'de-DE' | 'en-US' | 'ru-RU' | 'tr-TR' {
+  switch (lang) {
+    case 'de':
+      return 'de-DE'
+    case 'ru':
+      return 'ru-RU'
+    case 'tr':
+      return 'tr-TR'
+    default:
+      return 'en-US'
+  }
+}
 
 export function readStoredLanguage(): AppLanguage {
   try {
     const v = window.localStorage.getItem(LANG_STORAGE_KEY)
-    if (v === 'en' || v === 'de') return v
+    if (v === 'en' || v === 'de' || v === 'ru' || v === 'tr') return v
   } catch {
     // ignore storage errors
   }
@@ -35,8 +61,41 @@ const MUSCLE_EN: Record<MuscleGroup, string> = {
   Core: 'Core',
 }
 
+const MUSCLE_RU: Record<MuscleGroup, string> = {
+  Brust: 'Грудь',
+  Rücken: 'Спина',
+  'Schultern (Vorne)': 'Передние дельты',
+  'Schultern (Seite)': 'Средние дельты',
+  'Schultern (Hinten)': 'Задние дельты',
+  Bizeps: 'Бицепс',
+  Trizeps: 'Трицепс',
+  Quads: 'Квадрицепс',
+  Hamstrings: 'Бицепс бедра',
+  Glutes: 'Ягодицы',
+  Waden: 'Икры',
+  Core: 'Кор',
+}
+
+const MUSCLE_TR: Record<MuscleGroup, string> = {
+  Brust: 'Göğüs',
+  Rücken: 'Sırt',
+  'Schultern (Vorne)': 'Ön Omuz',
+  'Schultern (Seite)': 'Yan Omuz',
+  'Schultern (Hinten)': 'Arka Omuz',
+  Bizeps: 'Biceps',
+  Trizeps: 'Triceps',
+  Quads: 'Ön Bacak',
+  Hamstrings: 'Arka Bacak',
+  Glutes: 'Kalça',
+  Waden: 'Kalf',
+  Core: 'Karın / Core',
+}
+
 export function translateMuscle(muscle: MuscleGroup, lang: AppLanguage): string {
-  return lang === 'en' ? (MUSCLE_EN[muscle] ?? muscle) : muscle
+  if (lang === 'de') return muscle
+  if (lang === 'ru') return MUSCLE_RU[muscle] ?? MUSCLE_EN[muscle] ?? muscle
+  if (lang === 'tr') return MUSCLE_TR[muscle] ?? MUSCLE_EN[muscle] ?? muscle
+  return MUSCLE_EN[muscle] ?? muscle
 }
 
 const MICRO_EN: Record<string, string> = {
@@ -52,10 +111,42 @@ const MICRO_EN: Record<string, string> = {
   vitamin_c_mg: 'Vitamin C',
 }
 
+const MICRO_RU: Record<string, string> = {
+  caffeine_mg: 'Кофеин',
+  fiber_g: 'Клетчатка',
+  sodium_mg: 'Натрий',
+  potassium_mg: 'Калий',
+  magnesium_mg: 'Магний',
+  iron_mg: 'Железо',
+  zinc_mg: 'Цинк',
+  vitamin_d_ug: 'Витамин D',
+  vitamin_b12_ug: 'Витамин B12',
+  vitamin_c_mg: 'Витамин C',
+}
+
+const MICRO_TR: Record<string, string> = {
+  caffeine_mg: 'Kafein',
+  fiber_g: 'Lif',
+  sodium_mg: 'Sodyum',
+  potassium_mg: 'Potasyum',
+  magnesium_mg: 'Magnezyum',
+  iron_mg: 'Demir',
+  zinc_mg: 'Çinko',
+  vitamin_d_ug: 'D Vitamini',
+  vitamin_b12_ug: 'B12 Vitamini',
+  vitamin_c_mg: 'C Vitamini',
+}
+
 export function translateMicroLabel(key: string, deLabel: string, lang: AppLanguage): string {
-  return lang === 'en' ? (MICRO_EN[key] ?? deLabel) : deLabel
+  if (lang === 'de') return deLabel
+  if (lang === 'ru') return MICRO_RU[key] ?? MICRO_EN[key] ?? deLabel
+  if (lang === 'tr') return MICRO_TR[key] ?? MICRO_EN[key] ?? deLabel
+  return MICRO_EN[key] ?? deLabel
 }
 
 export function pickText(lang: AppLanguage, de: string, en: string): string {
-  return lang === 'en' ? en : de
+  if (lang === 'de') return de
+  if (lang === 'ru') return RU_DICT[en] ?? en
+  if (lang === 'tr') return TR_DICT[en] ?? en
+  return en
 }

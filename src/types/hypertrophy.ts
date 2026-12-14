@@ -209,7 +209,7 @@ import type { AvatarState } from './avatar'
 import type { NutritionState } from './nutrition'
 import type { UserProfile } from './personal'
 
-export type AppLanguage = 'de' | 'en'
+export type AppLanguage = 'de' | 'en' | 'ru' | 'tr'
 
 // --- 4. ROOT PERSISTED STATE ---
 

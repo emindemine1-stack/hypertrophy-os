@@ -110,9 +110,13 @@ export function VolumeOverviewView({
   }, [todayDate, monthOffset, locale, sessionsByDate, todayKey])
 
   const weekdayHeaders =
-    lang === 'en'
-      ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
-      : ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+    lang === 'de'
+      ? ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+      : lang === 'ru'
+        ? ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+        : lang === 'tr'
+          ? ['Pzt', 'Sal', 'Çar', 'Per', 'Cum', 'Cmt', 'Paz']
+          : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
 
   const selectedSessions = selectedDayKey ? (sessionsByDate.get(selectedDayKey) ?? []) : []
 

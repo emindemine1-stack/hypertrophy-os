@@ -25,7 +25,12 @@ import {
   savePersistedState,
 } from './db/indexedDb'
 import { LanguageContext } from './i18n/LanguageContext'
-import { pickText, readStoredLanguage, writeStoredLanguage } from './i18n/translations'
+import {
+  getLocaleForLanguage,
+  pickText,
+  readStoredLanguage,
+  writeStoredLanguage,
+} from './i18n/translations'
 import type {
   AppLanguage,
   Exercise,
@@ -109,7 +114,7 @@ export function App() {
   const langContextValue = useMemo(
     () => ({
       lang,
-      locale: (lang === 'en' ? 'en-US' : 'de-DE') as 'de-DE' | 'en-US',
+      locale: getLocaleForLanguage(lang),
       setLang,
       tr,
     }),

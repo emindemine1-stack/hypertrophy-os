@@ -28,18 +28,52 @@ function isCountableUnit(unit?: ServingUnit): boolean {
   return unit === 'capsule' || unit === 'tablet' || unit === 'scoop' || unit === 'piece'
 }
 
-function getUnitShortLabel(unit: ServingUnit, count: number, lang: 'de' | 'en'): string {
+import type { AppLanguage } from '../types/hypertrophy'
+
+function getUnitShortLabel(unit: ServingUnit, count: number, lang: AppLanguage): string {
   switch (unit) {
     case 'ml':
       return 'ml'
     case 'capsule':
-      return lang === 'en' ? (count === 1 ? 'cap' : 'caps') : count === 1 ? 'Kapsel' : 'Kaps.'
+      return lang === 'de'
+        ? count === 1
+          ? 'Kapsel'
+          : 'Kaps.'
+        : lang === 'ru'
+          ? 'капс.'
+          : lang === 'tr'
+            ? 'kapsül'
+            : count === 1
+              ? 'cap'
+              : 'caps'
     case 'tablet':
-      return lang === 'en' ? (count === 1 ? 'tab' : 'tabs') : 'Tabl.'
+      return lang === 'de'
+        ? 'Tabl.'
+        : lang === 'ru'
+          ? 'табл.'
+          : lang === 'tr'
+            ? 'tablet'
+            : count === 1
+              ? 'tab'
+              : 'tabs'
     case 'scoop':
-      return count === 1 ? 'Scoop' : 'Scoops'
+      return lang === 'ru'
+        ? 'мерн.'
+        : lang === 'tr'
+          ? 'ölçek'
+          : count === 1
+            ? 'Scoop'
+            : 'Scoops'
     case 'piece':
-      return lang === 'en' ? (count === 1 ? 'pc' : 'pcs') : 'Stk'
+      return lang === 'de'
+        ? 'Stk'
+        : lang === 'ru'
+          ? 'шт'
+          : lang === 'tr'
+            ? 'adet'
+            : count === 1
+              ? 'pc'
+              : 'pcs'
     default:
       return 'g'
   }

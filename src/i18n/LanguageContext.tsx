@@ -3,7 +3,7 @@ import type { AppLanguage } from '../types/hypertrophy'
 
 export interface LanguageContextValue {
   lang: AppLanguage
-  locale: 'de-DE' | 'en-US'
+  locale: 'de-DE' | 'en-US' | 'ru-RU' | 'tr-TR'
   setLang: (lang: AppLanguage) => void
   tr: (de: string, en: string) => string
 }

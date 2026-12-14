@@ -299,7 +299,7 @@ export function FoodLogView({
         onend: () => void
         start: () => void
       }
-      rec.lang = lang === 'en' ? 'en-US' : 'de-DE'
+      rec.lang = locale
       rec.interimResults = false
       setListening(true)
       rec.onresult = (ev) => {

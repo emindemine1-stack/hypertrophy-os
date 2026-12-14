@@ -259,7 +259,11 @@ function buildSystemInstruction(
   const langRule =
     lang === 'de'
       ? 'Respond in crisp, natural German (Du-Form). Exercise names may use clean standard gym names (English or German).'
-      : 'Respond in crisp, natural English.'
+      : lang === 'ru'
+        ? 'Respond in crisp, natural Russian (ты-форма). Exercise names may use clean Russian or standard gym names.'
+        : lang === 'tr'
+          ? 'Respond in crisp, natural Turkish (sen dili). Exercise names may use clean Turkish or standard gym names.'
+          : 'Respond in crisp, natural English.'
 
   const builtInKnowledge = getAllBuiltInKnowledgeText()
   const uploadedContext = buildUserDocsPromptContext(userDocs, queryText)

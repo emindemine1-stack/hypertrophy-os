@@ -1119,21 +1119,25 @@ export function PersonalTabView({
         </section>
 
         {/* Language Selector Card */}
-        <section className="n-card p-4 flex items-center justify-between gap-3">
+        <section className="n-card p-4 space-y-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#FFFFFF] shrink-0">
               <Globe className="w-4 h-4" />
             </div>
             <div className="min-w-0">
               <div className="text-sm font-bold text-[#FFFFFF]">{tr('Sprache', 'Language')}</div>
-              <div className="text-xs text-[#8E8E8E]">English / Deutsch</div>
+              <div className="text-xs text-[#8E8E8E] truncate">
+                English · Deutsch · Русский · Türkçe
+              </div>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.14] shrink-0">
+          <div className="grid grid-cols-4 gap-1 p-1 rounded-full bg-[#000000] border border-white/[0.14]">
             {(
               [
                 { id: 'en', label: 'EN' },
                 { id: 'de', label: 'DE' },
+                { id: 'ru', label: 'RU' },
+                { id: 'tr', label: 'TR' },
               ] as const
             ).map((opt) => (
               <button
@@ -1143,7 +1147,7 @@ export function PersonalTabView({
                   playUiTick()
                   setLang(opt.id)
                 }}
-                className={`touch-btn px-3.5 h-8 rounded-full font-tech text-xs font-bold ${
+                className={`touch-btn h-8 rounded-full font-tech text-xs font-bold ${
                   lang === opt.id ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
                 }`}
               >

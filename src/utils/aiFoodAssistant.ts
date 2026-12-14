@@ -3,6 +3,7 @@
 // Supports multimodal turns (text + compressed photo) + Google Search Grounding
 // ============================================================================
 
+import type { AppLanguage } from '../types/hypertrophy'
 import type { ExtendedMicroKey } from '../types/nutrition'
 
 export interface AiFoodMacrosPer100g {
@@ -225,7 +226,7 @@ export function scaleAiItemMacros(per100g: AiFoodMacrosPer100g, grams: number): 
 export function formatAiItemMicroHighlights(
   item: Pick<AiFoodItem, 'microsPer100g' | 'extendedMicrosPer100g'>,
   grams: number,
-  lang: 'de' | 'en'
+  lang: AppLanguage
 ): string[] {
   const factor = (Number.isFinite(grams) && grams >= 0 ? grams : 0) / 100
   if (factor <= 0) return []
@@ -343,7 +344,7 @@ export async function compressImageForAi(file: File): Promise<AiChatAttachment> 
   }
 }
 
-function buildSystemPrompt(lang: 'de' | 'en'): string {
+function buildSystemPrompt(lang: AppLanguage): string {
   return [
     'You are the HYPERTROPHY OS AI Food Assistant — a precise sports-nutrition & German supplement specialist.',
     'You understand natural German and English messages, supplement tubs, nutrition labels, and meal photos.',
@@ -354,7 +355,7 @@ function buildSystemPrompt(lang: 'de' | 'en'): string {
     '2. Exact JSON schema:',
     '{',
     '  "reply": "concise 1-2 sentence confirmation or explanation in the user\'s language (default ' +
-      (lang === 'de' ? 'German' : 'English') +
+      (lang === 'de' ? 'German' : lang === 'ru' ? 'Russian' : lang === 'tr' ? 'Turkish' : 'English') +
       ')",',
     '  "items": [',
     '    {',
@@ -582,7 +583,7 @@ function applySupplementMicroFallback(
   return detectedSupplement
 }
 
-function sanitizeAiResponse(raw: unknown, lang: 'de' | 'en'): AiFoodResponse {
+function sanitizeAiResponse(raw: unknown, lang: AppLanguage): AiFoodResponse {
   const obj = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
   const reply =
     typeof obj.reply === 'string' && obj.reply.trim()
@@ -809,7 +810,7 @@ async function callGeminiOnce(params: {
  */
 export async function askAiFoodAssistant(params: {
   apiKey: string
-  lang: 'de' | 'en'
+  lang: AppLanguage
   userMessage: string
   image?: { base64: string; mimeType: string }
   history: AiChatTurn[]

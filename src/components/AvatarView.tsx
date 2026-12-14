@@ -297,12 +297,12 @@ export function AvatarView({
   }, [avatar, workoutHistory, foodLogs, dailyProteinTargetG, contextFlags, nowMs])
 
   const meta = AVATAR_LEVEL_META[avatar.physiqueLevel]
-  const levelTitle = lang === 'en' ? meta.titleEn : meta.titleDe
+  const levelTitle = lang === 'de' ? meta.titleDe : meta.titleEn
   const filledSegments = Math.min(20, Math.floor(metrics.totalScore / 5))
 
   const projectionText = useMemo(() => {
     const nextMeta = AVATAR_LEVEL_META[metrics.projectedLevel]
-    const nextTitle = lang === 'en' ? nextMeta.titleEn : nextMeta.titleDe
+    const nextTitle = lang === 'de' ? nextMeta.titleDe : nextMeta.titleEn
     if (metrics.projectedOutcome === 'level_up') {
       if (avatar.physiqueLevel === 7) {
         return tr('Max-Level gehalten · Streak +1', 'Max level held · Streak +1')

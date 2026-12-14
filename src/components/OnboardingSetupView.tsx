@@ -92,18 +92,18 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
               </span>
             </div>
 
-            {/* DE / EN Switcher */}
+            {/* EN / DE / RU / TR Switcher */}
             <div
               role="group"
               aria-label={tr('Sprache wählen', 'Select language')}
               className="flex items-center p-0.5 rounded-full bg-[#151515] border border-white/[0.14]"
             >
-              {(['en', 'de'] as const).map((code) => (
+              {(['en', 'de', 'ru', 'tr'] as const).map((code) => (
                 <button
                   key={code}
                   type="button"
                   onClick={() => setLang(code)}
-                  className={`touch-btn px-2.5 py-1 rounded-full font-tech text-[10px] font-bold uppercase ${
+                  className={`touch-btn px-2 py-1 rounded-full font-tech text-[10px] font-bold uppercase ${
                     lang === code ? 'bg-[#FFFFFF] text-[#000000]' : 'text-[#8E8E8E]'
                   }`}
                 >

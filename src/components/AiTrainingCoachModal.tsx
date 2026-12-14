@@ -132,12 +132,26 @@ export function AiTrainingCoachModal({
             'Analysiere meinen aktuellen Split & gib Tipps',
             'Wie baue ich mehr Unterarm- & Arm-Volumen ein?',
           ]
-        : [
-            'Build a custom training plan for me',
-            '4-day split with focus on arms & shoulders',
-            'Review my current split & suggest improvements',
-            'How should I add arm & forearm specialization?',
-          ],
+        : lang === 'ru'
+          ? [
+              'Составь для меня программу тренировок',
+              'Сплит на 4 дня с фокусом на руки и плечи',
+              'Оцени мой текущий сплит и дай советы',
+              'Как добавить объём на руки и предплечья?',
+            ]
+          : lang === 'tr'
+            ? [
+                'Bana özel bir antrenman programı oluştur',
+                'Kol ve omuz odaklı 4 günlük split yap',
+                'Mevcut splitimi incele ve öneri ver',
+                'Kol ve ön kol hacmini nasıl artırabilirim?',
+              ]
+            : [
+                'Build a custom training plan for me',
+                '4-day split with focus on arms & shoulders',
+                'Review my current split & suggest improvements',
+                'How should I add arm & forearm specialization?',
+              ],
     [lang]
   )
 
