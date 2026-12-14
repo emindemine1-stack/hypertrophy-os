@@ -111,11 +111,23 @@ export function AiFoodAssistantModal({
             '250g Magerquark + 1 Banane',
             '3 More Omega-3 Kapseln + 1 Proteinriegel',
           ]
-        : [
-            '40g ESN Designer Whey + 5g Creatine',
-            '250g low-fat quark + 1 banana',
-            '3 More Omega-3 capsules + 1 protein bar',
-          ],
+        : lang === 'ru'
+          ? [
+              '40г сывороточного протеина + 5г креатина',
+              '250г обезжиренного творога + 1 банан',
+              '3 капсулы Омега-3 + 1 протеиновый батончик',
+            ]
+          : lang === 'tr'
+            ? [
+                '40g whey protein + 5g kreatin',
+                '250g yağsız yoğurt + 1 muz',
+                '3 kapsül Omega-3 + 1 protein bar',
+              ]
+            : [
+                '40g ESN Designer Whey + 5g Creatine',
+                '250g low-fat quark + 1 banana',
+                '3 More Omega-3 capsules + 1 protein bar',
+              ],
     [lang]
   )
 

@@ -955,10 +955,10 @@ export function AiTrainingCoachModal({
                 <div key={mod.id} className="n-card p-3 flex items-start justify-between gap-2.5">
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-[#FFFFFF]">
-                      {lang === 'de' ? mod.titleDe : mod.titleEn}
+                      {tr(mod.titleDe, mod.titleEn)}
                     </div>
                     <p className="text-[11px] text-[#8E8E8E] mt-0.5 leading-snug">
-                      {lang === 'de' ? mod.summaryDe : mod.summaryEn}
+                      {tr(mod.summaryDe, mod.summaryEn)}
                     </p>
                   </div>
                   <span className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[10px] font-tech text-[#CCCCCC] shrink-0">

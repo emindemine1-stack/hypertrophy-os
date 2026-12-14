@@ -1189,7 +1189,7 @@ export function FoodLogView({
                       <div key={group.id} className="border-t border-white/[0.08] pt-3.5 space-y-3">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-[#8E8E8E]">
-                            {lang === 'en' ? group.labelEn : group.labelDe}
+                            {tr(group.labelDe, group.labelEn)}
                           </span>
                           <span className="font-tech text-[10px] text-[#6E6E6E]">
                             {items.length}
@@ -1217,7 +1217,7 @@ export function FoodLogView({
                                   <div className="flex items-baseline justify-between gap-2 text-xs">
                                     <span className="font-medium text-[#FFFFFF] inline-flex items-center gap-1 min-w-0 truncate">
                                       <span className="truncate">
-                                        {lang === 'en' ? def.labelEn : def.labelDe}
+                                        {tr(def.labelDe, def.labelEn)}
                                       </span>
                                       <ChevronDown
                                         className={`w-3 h-3 text-[#6E6E6E] shrink-0 transition-transform ${
@@ -1244,13 +1244,13 @@ export function FoodLogView({
                                       <span className="text-[#CCCCCC] font-semibold">
                                         {tr('Funktion', 'Function')}:{' '}
                                       </span>
-                                      {lang === 'en' ? def.functionEn : def.functionDe}
+                                      {tr(def.functionDe, def.functionEn)}
                                     </div>
                                     <div>
                                       <span className="text-[#CCCCCC] font-semibold">
                                         {tr('Vorkommen', 'Sources')}:{' '}
                                       </span>
-                                      {lang === 'en' ? def.sourcesEn : def.sourcesDe}
+                                      {tr(def.sourcesDe, def.sourcesEn)}
                                     </div>
                                   </div>
                                 )}
@@ -1307,7 +1307,7 @@ export function FoodLogView({
                         <div className="flex items-baseline justify-between gap-2 text-xs">
                           <span className="font-medium text-[#FFFFFF] inline-flex items-center gap-1 min-w-0 truncate">
                             <span className="truncate">
-                              {lang === 'en' ? def.labelEn : def.labelDe}
+                              {tr(def.labelDe, def.labelEn)}
                             </span>
                             <ChevronDown
                               className={`w-3 h-3 text-[#6E6E6E] shrink-0 transition-transform ${
@@ -1334,19 +1334,19 @@ export function FoodLogView({
                             <span className="text-[#CCCCCC] font-semibold">
                               {tr('Richtwert', 'Target range')}:{' '}
                             </span>
-                            {lang === 'en' ? def.rangeHintEn : def.rangeHintDe}
+                            {tr(def.rangeHintDe, def.rangeHintEn)}
                           </div>
                           <div>
                             <span className="text-[#CCCCCC] font-semibold">
                               {tr('Funktion', 'Function')}:{' '}
                             </span>
-                            {lang === 'en' ? def.functionEn : def.functionDe}
+                            {tr(def.functionDe, def.functionEn)}
                           </div>
                           <div>
                             <span className="text-[#CCCCCC] font-semibold">
                               {tr('Vorkommen', 'Sources')}:{' '}
                             </span>
-                            {lang === 'en' ? def.sourcesEn : def.sourcesDe}
+                            {tr(def.sourcesDe, def.sourcesEn)}
                           </div>
                         </div>
                       )}

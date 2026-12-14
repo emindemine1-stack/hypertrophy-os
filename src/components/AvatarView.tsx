@@ -14,6 +14,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
 import {
   AVATAR_LEVEL_META,
+  getAvatarLevelTitle,
   type AvatarPhysiqueLevel,
   type AvatarState,
 } from '../types/avatar'
@@ -297,12 +298,11 @@ export function AvatarView({
   }, [avatar, workoutHistory, foodLogs, dailyProteinTargetG, contextFlags, nowMs])
 
   const meta = AVATAR_LEVEL_META[avatar.physiqueLevel]
-  const levelTitle = lang === 'de' ? meta.titleDe : meta.titleEn
+  const levelTitle = getAvatarLevelTitle(avatar.physiqueLevel, lang)
   const filledSegments = Math.min(20, Math.floor(metrics.totalScore / 5))
 
   const projectionText = useMemo(() => {
-    const nextMeta = AVATAR_LEVEL_META[metrics.projectedLevel]
-    const nextTitle = lang === 'de' ? nextMeta.titleDe : nextMeta.titleEn
+    const nextTitle = getAvatarLevelTitle(metrics.projectedLevel, lang)
     if (metrics.projectedOutcome === 'level_up') {
       if (avatar.physiqueLevel === 7) {
         return tr('Max-Level gehalten · Streak +1', 'Max level held · Streak +1')

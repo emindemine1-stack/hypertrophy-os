@@ -219,7 +219,7 @@ export function App() {
     (rawJson: string) => {
       const parsed = parseImportedBackupJson(rawJson)
       if (!parsed) {
-        showToast('Ungültige Backup-Datei')
+        showToast(tr('Ungültige Backup-Datei', 'Invalid backup file'))
         return
       }
       const nutrition = parsed.nutrition ?? createInitialNutritionState()
@@ -235,9 +235,9 @@ export function App() {
         user_profile: userProfile,
       })
       setRestTimer(null)
-      showToast(restoredLang === 'en' ? 'Backup restored' : 'Backup wiederhergestellt')
+      showToast(pickText(restoredLang, 'Backup wiederhergestellt', 'Backup restored'))
     },
-    [lang, showToast]
+    [lang, showToast, tr]
   )
 
   const handleResetTabulaRasa = useCallback(() => {
@@ -246,8 +246,8 @@ export function App() {
     setStore({ ...createTabulaRasaState(), language: 'en' })
     setRestTimer(null)
     setActiveTab('workout')
-    showToast('Data reset')
-  }, [showToast])
+    showToast(tr('Daten zurückgesetzt', 'Data reset'))
+  }, [showToast, tr])
 
   // --- Manual Split & Training Day Management ---
 
@@ -273,9 +273,9 @@ export function App() {
           },
         }
       })
-      showToast(`Trainingstag „${trimmed}“ angelegt`)
+      showToast(tr(`Trainingstag „${trimmed}“ angelegt`, `Training day "${trimmed}" created`))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleImportCoachPlan = useCallback(
@@ -417,9 +417,9 @@ export function App() {
             ? null
             : prev.active_workout,
       }))
-      showToast('Trainingstag gelöscht')
+      showToast(tr('Trainingstag gelöscht', 'Training day deleted'))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleAddExerciseToDay = useCallback(
@@ -454,9 +454,9 @@ export function App() {
           ),
         },
       }))
-      showToast('Übung hinzugefügt')
+      showToast(tr('Übung hinzugefügt', 'Exercise added'))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleCreateExerciseAndAddToDay = useCallback(
@@ -492,9 +492,9 @@ export function App() {
           ),
         },
       }))
-      showToast(`${exercise.name} hinzugefügt`)
+      showToast(tr(`${exercise.name} hinzugefügt`, `${exercise.name} added`))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleUpdateDayExercise = useCallback(
@@ -580,15 +580,15 @@ export function App() {
         active_workout: null,
       }
     })
-    showToast('Workout gespeichert')
-  }, [showToast])
+    showToast(tr('Workout gespeichert', 'Workout saved'))
+  }, [showToast, tr])
 
   const handleDiscardWorkout = useCallback(() => {
     playDeleteOrError()
     setRestTimer(null)
     setStore((prev) => ({ ...prev, active_workout: null }))
-    showToast('Workout verworfen')
-  }, [showToast])
+    showToast(tr('Workout verworfen', 'Workout discarded'))
+  }, [showToast, tr])
 
   const handleUpdateSetField = useCallback(
     (exLogId: string, setId: string, field: 'weight' | 'reps', value: string) => {
@@ -812,9 +812,9 @@ export function App() {
           },
         }
       })
-      showToast('Übung getauscht')
+      showToast(tr('Übung getauscht', 'Exercise swapped'))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleCreateAndSwapActiveExercise = useCallback(
@@ -840,9 +840,9 @@ export function App() {
           },
         }
       })
-      showToast(`Getauscht zu ${newExercise.name}`)
+      showToast(tr(`Getauscht zu ${newExercise.name}`, `Swapped to ${newExercise.name}`))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleAddExerciseToActive = useCallback(
@@ -918,9 +918,9 @@ export function App() {
           },
         }
       })
-      showToast('Übung hinzugefügt')
+      showToast(tr('Übung hinzugefügt', 'Exercise added'))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleRemoveExerciseFromActive = useCallback((exLogId: string) => {
@@ -1094,9 +1094,9 @@ export function App() {
       })
       playSetComplete()
       const kcalSum = entries.reduce((s, e) => s + e.computed_nutrients.kcal, 0)
-      showToast(`Gespeichert · +${kcalSum} kcal`)
+      showToast(tr(`Gespeichert · +${kcalSum} kcal`, `Saved · +${kcalSum} kcal`))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleDeleteFoodEntry = useCallback((entryId: string) => {
@@ -1185,9 +1185,9 @@ export function App() {
           },
         }
       })
-      showToast(`Waage gespeichert · ${scaleWeightKg} kg`)
+      showToast(tr(`Waage gespeichert · ${scaleWeightKg} kg`, `Weight logged · ${scaleWeightKg} kg`))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleRunWeeklyCheckIn = useCallback(() => {
@@ -1217,8 +1217,8 @@ export function App() {
         },
       }
     })
-    showToast('Wochen-Check-in aktualisiert')
-  }, [showToast])
+    showToast(tr('Wochen-Check-in aktualisiert', 'Weekly check-in updated'))
+  }, [showToast, tr])
 
   const handleChangeExpenditureGoal = useCallback(
     (goal: ExpenditureGoal, ratePct: number) => {
@@ -1260,9 +1260,9 @@ export function App() {
           user_profile: { ...curProf, nutrition_profile: nextNp },
         }
       })
-      showToast('Zielbudget aktualisiert')
+      showToast(tr('Zielbudget aktualisiert', 'Target budget updated'))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleUpdatePersonalGoal = useCallback(
@@ -1355,9 +1355,9 @@ export function App() {
           },
         }
       })
-      showToast('Alltagsaktivität aktualisiert')
+      showToast(tr('Alltagsaktivität aktualisiert', 'Daily activity updated'))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleUpdateContextFlags = useCallback((patch: Partial<NutritionContextFlags>) => {
@@ -1427,9 +1427,9 @@ export function App() {
           },
         }
       })
-      showToast(`Backfill (${days} Tage) angewendet`)
+      showToast(tr(`Backfill (${days} Tage) angewendet`, `Backfill (${days} days) applied`))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   const handleQueueOffContribution = useCallback(
@@ -1444,9 +1444,9 @@ export function App() {
           },
         }
       })
-      showToast('In Offline-Queue gespeichert')
+      showToast(tr('In Offline-Queue gespeichert', 'Saved to offline queue'))
     },
-    [showToast]
+    [showToast, tr]
   )
 
   // --- Rest Timer Controls ---
