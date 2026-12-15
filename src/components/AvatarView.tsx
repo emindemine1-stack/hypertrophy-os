@@ -301,6 +301,22 @@ export function AvatarView({
   const [styleTrayOpen, setStyleTrayOpen] = useState(false)
   const [buddyConfig, setBuddyConfig] = useState<BuddyPairConfig>(() => readBuddyConfig())
   const [friendsState, setFriendsState] = useState<FriendsState>(() => readFriendsState())
+
+  const selectStageFriend = (friendCode: string | null) => {
+    setFriendsState((prev) => {
+      const next: FriendsState = { ...prev, selectedStageFriendCode: friendCode }
+      writeFriendsState(next)
+      return next
+    })
+    if (friendCode) {
+      setBuddyConfig((prev) => {
+        const next = { ...prev, showBuddyInScene: true }
+        writeBuddyConfig(next)
+        return next
+      })
+    }
+    setInspectedTarget(null)
+  }
   const [completedPactDates, setCompletedPactDates] = useState<string[]>(() =>
     readCompletedGymPactDates()
   )
@@ -1271,6 +1287,61 @@ export function AvatarView({
       </header>
 
       <div className="px-3.5 pt-4 space-y-4">
+        {/* 0. Friends strip: multiple friends at a glance */}
+        {friendsState.friends.length > 0 && (
+          <div className="flex items-center gap-2 overflow-x-auto no-scrollbar -mx-0.5 px-0.5 pb-0.5">
+            {[...friendsState.friends]
+              .sort((a, b) => (b.snapshot?.weeklyScore ?? -1) - (a.snapshot?.weeklyScore ?? -1))
+              .map((f) => {
+                const sel = friendsState.selectedStageFriendCode === f.friendCode
+                const sn = f.snapshot
+                return (
+                  <button
+                    key={f.friendCode}
+                    type="button"
+                    onClick={() => {
+                      playUiTick()
+                      selectStageFriend(sel ? null : f.friendCode)
+                    }}
+                    className={`touch-btn shrink-0 flex items-center gap-1.5 pl-1 pr-2.5 py-1 rounded-full border transition-colors ${
+                      sel ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]' : 'bg-[#121212] border-white/[0.12] text-[#CCCCCC]'
+                    }`}
+                  >
+                    <span className="relative w-6 h-6 rounded-full overflow-hidden bg-[#080808] border border-white/[0.14]">
+                      {sn && (
+                        <img
+                          src={AVATAR_LEVEL_META[sn.level].imagePath}
+                          alt=""
+                          className="w-full h-full object-cover pixel-art"
+                          draggable={false}
+                        />
+                      )}
+                      <span
+                        className={`absolute bottom-0 right-0 w-1.5 h-1.5 rounded-full ring-1 ring-black ${
+                          sn?.activeToday ? 'bg-emerald-400' : 'bg-[#525252]'
+                        }`}
+                      />
+                    </span>
+                    <span className="font-tech text-[10px] font-bold max-w-[72px] truncate">
+                      {sn?.displayName || f.friendCode}
+                    </span>
+                    {sn && <span className="font-tech text-[10px] opacity-70">{sn.weeklyScore}</span>}
+                  </button>
+                )
+              })}
+            <button
+              type="button"
+              onClick={() => {
+                playUiTick()
+                setFriendsSheetOpen(true)
+              }}
+              aria-label={tr('Freunde', 'Friends')}
+              className="touch-btn shrink-0 w-8 h-8 rounded-full bg-[#121212] border border-dashed border-white/[0.2] flex items-center justify-center text-[#CCCCCC]"
+            >
+              <Users className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
         {/* 1. Top Stage Card */}
         <section className="n-card overflow-hidden">
           <div className="relative n-dot-matrix bg-[#080808] pt-4 px-4 pb-3">
@@ -2135,24 +2206,7 @@ export function AvatarView({
               return next
             })
           }}
-          onSelectStageFriend={(friendCode) => {
-            setFriendsState((prev) => {
-              const next: FriendsState = {
-                ...prev,
-                selectedStageFriendCode: friendCode,
-              }
-              writeFriendsState(next)
-              return next
-            })
-            if (friendCode) {
-              setBuddyConfig((prev) => {
-                const next = { ...prev, showBuddyInScene: true }
-                writeBuddyConfig(next)
-                return next
-              })
-            }
-            setInspectedTarget(null)
-          }}
+          onSelectStageFriend={selectStageFriend}
           onOpenLegacyPair={() => {
             setFriendsSheetOpen(false)
             setBuddyModalOpen(true)

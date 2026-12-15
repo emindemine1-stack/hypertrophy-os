@@ -6,6 +6,7 @@
 import {
   Check,
   Copy,
+  Crown,
   Flame,
   Plus,
   RefreshCw,
@@ -199,6 +200,17 @@ export function FriendsSheetModal({
     })
   }, [friendsState.friends])
 
+  const leaderboard = useMemo(() => {
+    const rows = friendsState.friends.map((f) => ({
+      code: f.friendCode,
+      name: f.snapshot?.displayName || f.friendCode,
+      score: f.snapshot?.weeklyScore ?? 0,
+      me: false,
+    }))
+    rows.push({ code: 'me', name: '', score: mySnapshot.weeklyScore, me: true })
+    return rows.sort((a, b) => b.score - a.score)
+  }, [friendsState.friends, mySnapshot.weeklyScore])
+
   return (
     <div
       className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
@@ -327,6 +339,32 @@ export function FriendsSheetModal({
             <p className="font-tech text-[11px] text-[#D71921] px-0.5">{errorMsg}</p>
           )}
         </div>
+
+        {/* Weekly Leaderboard incl. me */}
+        {sortedFriends.length > 0 && (
+          <div className="rounded-2xl bg-[#101010] border border-white/[0.1] p-3 space-y-2">
+            <span className="font-tech text-[10px] uppercase tracking-[0.14em] text-[#8E8E8E] block">
+              {tr('Wochen-Rangliste', 'Weekly leaderboard')}
+            </span>
+            {leaderboard.map((row, idx) => (
+              <div key={row.code} className="flex items-center gap-2">
+                <span className="w-4 font-tech text-[10px] text-[#8E8E8E] text-center">
+                  {idx === 0 && row.score > 0 ? <Crown className="w-3 h-3 text-[#FFFFFF]" /> : idx + 1}
+                </span>
+                <span className={`w-20 truncate text-[11px] ${row.me ? 'font-bold text-[#FFFFFF]' : 'text-[#CCCCCC]'}`}>
+                  {row.me ? tr('Du', 'You') : row.name}
+                </span>
+                <div className="flex-1 h-1.5 rounded-full bg-white/[0.08] overflow-hidden">
+                  <div
+                    className={`h-full rounded-full ${row.me ? 'bg-[#D71921]' : 'bg-[#FFFFFF]'}`}
+                    style={{ width: `${Math.max(2, Math.min(100, row.score))}%` }}
+                  />
+                </div>
+                <span className="w-7 text-right font-tech text-[10px] text-[#FFFFFF] font-bold">{row.score}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {/* Friends Live Status List */}
         <div className="space-y-2">

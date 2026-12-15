@@ -5,6 +5,7 @@
 // ============================================================================
 
 export const RU_DICT: Record<string, string> = {
+  'Weekly leaderboard': 'Недельный рейтинг',
   'Translating…': 'Перевод…',
   'LEVEL UP': 'НОВЫЙ УРОВЕНЬ',
   'HOLD': 'УДЕРЖИВАЙ',
@@ -836,6 +837,7 @@ export const RU_DICT: Record<string, string> = {
 }
 
 export const TR_DICT: Record<string, string> = {
+  'Weekly leaderboard': 'Haftalık sıralama',
   'Translating…': 'Çevriliyor…',
   'LEVEL UP': 'SEVİYE ATLADI',
   'HOLD': 'BASILI TUT',
