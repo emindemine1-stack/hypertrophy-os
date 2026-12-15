@@ -1,6 +1,7 @@
 import {
   Dumbbell,
   Flame,
+  Lock,
   Mic,
   Minus,
   Plus,
@@ -86,7 +87,10 @@ import {
   playWorkoutFinish,
   useSoundEnabled,
 } from '../utils/soundEngine'
-import { LEMURMIN_ACCESSORY_OPTIONS } from '../utils/lemurminAccessories'
+import {
+  isCrownUnlockedForName,
+  LEMURMIN_ACCESSORY_OPTIONS,
+} from '../utils/lemurminAccessories'
 import { BuddyPairingModal } from './BuddyPairingModal'
 import { FriendsSheetModal } from './FriendsSheetModal'
 import { LemurminAccessoryIcon } from './LemurminAccessoryOverlay'
@@ -492,6 +496,10 @@ export function AvatarView({
   const calRange = getFoodHitCalorieRange(nutritionGoal)
 
   const effectiveDisplayName = buddyConfig.customDisplayName.trim() || displayName?.trim() || tr('Du', 'You')
+  const crownUnlocked =
+    isCrownUnlockedForName(effectiveDisplayName) || isCrownUnlockedForName(displayName)
+  const effectiveAccessory: LemurminAccessory =
+    accessory === 'crown' && !crownUnlocked ? 'none' : accessory
 
   const userSnapshot = useMemo(() => {
     const base = buildLiveSnapshotFromStores({
@@ -499,7 +507,7 @@ export function AvatarView({
       level: avatar.physiqueLevel,
       weeklyScore: metrics.totalScore,
       streak: avatar.streakWeeks,
-      accessory,
+      accessory: effectiveAccessory,
       fallbackStatusTag: levelTitle,
       workoutHistory,
       activeWorkout,
@@ -519,7 +527,7 @@ export function AvatarView({
     effectiveDisplayName,
     avatar.physiqueLevel,
     avatar.streakWeeks,
-    accessory,
+    effectiveAccessory,
     metrics.totalScore,
     levelTitle,
     workoutHistory,
@@ -535,6 +543,11 @@ export function AvatarView({
   ])
 
   const handleSelectAccessory = (next: LemurminAccessory) => {
+    if (next === 'crown' && !crownUnlocked) {
+      playDeleteOrError()
+      onNotify(tr('Exklusiv für Jamiro (User #1) 👑', 'Exclusive to Jamiro (User #1) 👑'))
+      return
+    }
     playUiTick()
     setAccessory(next)
     writeStoredAccessory(next)
@@ -1632,31 +1645,38 @@ export function AvatarView({
                 </div>
                 <div className="grid grid-cols-3 gap-1.5">
                   {LEMURMIN_ACCESSORY_OPTIONS.map((opt) => {
-                    const active = accessory === opt
+                    const locked = opt === 'crown' && !crownUnlocked
+                    const active = !locked && effectiveAccessory === opt
                     const labelMap: Record<LemurminAccessory, string> = {
                       none: tr('Keins', 'None'),
                       shades: tr('Brille', 'Shades'),
                       headband: tr('Stirnband', 'Headband'),
                       beanie: tr('Beanie', 'Beanie'),
                       headphones: tr('Kopfhörer', 'Headphones'),
-                      crown: tr('Krone', 'Crown'),
+                      crown: locked ? 'Jamiro #1' : tr('Krone', 'Crown'),
                     }
                     return (
                       <button
                         key={opt}
                         type="button"
                         aria-pressed={active}
+                        aria-disabled={locked}
                         onClick={() => handleSelectAccessory(opt)}
-                        className={`touch-btn flex flex-col items-center justify-center gap-1.5 py-2 px-1.5 rounded-xl border transition-colors ${
+                        className={`relative touch-btn flex flex-col items-center justify-center gap-1.5 py-2 px-1.5 rounded-xl border transition-colors ${
                           active
                             ? 'bg-[#1A1A1A] border-[#FFFFFF] text-[#FFFFFF]'
-                            : 'bg-[#0A0A0A] border-white/[0.08] text-[#9E9E9E] hover:border-white/[0.22] hover:text-[#FFFFFF]'
+                            : locked
+                              ? 'bg-[#080808] border-white/[0.06] text-[#555555] opacity-65'
+                              : 'bg-[#0A0A0A] border-white/[0.08] text-[#9E9E9E] hover:border-white/[0.22] hover:text-[#FFFFFF]'
                         }`}
                       >
+                        {locked && (
+                          <Lock className="w-2.5 h-2.5 text-[#7D7D7D] absolute top-1.5 right-1.5" />
+                        )}
                         <div className="h-6 flex items-center justify-center">
                           <LemurminAccessoryIcon
                             accessory={opt}
-                            className="h-5 w-auto max-w-[34px]"
+                            className={`h-5 w-auto max-w-[34px] ${locked ? 'opacity-45 grayscale' : ''}`}
                           />
                         </div>
                         <span className="font-tech text-[10px] font-semibold tracking-wide truncate max-w-full">

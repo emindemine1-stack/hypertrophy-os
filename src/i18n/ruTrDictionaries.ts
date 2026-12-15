@@ -776,6 +776,7 @@ export const RU_DICT: Record<string, string> = {
   'Mock Buddy poked you 5×': 'Mock-Buddy подразнил тебя 5×',
   'Gym req.': 'Нужен зал',
   'Meet weekly gym goal for +5 pts': 'Выполни недельную цель тренировок для +5 очков',
+  'Exclusive to Jamiro (User #1) 👑': 'Эксклюзивно для Jamiro (User #1) 👑',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1550,6 +1551,7 @@ export const TR_DICT: Record<string, string> = {
   'Mock Buddy poked you 5×': 'Mock Buddy seni 5× dürttü',
   'Gym req.': 'Salon şart',
   'Meet weekly gym goal for +5 pts': '+5 puan için haftalık salon hedefini tamamla',
+  'Exclusive to Jamiro (User #1) 👑': 'Sadece Jamiro (User #1) için özel 👑',
 }
 
 /**

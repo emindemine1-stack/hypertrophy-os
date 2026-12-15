@@ -53,3 +53,10 @@ export const ACCESSORY_THEME_RGB: Record<LemurminAccessory, string | null> = {
   headphones: '205, 210, 220',
   crown: '250, 204, 21',
 }
+
+/**
+ * The Gold Crown is exclusively reserved for Jamiro (User #1).
+ */
+export function isCrownUnlockedForName(displayName: string | null | undefined): boolean {
+  return (displayName ?? '').trim().toLowerCase() === 'jamiro'
+}
