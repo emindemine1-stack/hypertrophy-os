@@ -737,6 +737,14 @@ export const RU_DICT: Record<string, string> = {
   'Remove friend': 'Удалить друга',
   'Status & level only · 0 body data': 'Только статус и уровень · 0 личных данных',
   'Mock / 1v1 code': 'Mock / 1v1 код',
+  'Disable auto-read': 'Выключить авто-озвучку',
+  'Enable auto-read': 'Включить авто-озвучку',
+  'Auto-read active': 'Авто-озвучка включена',
+  'Auto-read off': 'Авто-озвучка выключена',
+  'Stop reading': 'Остановить озвучку',
+  'Read aloud': 'Озвучить',
+  Listen: 'Слушать',
+  Stop: 'Стоп',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1472,6 +1480,14 @@ export const TR_DICT: Record<string, string> = {
   'Remove friend': 'Arkadaşı sil',
   'Status & level only · 0 body data': 'Sadece durum & seviye · 0 vücut verisi',
   'Mock / 1v1 code': 'Mock / 1v1 kodu',
+  'Disable auto-read': 'Otomatik okumayı kapat',
+  'Enable auto-read': 'Otomatik okumayı aç',
+  'Auto-read active': 'Otomatik okuma açık',
+  'Auto-read off': 'Otomatik okuma kapalı',
+  'Stop reading': 'Okumayı durdur',
+  'Read aloud': 'Sesli oku',
+  Listen: 'Dinle',
+  Stop: 'Durdur',
 }
 
 /**
