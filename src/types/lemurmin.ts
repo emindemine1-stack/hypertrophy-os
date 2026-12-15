@@ -33,6 +33,13 @@ export interface GymPact {
   updatedAt: string // ISO
 }
 
+export interface PokeCounter {
+  dateKey: string // local 'YYYY-MM-DD'
+  todayCount: number
+  weekKey: string // ISO week 'YYYY-WXX'
+  weekCount: number
+}
+
 export interface LemurminLiveSnapshot {
   displayName: string
   level: AvatarPhysiqueLevel
@@ -47,6 +54,10 @@ export interface LemurminLiveSnapshot {
   /** True ONLY when at least 1 workout is logged for today's local dateKey */
   trainedToday: boolean
   activeToday: boolean
+  /** How many times this user poked their buddy today & this ISO week */
+  pokesSent?: PokeCounter
+  /** True when the user has met their weeklyGymGoal (required to claim +5 Poke Winner pts) */
+  gymGoalMet?: boolean
   updatedAt: string // ISO
 }
 

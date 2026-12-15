@@ -28,6 +28,16 @@ interface LemurminSceneProps {
   onSendGymRequest?: () => void
   onRespondGymRequest?: (accept: boolean) => void
   onCancelGymRequest?: () => void
+  buddyBodyAnimClass?: string
+  buddyPokePop?: { id: number; text: string } | null
+  pokeStats?: {
+    myToday: number
+    myWeek: number
+    buddyToday: number
+    buddyWeek: number
+    winnerBonus: number
+    needsGymGoal?: boolean
+  } | null
   nowMs: number
 }
 
@@ -173,6 +183,9 @@ export function LemurminScene({
   onSendGymRequest,
   onRespondGymRequest,
   onCancelGymRequest,
+  buddyBodyAnimClass = 'lemur-idle',
+  buddyPokePop = null,
+  pokeStats = null,
   nowMs,
 }: LemurminSceneProps) {
   const { tr } = useLanguage()
@@ -267,14 +280,28 @@ export function LemurminScene({
               />
             </button>
 
-            {/* Right: Buddy (flipped inward; emote stays unflipped!) */}
+            {/* Right: Buddy (flipped inward; tapping pokes/annoys their Lemurmin!) */}
             <button
               type="button"
               onClick={onTapBuddy}
-              aria-label={tr('Buddy-Lemurmin inspizieren', 'Inspect Buddy Lemurmin')}
+              aria-label={tr('Buddy-Lemurmin nerven', 'Poke Buddy Lemurmin')}
               className="relative block w-full h-full cursor-pointer focus:outline-none"
             >
-              <LemurminSprite snapshot={buddySnapshot} flipped compact />
+              <LemurminSprite
+                snapshot={buddySnapshot}
+                flipped
+                compact
+                bodyAnimClass={buddyBodyAnimClass}
+              />
+              {buddyPokePop && (
+                <span
+                  key={buddyPokePop.id}
+                  aria-hidden="true"
+                  className="pointer-events-none absolute top-[18%] right-[14%] z-30 px-2 py-0.5 rounded-full bg-[#0B0B0B]/95 border border-[#D71921] font-tech text-[10px] font-bold text-[#FFFFFF] shadow-lg animate-pop"
+                >
+                  {buddyPokePop.text}
+                </span>
+              )}
             </button>
 
             {/* Soft center sky seam blend so the two halves read as one shared arena */}
@@ -513,6 +540,64 @@ export function LemurminScene({
           </div>
         )
       })()}
+
+      {/* Compact 1v1 Poke Battle Bar (whoever annoys the other more this week wins +5 pts) */}
+      {isBuddyMode && pokeStats && (
+        <div
+          id="lemur-poke-battle-bar"
+          className="rounded-2xl bg-[#0F0F0F] border border-white/[0.1] px-3 py-2 flex items-center justify-between gap-2"
+        >
+          <span className="font-tech text-[10px] text-[#B8B8B8] truncate min-w-0">
+            {pokeStats.buddyToday > 0
+              ? tr(
+                  `${buddySnapshot.displayName} hat deinen Lemurmin heute ${pokeStats.buddyToday}× genervt`,
+                  `${buddySnapshot.displayName} poked your Lemurmin ${pokeStats.buddyToday}× today`
+                )
+              : pokeStats.myToday > 0
+                ? tr(
+                    `Du hast ${buddySnapshot.displayName} heute ${pokeStats.myToday}× genervt`,
+                    `You poked ${buddySnapshot.displayName} ${pokeStats.myToday}× today`
+                  )
+                : tr(
+                    `Tippe auf ${buddySnapshot.displayName} zum Nerven (+5 Pkt)`,
+                    `Tap ${buddySnapshot.displayName} to poke (+5 pts/wk)`
+                  )}
+          </span>
+          <div className="flex items-center gap-1.5 font-tech text-[10px] shrink-0">
+            <span
+              className={
+                pokeStats.myWeek > pokeStats.buddyWeek
+                  ? 'text-[#FFFFFF] font-bold'
+                  : 'text-[#8E8E8E]'
+              }
+            >
+              {tr('Du', 'You')} {pokeStats.myWeek}
+            </span>
+            <span className="text-white/20">:</span>
+            <span
+              className={
+                pokeStats.buddyWeek > pokeStats.myWeek
+                  ? 'text-[#D71921] font-bold'
+                  : 'text-[#8E8E8E]'
+              }
+            >
+              {pokeStats.buddyWeek}
+            </span>
+            {pokeStats.winnerBonus > 0 ? (
+              <span className="px-1.5 py-0.5 rounded-full bg-[#FFFFFF] text-[#000000] text-[9px] font-bold">
+                +{pokeStats.winnerBonus}
+              </span>
+            ) : pokeStats.needsGymGoal ? (
+              <span
+                title={tr('Erst Gym-Goal erfüllen für +5 Pkt', 'Meet weekly gym goal for +5 pts')}
+                className="px-1.5 py-0.5 rounded-full bg-[#1C1C1C] border border-white/[0.16] text-[#8E8E8E] text-[9px]"
+              >
+                {tr('Gym offen', 'Gym req.')}
+              </span>
+            ) : null}
+          </div>
+        </div>
+      )}
 
       {/* Inline Tap Inspection Popover (Buffs, Debuffs, Mood Reason & Sync Age) */}
       {inspectedSnapshot && (

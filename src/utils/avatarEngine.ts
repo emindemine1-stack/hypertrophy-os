@@ -7,6 +7,7 @@ import {
   countCompletedPactsInWeek,
   readCompletedGymPactDates,
 } from './gymPactStore'
+import { hasWonPokeWeek, POKE_WEEKLY_WINNER_BONUS } from './pokeBattleStore'
 
 // ============================================================================
 // HYPERTROPHY OS — Read-Only Avatar Auto-Sync & Week Rollover Engine
@@ -92,6 +93,7 @@ export interface WeeklyAvatarMetrics {
   foodScore: number // 0–40
   duoPactsCompleted: number
   duoBonusPts: number // 0, 10, or 20
+  pokeBonusPts: number // 0 or 5
   totalScore: number // 0–100 (clamped)
   recoveryActive: boolean
   projectedOutcome: 'level_up' | 'hold' | 'decay' | 'protected'
@@ -100,7 +102,7 @@ export interface WeeklyAvatarMetrics {
 
 /**
  * Pure read-only computation of Gym Score (max 60), Food Score (max 40),
- * Duo Gym Bonus (max 20), and Total Score (clamped 0–100) for Mon–Sun.
+ * Duo Gym Bonus (max 20), Poke Winner Bonus (max 5), and Total Score (clamped 0–100) for Mon–Sun.
  *
  * Food Hit is goal-aware:
  * >= 1 meal logged, >= 90% daily protein target, AND calories in mode range
@@ -116,6 +118,7 @@ export function computeWeekMetrics(params: {
   nutritionGoal?: PersonalNutritionGoal
   contextFlags?: NutritionContextFlags | null
   completedGymPactDates?: string[]
+  pokeBonusPts?: number
   now?: Date
 }): WeeklyAvatarMetrics {
   const {
@@ -128,6 +131,7 @@ export function computeWeekMetrics(params: {
     nutritionGoal = 'maintenance',
     contextFlags,
     completedGymPactDates,
+    pokeBonusPts: pokeBonusOverride,
     now = new Date(),
   } = params
 
@@ -197,7 +201,15 @@ export function computeWeekMetrics(params: {
   const duoPactsCompleted = countCompletedPactsInWeek(pactDates, weekMonday)
   const duoBonusPts = computeWeeklyDuoBonusPts(pactDates, weekMonday)
 
-  const totalScore = Math.min(100, gymScore + foodScore + duoBonusPts)
+  // 4) Weekly Poke Battle Winner Bonus (+5 pts for whoever annoyed the other more this week)
+  const pokeBonusPts =
+    typeof pokeBonusOverride === 'number'
+      ? pokeBonusOverride
+      : hasWonPokeWeek(weekKey)
+        ? POKE_WEEKLY_WINNER_BONUS
+        : 0
+
+  const totalScore = Math.min(100, gymScore + foodScore + duoBonusPts + pokeBonusPts)
   const recoveryActive = isAvatarRecoveryModeActive(contextFlags)
 
   let projectedOutcome: WeeklyAvatarMetrics['projectedOutcome']
@@ -225,6 +237,7 @@ export function computeWeekMetrics(params: {
     foodScore,
     duoPactsCompleted,
     duoBonusPts,
+    pokeBonusPts,
     totalScore,
     recoveryActive,
     projectedOutcome,

@@ -770,6 +770,12 @@ export const RU_DICT: Record<string, string> = {
   'Transcribing…': 'Распознавание речи…',
   'Tap to open 1v1 Lemurmin': 'Нажми, чтобы открыть 1v1 Lemurmin',
   'Duo Gym Pact accepted! ⚡': 'Дуо-пакт принят! ⚡',
+  'Poke Buddy Lemurmin': 'Подразнить Lemurmin друга',
+  'Poke Winner Bonus': 'Бонус за победы в кликах',
+  'Mock Buddy: Poke your Lemurmin (+5×)': 'Mock-Buddy: подразнить твоего Lemurmin (+5×)',
+  'Mock Buddy poked you 5×': 'Mock-Buddy подразнил тебя 5×',
+  'Gym req.': 'Нужен зал',
+  'Meet weekly gym goal for +5 pts': 'Выполни недельную цель тренировок для +5 очков',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1538,6 +1544,12 @@ export const TR_DICT: Record<string, string> = {
   'Transcribing…': 'Konuşma algılanıyor…',
   'Tap to open 1v1 Lemurmin': '1v1 Lemurmin için dokun',
   'Duo Gym Pact accepted! ⚡': 'Duo Salon Sözü kabul edildi! ⚡',
+  'Poke Buddy Lemurmin': 'Arkadaşının Lemurmin’ini dürt',
+  'Poke Winner Bonus': 'Dürtme Kazananı Bonusu',
+  'Mock Buddy: Poke your Lemurmin (+5×)': 'Mock Buddy: Lemurmin’ini dürt (+5×)',
+  'Mock Buddy poked you 5×': 'Mock Buddy seni 5× dürttü',
+  'Gym req.': 'Salon şart',
+  'Meet weekly gym goal for +5 pts': '+5 puan için haftalık salon hedefini tamamla',
 }
 
 /**

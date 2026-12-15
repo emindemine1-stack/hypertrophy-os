@@ -58,6 +58,13 @@ import {
   recordCompletedGymPactDate,
 } from '../utils/gymPactStore'
 import {
+  computePokeWinnerBonus,
+  incrementMyPoke,
+  readBuddyPokesReceived,
+  readMyPokesSent,
+  syncPokeWinnerWeekCache,
+} from '../utils/pokeBattleStore'
+import {
   getCachedLemurClips,
   playCustomLemurVoice,
   preloadLemurVoices,
@@ -257,6 +264,9 @@ export function AvatarView({
   const [gymPact, setGymPact] = useState<GymPact | null>(null)
   const [pactBusy, setPactBusy] = useState(false)
   const [mockPactTick, setMockPactTick] = useState(0)
+  const [pokeTick, setPokeTick] = useState(0)
+  const [buddyPokeAnim, setBuddyPokeAnim] = useState<'lemur-idle' | 'lemur-boop' | 'lemur-shake-mild' | 'lemur-shake-hard'>('lemur-idle')
+  const [buddyPokePop, setBuddyPokePop] = useState<{ id: number; text: string } | null>(null)
   const [inspectedTarget, setInspectedTarget] = useState<'user' | 'buddy' | null>(null)
   const [customVoiceCount, setCustomVoiceCount] = useState(() => getCachedLemurClips().length)
   const [sharing, setSharing] = useState(false)
@@ -272,6 +282,9 @@ export function AvatarView({
   const heartTimerRef = useRef<number | null>(null)
   const inactivityTimerRef = useRef<number | null>(null)
   const mockAcceptTimerRef = useRef<number | null>(null)
+  const buddyPokeAnimTimerRef = useRef<number | null>(null)
+  const buddyPokePopTimerRef = useRef<number | null>(null)
+  const buddyPokeStreakRef = useRef(0)
   const burstSeqRef = useRef(0)
   const prevLevelRef = useRef<AvatarPhysiqueLevel>(avatar.physiqueLevel)
 
@@ -296,6 +309,8 @@ export function AvatarView({
       if (heartTimerRef.current) window.clearTimeout(heartTimerRef.current)
       if (inactivityTimerRef.current) window.clearTimeout(inactivityTimerRef.current)
       if (mockAcceptTimerRef.current) window.clearTimeout(mockAcceptTimerRef.current)
+      if (buddyPokeAnimTimerRef.current) window.clearTimeout(buddyPokeAnimTimerRef.current)
+      if (buddyPokePopTimerRef.current) window.clearTimeout(buddyPokePopTimerRef.current)
     }
   }, [])
 
@@ -355,75 +370,18 @@ export function AvatarView({
     }
   }
 
-  const metrics = useMemo(() => {
-    const now = new Date(nowMs)
-    return computeWeekMetrics({
-      weekMonday: getMondayOfWeek(now),
-      avatar,
-      workoutHistory,
-      foodLogs,
-      dailyProteinTargetG,
-      dailyKcalTarget,
-      nutritionGoal,
-      contextFlags,
-      completedGymPactDates: completedPactDates,
-      now,
-    })
-  }, [
-    avatar,
-    workoutHistory,
-    foodLogs,
-    dailyProteinTargetG,
-    dailyKcalTarget,
-    nutritionGoal,
-    contextFlags,
-    completedPactDates,
-    nowMs,
-  ])
-
-  const meta = AVATAR_LEVEL_META[avatar.physiqueLevel]
-  const levelTitle = getAvatarLevelTitle(avatar.physiqueLevel, lang)
-  const filledSegments = Math.min(20, Math.floor(metrics.totalScore / 5))
-  const calRange = getFoodHitCalorieRange(nutritionGoal)
   const todayDateKey = getLocalDateKey(new Date(nowMs))
+  const currentWeekKey = getIsoWeekKey(new Date(nowMs))
 
-  const effectiveDisplayName = buddyConfig.customDisplayName.trim() || displayName?.trim() || tr('Du', 'You')
-
-  const userSnapshot = useMemo(
-    () =>
-      buildLiveSnapshotFromStores({
-        displayName: effectiveDisplayName,
-        level: avatar.physiqueLevel,
-        weeklyScore: metrics.totalScore,
-        streak: avatar.streakWeeks,
-        accessory,
-        fallbackStatusTag: levelTitle,
-        workoutHistory,
-        activeWorkout,
-        exercises,
-        foodLogs,
-        dailyProteinTargetG,
-        dailyKcalTarget,
-        nutritionGoal,
-        now: new Date(nowMs),
-      }),
-    [
-      effectiveDisplayName,
-      avatar.physiqueLevel,
-      avatar.streakWeeks,
-      accessory,
-      metrics.totalScore,
-      levelTitle,
-      workoutHistory,
-      activeWorkout,
-      exercises,
-      foodLogs,
-      dailyProteinTargetG,
-      dailyKcalTarget,
-      nutritionGoal,
-      nowMs,
-    ]
-  )
+  // Determine active 1v1 buddy target key & snapshot first so Poke Battle +5pt bonus feeds into Weekly Score
+  const useRemotePact =
+    !buddyConfig.mockEnabled &&
+    !friendsState.selectedStageFriendCode &&
+    Boolean(buddyConfig.pairCode && buddyConfig.slot)
+  const activePactPairCode = useRemotePact
+    ? buddyConfig.pairCode!
+    : friendsState.selectedStageFriendCode || 'MOCK'
+  const myPactSlot: BuddySlot = useRemotePact && buddyConfig.slot ? buddyConfig.slot : 'a'
 
   const rawBuddySnapshot = useMemo(() => {
     void mockPactTick
@@ -449,10 +407,169 @@ export function AvatarView({
     mockPactTick,
   ])
 
+  const myPokesSent = useMemo(() => {
+    void pokeTick
+    return readMyPokesSent(activePactPairCode, todayDateKey, currentWeekKey)
+  }, [activePactPairCode, todayDateKey, currentWeekKey, pokeTick])
+
+  const buddyPokesReceived = useMemo(
+    () => readBuddyPokesReceived(rawBuddySnapshot, todayDateKey, currentWeekKey),
+    [rawBuddySnapshot, todayDateKey, currentWeekKey]
+  )
+
+  // Check whether user met their weeklyGymGoal (required to claim +5 Poke Winner pts)
+  const myGymGoalMet = useMemo(() => {
+    const monday = getMondayOfWeek(new Date(nowMs))
+    const mondayMs = monday.getTime()
+    const nextMonday = new Date(monday)
+    nextMonday.setDate(monday.getDate() + 7)
+    const nextMondayMs = nextMonday.getTime()
+    const completed = workoutHistory.filter((w) => {
+      const ts = w.finished_at ?? w.started_at
+      if (ts < mondayMs || ts >= nextMondayMs) return false
+      return Boolean(w.finished_at) || w.exercises.some((ex) => ex.sets.some((s) => s.completed))
+    }).length
+    return completed >= Math.max(1, Math.min(7, avatar.weeklyGymGoal))
+  }, [avatar.weeklyGymGoal, nowMs, workoutHistory])
+
+  const buddyGymGoalMet = Boolean(rawBuddySnapshot?.gymGoalMet)
+
+  const pokeWinnerResult = useMemo(() => {
+    if (!rawBuddySnapshot) return null
+    return computePokeWinnerBonus({
+      myWeekPokes: myPokesSent.weekCount,
+      buddyWeekPokes: buddyPokesReceived.weekCount,
+      myGymGoalMet,
+      buddyGymGoalMet,
+    })
+  }, [
+    rawBuddySnapshot,
+    myPokesSent.weekCount,
+    buddyPokesReceived.weekCount,
+    myGymGoalMet,
+    buddyGymGoalMet,
+  ])
+
+  const livePokeBonusPts = pokeWinnerResult ? pokeWinnerResult.bonusPts : undefined
+
+  useEffect(() => {
+    if (!rawBuddySnapshot) return
+    syncPokeWinnerWeekCache(currentWeekKey, (livePokeBonusPts ?? 0) > 0)
+  }, [currentWeekKey, livePokeBonusPts, rawBuddySnapshot])
+
+  const metrics = useMemo(() => {
+    const now = new Date(nowMs)
+    return computeWeekMetrics({
+      weekMonday: getMondayOfWeek(now),
+      avatar,
+      workoutHistory,
+      foodLogs,
+      dailyProteinTargetG,
+      dailyKcalTarget,
+      nutritionGoal,
+      contextFlags,
+      completedGymPactDates: completedPactDates,
+      pokeBonusPts: livePokeBonusPts,
+      now,
+    })
+  }, [
+    avatar,
+    workoutHistory,
+    foodLogs,
+    dailyProteinTargetG,
+    dailyKcalTarget,
+    nutritionGoal,
+    contextFlags,
+    completedPactDates,
+    livePokeBonusPts,
+    nowMs,
+  ])
+
+  const meta = AVATAR_LEVEL_META[avatar.physiqueLevel]
+  const levelTitle = getAvatarLevelTitle(avatar.physiqueLevel, lang)
+  const filledSegments = Math.min(20, Math.floor(metrics.totalScore / 5))
+  const calRange = getFoodHitCalorieRange(nutritionGoal)
+
+  const effectiveDisplayName = buddyConfig.customDisplayName.trim() || displayName?.trim() || tr('Du', 'You')
+
+  const userSnapshot = useMemo(() => {
+    const base = buildLiveSnapshotFromStores({
+      displayName: effectiveDisplayName,
+      level: avatar.physiqueLevel,
+      weeklyScore: metrics.totalScore,
+      streak: avatar.streakWeeks,
+      accessory,
+      fallbackStatusTag: levelTitle,
+      workoutHistory,
+      activeWorkout,
+      exercises,
+      foodLogs,
+      dailyProteinTargetG,
+      dailyKcalTarget,
+      nutritionGoal,
+      now: new Date(nowMs),
+    })
+    return {
+      ...base,
+      pokesSent: myPokesSent,
+      gymGoalMet: myGymGoalMet,
+    }
+  }, [
+    effectiveDisplayName,
+    avatar.physiqueLevel,
+    avatar.streakWeeks,
+    accessory,
+    metrics.totalScore,
+    levelTitle,
+    workoutHistory,
+    activeWorkout,
+    exercises,
+    foodLogs,
+    dailyProteinTargetG,
+    dailyKcalTarget,
+    nutritionGoal,
+    nowMs,
+    myPokesSent,
+    myGymGoalMet,
+  ])
+
   const handleSelectAccessory = (next: LemurminAccessory) => {
     playUiTick()
     setAccessory(next)
     writeStoredAccessory(next)
+  }
+
+  const handlePokeBuddy = () => {
+    if (!rawBuddySnapshot) return
+    const updated = incrementMyPoke(activePactPairCode, todayDateKey, currentWeekKey)
+    setPokeTick((n) => n + 1)
+    buddyPokeStreakRef.current += 1
+    const streak = buddyPokeStreakRef.current
+
+    if (streak >= 7) {
+      playTapPissed()
+      setBuddyPokeAnim('lemur-shake-hard')
+    } else if (streak >= 3) {
+      playTapIrritated()
+      setBuddyPokeAnim('lemur-shake-mild')
+    } else {
+      playTapFriendly()
+      setBuddyPokeAnim('lemur-boop')
+    }
+
+    const popLabel = streak >= 7 ? `💢 ${updated.todayCount}×` : `+1 (${updated.todayCount}×)`
+    setBuddyPokePop({ id: Date.now() + streak, text: popLabel })
+
+    if (buddyPokeAnimTimerRef.current) window.clearTimeout(buddyPokeAnimTimerRef.current)
+    buddyPokeAnimTimerRef.current = window.setTimeout(() => {
+      setBuddyPokeAnim('lemur-idle')
+    }, 360)
+
+    if (buddyPokePopTimerRef.current) window.clearTimeout(buddyPokePopTimerRef.current)
+    buddyPokePopTimerRef.current = window.setTimeout(() => {
+      setBuddyPokePop(null)
+      buddyPokeStreakRef.current = 0
+    }, 1800)
   }
 
   const buddySnapshot = buddyConfig.showBuddyInScene ? rawBuddySnapshot : null
@@ -460,16 +577,6 @@ export function AvatarView({
     friendsState.friends.length > 0 ||
     rawBuddySnapshot !== null ||
     Boolean(buddyConfig.pairCode && buddyConfig.slot)
-
-  // Determine active 1v1 Gym Pact adapter & slot
-  const useRemotePact =
-    !buddyConfig.mockEnabled &&
-    !friendsState.selectedStageFriendCode &&
-    Boolean(buddyConfig.pairCode && buddyConfig.slot)
-  const activePactPairCode = useRemotePact
-    ? buddyConfig.pairCode!
-    : friendsState.selectedStageFriendCode || 'MOCK'
-  const myPactSlot: BuddySlot = useRemotePact && buddyConfig.slot ? buddyConfig.slot : 'a'
 
   const applyPactUpdate = (nextPact: GymPact | null) => {
     setGymPact(nextPact)
@@ -1446,10 +1553,7 @@ export function AvatarView({
                     handleBoopLemur()
                     setInspectedTarget((prev) => (prev === 'user' ? null : 'user'))
                   }}
-                  onTapBuddy={() => {
-                    playUiTick()
-                    setInspectedTarget((prev) => (prev === 'buddy' ? null : 'buddy'))
-                  }}
+                  onTapBuddy={handlePokeBuddy}
                   onSelectInspect={setInspectedTarget}
                   gymPact={gymPact}
                   mySlot={myPactSlot}
@@ -1457,6 +1561,20 @@ export function AvatarView({
                   onSendGymRequest={() => void handleSendGymRequest()}
                   onRespondGymRequest={(accept) => void handleRespondGymRequest(accept)}
                   onCancelGymRequest={() => void handleCancelGymRequest()}
+                  buddyBodyAnimClass={buddyPokeAnim}
+                  buddyPokePop={buddyPokePop}
+                  pokeStats={
+                    buddySnapshot
+                      ? {
+                          myToday: myPokesSent.todayCount,
+                          myWeek: myPokesSent.weekCount,
+                          buddyToday: buddyPokesReceived.todayCount,
+                          buddyWeek: buddyPokesReceived.weekCount,
+                          winnerBonus: livePokeBonusPts ?? 0,
+                          needsGymGoal: pokeWinnerResult?.status === 'needs_gym_goal',
+                        }
+                      : null
+                  }
                   nowMs={nowMs}
                 />
               )
@@ -1745,6 +1863,18 @@ export function AvatarView({
               </span>
               <span className="text-[#CCCCCC] font-bold">
                 +{metrics.duoBonusPts} / +{GYM_PACT_MAX_WEEKLY_BONUS} {tr('Pkt', 'pts')}
+              </span>
+            </div>
+          )}
+
+          {metrics.pokeBonusPts > 0 && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#141414] border border-white/[0.14] font-tech text-[11px]">
+              <span className="inline-flex items-center gap-1.5 text-[#FFFFFF] font-semibold">
+                <span aria-hidden="true">👆</span>
+                <span>{tr('Poke-Sieger Bonus', 'Poke Winner Bonus')}</span>
+              </span>
+              <span className="text-[#CCCCCC] font-bold">
+                +{metrics.pokeBonusPts} {tr('Pkt', 'pts')}
               </span>
             </div>
           )}

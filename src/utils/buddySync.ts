@@ -13,6 +13,7 @@ import type {
   LemurminLiveSnapshot,
   MockBuddyPreset,
 } from '../types/lemurmin'
+import { getIsoWeekKey } from './avatarEngine'
 import {
   createGymPact,
   evaluateGymPactState,
@@ -24,6 +25,7 @@ import {
   writeMockGymPact,
 } from './gymPactStore'
 import { normalizeLemurminAccessory, readStoredAccessory } from './lemurminLiveEngine'
+import { readMockBuddyPokes } from './pokeBattleStore'
 
 const BUDDY_CONFIG_KEY = 'hypertrophy_os_buddy_pair_v1'
 
@@ -161,6 +163,10 @@ export function buildMockBuddySnapshot(
       break
   }
 
+  const weekKey = getIsoWeekKey(new Date(nowMs))
+  const mockPokes = readMockBuddyPokes(dateKey, weekKey)
+  const mockGymGoalMet = preset === 'pump' || preset === 'streak'
+
   if (trainedOverride !== null) {
     return {
       ...snap,
@@ -170,9 +176,15 @@ export function buildMockBuddySnapshot(
         ? Array.from(new Set([...snap.props, 'sweat']))
         : snap.props.filter((p) => p !== 'sweat'),
       statusTag: trainedOverride ? 'Trained today' : snap.statusTag === 'Trained today' ? 'Solid' : snap.statusTag,
+      pokesSent: mockPokes,
+      gymGoalMet: trainedOverride ? true : mockGymGoalMet,
     }
   }
-  return snap
+  return {
+    ...snap,
+    pokesSent: mockPokes,
+    gymGoalMet: mockGymGoalMet,
+  }
 }
 
 // ============================================================================

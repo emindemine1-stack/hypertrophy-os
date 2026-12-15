@@ -6,6 +6,7 @@ import { Check, Copy, Link2, ShieldCheck, Unlink, Users, X, Zap } from 'lucide-r
 import { useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { BuddyPairConfig, GymPact, LemurminLiveSnapshot, MockBuddyPreset } from '../types/lemurmin'
+import { getIsoWeekKey } from '../utils/avatarEngine'
 import {
   buildMockBuddySnapshot,
   getBuddySyncAdapter,
@@ -20,6 +21,7 @@ import {
   writeMockBuddyTrainedToday,
   writeMockGymPact,
 } from '../utils/gymPactStore'
+import { addMockBuddyPokes } from '../utils/pokeBattleStore'
 import { playDeleteOrError, playSetComplete, playUiTick } from '../utils/soundEngine'
 
 interface BuddyPairingModalProps {
@@ -484,6 +486,19 @@ export function BuddyPairingModal({
                     >
                       <span>{tr('Mock-Buddy: Workout heute loggen', 'Mock Buddy: Log workout today')}</span>
                       <span>{mockBuddyTrained ? '✓' : '○'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiTick()
+                        addMockBuddyPokes(todayKey, getIsoWeekKey(new Date()), 5)
+                        onMockPactChange?.()
+                        onNotify(tr('Mock-Buddy hat dich 5× genervt', 'Mock Buddy poked you 5×'))
+                      }}
+                      className="touch-btn w-full h-8 px-3 rounded-full bg-[#141414] border border-white/[0.12] hover:border-white/[0.28] font-tech text-[10px] font-semibold text-[#E5E5E5] text-left flex items-center justify-between"
+                    >
+                      <span>{tr('Mock-Buddy: Deinen Lemurmin nerven (+5×)', 'Mock Buddy: Poke your Lemurmin (+5×)')}</span>
+                      <span className="text-[#7D7D7D]">+5×</span>
                     </button>
                   </div>
                 </div>
