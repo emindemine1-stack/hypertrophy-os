@@ -702,6 +702,15 @@ export const RU_DICT: Record<string, string> = {
   'Your display name': 'Твоё имя',
   synced: 'обновлено',
   'Switch view': 'Переключить вид',
+  Style: 'Стиль',
+  'Choose head accessory': 'Выбрать аксессуар',
+  'Head accessory · 1v1 sync': 'Аксессуар · 1v1 синхр.',
+  None: 'Нет',
+  Shades: 'Очки',
+  Headband: 'Повязка',
+  Beanie: 'Шапка',
+  Headphones: 'Наушники',
+  Crown: 'Корона',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1402,6 +1411,15 @@ export const TR_DICT: Record<string, string> = {
   'Your display name': 'Görünen adın',
   synced: 'senkron',
   'Switch view': 'Görünümü değiştir',
+  Style: 'Stil',
+  'Choose head accessory': 'Baş aksesuarı seç',
+  'Head accessory · 1v1 sync': 'Baş aksesuarı · 1v1 senkron',
+  None: 'Yok',
+  Shades: 'Gözlük',
+  Headband: 'Saç Bandı',
+  Beanie: 'Bere',
+  Headphones: 'Kulaklık',
+  Crown: 'Taç',
 }
 
 /**

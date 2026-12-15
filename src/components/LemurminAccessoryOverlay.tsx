@@ -1,0 +1,229 @@
+// ============================================================================
+// HYPERTROPHY OS — LemurminAccessoryOverlay
+// Crisp integer-grid inline pixel-SVGs (shape-rendering="crispEdges") for
+// the 1 Head Accessory slot. Scales identically in Solo (16:9) & 1v1 (8:9).
+// ============================================================================
+
+import type { AvatarPhysiqueLevel } from '../types/avatar'
+import type { LemurminAccessory } from '../types/lemurmin'
+import { ACCESSORY_ANCHORS } from '../utils/lemurminAccessories'
+
+interface AccessoryPlacement {
+  dx: number
+  dy: number
+  widthScale: number
+}
+
+const ACCESSORY_PLACEMENT: Record<Exclude<LemurminAccessory, 'none'>, AccessoryPlacement> = {
+  shades: { dx: 0, dy: -2.0, widthScale: 1.16 },
+  headband: { dx: 0.7, dy: -6.2, widthScale: 1.24 },
+  beanie: { dx: 0, dy: -13.8, widthScale: 1.12 },
+  headphones: { dx: 0, dy: -11.5, widthScale: 1.56 },
+  crown: { dx: 0, dy: -13.6, widthScale: 0.86 },
+}
+
+export function LemurminAccessoryIcon({
+  accessory,
+  className = 'w-8 h-6',
+}: {
+  accessory: LemurminAccessory
+  className?: string
+}) {
+  if (accessory === 'none') {
+    return (
+      <svg
+        viewBox="0 0 16 12"
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+        className={`pixel-art ${className}`}
+      >
+        <rect x="4" y="2" width="8" height="1" fill="#7D7D7D" />
+        <rect x="4" y="9" width="8" height="1" fill="#7D7D7D" />
+        <rect x="3" y="3" width="1" height="6" fill="#7D7D7D" />
+        <rect x="12" y="3" width="1" height="6" fill="#7D7D7D" />
+        <rect x="5" y="7" width="2" height="1" fill="#A3A3A3" />
+        <rect x="7" y="5" width="2" height="2" fill="#A3A3A3" />
+        <rect x="9" y="4" width="2" height="1" fill="#A3A3A3" />
+      </svg>
+    )
+  }
+
+  if (accessory === 'shades') {
+    return (
+      <svg
+        viewBox="0 0 22 9"
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+        className={`pixel-art ${className}`}
+      >
+        {/* Top frame & bridge */}
+        <rect x="0" y="1" width="22" height="2" fill="#0B0B0B" />
+        {/* Left lens */}
+        <rect x="2" y="2" width="7" height="5" fill="#141414" />
+        <rect x="3" y="7" width="5" height="1" fill="#0B0B0B" />
+        {/* Right lens */}
+        <rect x="13" y="2" width="7" height="5" fill="#141414" />
+        <rect x="14" y="7" width="5" height="1" fill="#0B0B0B" />
+        {/* Crisp frame border */}
+        <rect x="1" y="2" width="1" height="5" fill="#2A2A2A" />
+        <rect x="9" y="2" width="1" height="5" fill="#2A2A2A" />
+        <rect x="12" y="2" width="1" height="5" fill="#2A2A2A" />
+        <rect x="20" y="2" width="1" height="5" fill="#2A2A2A" />
+        <rect x="2" y="1" width="18" height="1" fill="#3A3A3A" />
+        {/* Diagonal white pixel glints */}
+        <rect x="3" y="3" width="2" height="1" fill="#FFFFFF" />
+        <rect x="4" y="4" width="2" height="1" fill="#E5E5E5" />
+        <rect x="14" y="3" width="2" height="1" fill="#FFFFFF" />
+        <rect x="15" y="4" width="2" height="1" fill="#E5E5E5" />
+      </svg>
+    )
+  }
+
+  if (accessory === 'headband') {
+    return (
+      <svg
+        viewBox="0 0 24 8"
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+        className={`pixel-art ${className}`}
+      >
+        {/* Athletic red forehead band */}
+        <rect x="1" y="2" width="18" height="4" fill="#D71921" />
+        <rect x="1" y="2" width="18" height="1" fill="#F03E45" />
+        <rect x="1" y="5" width="18" height="1" fill="#991117" />
+        {/* Subtle white center stripe */}
+        <rect x="8" y="3" width="4" height="1" fill="#FFFFFF" />
+        {/* Side knot & two trailing tails */}
+        <rect x="19" y="3" width="2" height="2" fill="#B9151C" />
+        <rect x="21" y="2" width="2" height="1" fill="#D71921" />
+        <rect x="22" y="1" width="2" height="1" fill="#F03E45" />
+        <rect x="21" y="5" width="2" height="1" fill="#D71921" />
+        <rect x="22" y="6" width="2" height="1" fill="#991117" />
+      </svg>
+    )
+  }
+
+  if (accessory === 'beanie') {
+    return (
+      <svg
+        viewBox="0 0 20 13"
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+        className={`pixel-art ${className}`}
+      >
+        {/* Top crown of beanie */}
+        <rect x="7" y="0" width="6" height="1" fill="#2A2A2A" />
+        <rect x="5" y="1" width="10" height="2" fill="#222222" />
+        <rect x="3" y="3" width="14" height="5" fill="#181818" />
+        {/* Ribbing highlights */}
+        <rect x="5" y="3" width="1" height="5" fill="#323232" />
+        <rect x="8" y="2" width="1" height="6" fill="#323232" />
+        <rect x="11" y="2" width="1" height="6" fill="#323232" />
+        <rect x="14" y="3" width="1" height="5" fill="#323232" />
+        {/* Crimson folded cuff */}
+        <rect x="1" y="8" width="18" height="4" fill="#8C141A" />
+        <rect x="2" y="8" width="16" height="1" fill="#D71921" />
+        <rect x="2" y="11" width="16" height="1" fill="#590B0F" />
+        {/* Cuff ribs */}
+        <rect x="4" y="9" width="1" height="2" fill="#B9151C" />
+        <rect x="8" y="9" width="1" height="2" fill="#B9151C" />
+        <rect x="12" y="9" width="1" height="2" fill="#B9151C" />
+        <rect x="16" y="9" width="1" height="2" fill="#B9151C" />
+      </svg>
+    )
+  }
+
+  if (accessory === 'headphones') {
+    return (
+      <svg
+        viewBox="0 0 28 18"
+        shapeRendering="crispEdges"
+        aria-hidden="true"
+        className={`pixel-art ${className}`}
+      >
+        {/* Over-head matte arch */}
+        <rect x="8" y="0" width="12" height="2" fill="#E5E5E5" />
+        <rect x="9" y="0" width="10" height="1" fill="#FFFFFF" />
+        <rect x="5" y="2" width="4" height="2" fill="#CCCCCC" />
+        <rect x="19" y="2" width="4" height="2" fill="#CCCCCC" />
+        <rect x="3" y="4" width="2" height="4" fill="#9E9E9E" />
+        <rect x="23" y="4" width="2" height="4" fill="#9E9E9E" />
+        {/* Left ear cup */}
+        <rect x="0" y="8" width="4" height="8" fill="#1C1C1C" />
+        <rect x="1" y="9" width="2" height="6" fill="#D4D4D4" />
+        <rect x="1" y="11" width="1" height="2" fill="#D71921" />
+        <rect x="4" y="9" width="2" height="6" fill="#2E2E2E" />
+        {/* Right ear cup */}
+        <rect x="24" y="8" width="4" height="8" fill="#1C1C1C" />
+        <rect x="25" y="9" width="2" height="6" fill="#D4D4D4" />
+        <rect x="26" y="11" width="1" height="2" fill="#D71921" />
+        <rect x="22" y="9" width="2" height="6" fill="#2E2E2E" />
+      </svg>
+    )
+  }
+
+  // 'crown' — compact 3-peak gold pixel mini-crown
+  return (
+    <svg
+      viewBox="0 0 18 11"
+      shapeRendering="crispEdges"
+      aria-hidden="true"
+      className={`pixel-art ${className}`}
+    >
+      {/* 3 Peaks */}
+      <rect x="1" y="2" width="2" height="2" fill="#FACC15" />
+      <rect x="8" y="0" width="2" height="4" fill="#FDE047" />
+      <rect x="15" y="2" width="2" height="2" fill="#FACC15" />
+      {/* Mid body */}
+      <rect x="1" y="4" width="16" height="4" fill="#EAB308" />
+      <rect x="3" y="4" width="3" height="1" fill="#FACC15" />
+      <rect x="12" y="4" width="3" height="1" fill="#FACC15" />
+      {/* Base band */}
+      <rect x="2" y="8" width="14" height="2" fill="#CA8A04" />
+      <rect x="2" y="9" width="14" height="1" fill="#A16207" />
+      {/* Center red gem & side white highlights */}
+      <rect x="8" y="5" width="2" height="2" fill="#D71921" />
+      <rect x="4" y="6" width="1" height="1" fill="#FEF9C3" />
+      <rect x="13" y="6" width="1" height="1" fill="#FEF9C3" />
+    </svg>
+  )
+}
+
+interface LemurminAccessoryOverlayProps {
+  level: AvatarPhysiqueLevel
+  accessory: LemurminAccessory
+  /** True in 1v1 side-by-side mode (each half is 8:9 with object-cover -> 2x width%) */
+  compact?: boolean
+}
+
+export function LemurminAccessoryOverlay({
+  level,
+  accessory,
+  compact = false,
+}: LemurminAccessoryOverlayProps) {
+  if (accessory === 'none') return null
+
+  const anchor = ACCESSORY_ANCHORS[level]
+  const placement = ACCESSORY_PLACEMENT[accessory]
+
+  // In 1v1 compact mode, the container width is halved while height stays fixed,
+  // so object-cover doubles horizontal distances from center and doubles width %.
+  const soloX = anchor.eyeX + placement.dx
+  const leftPct = compact ? 50 + (soloX - 50) * 2 : soloX
+  const topPct = anchor.eyeY + placement.dy
+  const widthPct = anchor.headW * placement.widthScale * (compact ? 2 : 1)
+
+  return (
+    <div
+      aria-hidden="true"
+      className="pointer-events-none absolute z-[12] -translate-x-1/2 drop-shadow-[0_2px_4px_rgba(0,0,0,0.85)]"
+      style={{
+        left: `${leftPct}%`,
+        top: `${topPct}%`,
+        width: `${widthPct}%`,
+      }}
+    >
+      <LemurminAccessoryIcon accessory={accessory} className="w-full h-auto" />
+    </div>
+  )
+}

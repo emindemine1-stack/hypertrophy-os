@@ -7,6 +7,8 @@
 
 import { AVATAR_LEVEL_META } from '../types/avatar'
 import type { EmoteType, LemurminLiveSnapshot, PropType } from '../types/lemurmin'
+import { isTallHeadAccessory } from '../utils/lemurminAccessories'
+import { LemurminAccessoryOverlay } from './LemurminAccessoryOverlay'
 
 interface LemurminSpriteProps {
   snapshot: LemurminLiveSnapshot
@@ -89,15 +91,29 @@ function PixelPropOverlay({ prop, compact }: { prop: PropType; compact: boolean 
   )
 }
 
-function PixelEmoteBubble({ emote, compact }: { emote: EmoteType; compact: boolean }) {
+function PixelEmoteBubble({
+  emote,
+  compact,
+  tallAccessory,
+}: {
+  emote: EmoteType
+  compact: boolean
+  tallAccessory: boolean
+}) {
   if (emote === 'none') return null
+
+  const positionClass = compact
+    ? tallAccessory
+      ? 'top-[0.5%] left-[64%] -translate-x-1/2'
+      : 'top-[7%] left-1/2 -translate-x-1/2'
+    : tallAccessory
+      ? 'top-[1%] left-[62%] -translate-x-1/2'
+      : 'top-[6%] left-[60%] -translate-x-1/2'
 
   return (
     <div
       aria-hidden="true"
-      className={`pointer-events-none absolute z-20 lemur-pixel-float ${
-        compact ? 'top-[7%] left-1/2 -translate-x-1/2' : 'top-[6%] left-[60%] -translate-x-1/2'
-      }`}
+      className={`pointer-events-none absolute z-20 lemur-pixel-float ${positionClass}`}
     >
       <svg
         viewBox="0 0 20 18"
@@ -167,21 +183,30 @@ export function LemurminSprite({
   children,
 }: LemurminSpriteProps) {
   const meta = AVATAR_LEVEL_META[snapshot.level]
+  const accessory = snapshot.accessory ?? 'none'
+  const tallAccessory = isTallHeadAccessory(accessory)
 
   return (
     <div className="relative w-full h-full overflow-hidden select-none">
-      {/* Flipped wrapper for Layer 2 (Base Sprite) + Layer 3 (Props) */}
+      {/* Flipped wrapper for Layer 2 (Base Sprite + Head Accessory) + Layer 3 (Props) */}
       <div
         className="relative w-full h-full"
         style={flipped ? { transform: 'scaleX(-1)' } : undefined}
       >
-        {/* Layer 2: Base Level 1–7 Artwork */}
-        <img
-          src={meta.imagePath}
-          alt={`${snapshot.displayName} — Lemurmin Level ${snapshot.level}`}
-          className={`w-full h-full object-cover pixel-art ${bodyAnimClass}`}
-          draggable={false}
-        />
+        {/* Layer 2: Base Level 1–7 Artwork + Head Accessory moving in lockstep */}
+        <div className={`relative w-full h-full ${bodyAnimClass}`}>
+          <img
+            src={meta.imagePath}
+            alt={`${snapshot.displayName} — Lemurmin Level ${snapshot.level}`}
+            className="w-full h-full object-cover pixel-art"
+            draggable={false}
+          />
+          <LemurminAccessoryOverlay
+            level={snapshot.level}
+            accessory={accessory}
+            compact={compact}
+          />
+        </div>
 
         {/* Layer 3: Stackable Pixel Prop Overlays */}
         {snapshot.props.map((prop) => (
@@ -192,8 +217,12 @@ export function LemurminSprite({
         {children}
       </div>
 
-      {/* Layer 4: Unflipped Pixel Emote Bubble (always readable!) */}
-      <PixelEmoteBubble emote={snapshot.emote} compact={compact} />
+      {/* Layer 4: Unflipped Pixel Emote Bubble (always readable, shifts up for tall hats) */}
+      <PixelEmoteBubble
+        emote={snapshot.emote}
+        compact={compact}
+        tallAccessory={tallAccessory}
+      />
     </div>
   )
 }

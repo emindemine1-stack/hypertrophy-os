@@ -7,6 +7,7 @@ import {
   Share2,
   ShieldCheck,
   SlidersHorizontal,
+  Sparkles,
   Users,
   Utensils,
   Volume2,
@@ -21,7 +22,7 @@ import {
   type AvatarState,
 } from '../types/avatar'
 import type { Exercise, WorkoutLog } from '../types/hypertrophy'
-import type { BuddyPairConfig } from '../types/lemurmin'
+import type { BuddyPairConfig, LemurminAccessory } from '../types/lemurmin'
 import type { FoodLogEntry } from '../types/nutrition'
 import type { NutritionContextFlags, PersonalNutritionGoal } from '../types/personal'
 import {
@@ -43,7 +44,11 @@ import {
   subscribeLemurVoices,
   type LemurMood,
 } from '../utils/lemurVoiceStore'
-import { buildLiveSnapshotFromStores } from '../utils/lemurminLiveEngine'
+import {
+  buildLiveSnapshotFromStores,
+  readStoredAccessory,
+  writeStoredAccessory,
+} from '../utils/lemurminLiveEngine'
 import {
   playTapFriendly,
   playTapIrritated,
@@ -52,7 +57,9 @@ import {
   playWorkoutFinish,
   useSoundEnabled,
 } from '../utils/soundEngine'
+import { LEMURMIN_ACCESSORY_OPTIONS } from '../utils/lemurminAccessories'
 import { BuddyPairingModal } from './BuddyPairingModal'
+import { LemurminAccessoryIcon } from './LemurminAccessoryOverlay'
 import { LemurminScene } from './LemurminScene'
 import { LemurVoiceModal } from './LemurVoiceModal'
 
@@ -216,6 +223,8 @@ export function AvatarView({
   const [voiceModalOpen, setVoiceModalOpen] = useState(false)
   const [buddyModalOpen, setBuddyModalOpen] = useState(false)
   const [editingGoals, setEditingGoals] = useState(false)
+  const [accessory, setAccessory] = useState<LemurminAccessory>(() => readStoredAccessory())
+  const [styleTrayOpen, setStyleTrayOpen] = useState(false)
   const [buddyConfig, setBuddyConfig] = useState<BuddyPairConfig>(() => readBuddyConfig())
   const [inspectedTarget, setInspectedTarget] = useState<'user' | 'buddy' | null>(null)
   const [customVoiceCount, setCustomVoiceCount] = useState(() => getCachedLemurClips().length)
@@ -351,6 +360,7 @@ export function AvatarView({
         level: avatar.physiqueLevel,
         weeklyScore: metrics.totalScore,
         streak: avatar.streakWeeks,
+        accessory,
         fallbackStatusTag: levelTitle,
         workoutHistory,
         activeWorkout,
@@ -365,6 +375,7 @@ export function AvatarView({
       effectiveDisplayName,
       avatar.physiqueLevel,
       avatar.streakWeeks,
+      accessory,
       metrics.totalScore,
       levelTitle,
       workoutHistory,
@@ -380,13 +391,19 @@ export function AvatarView({
 
   const rawBuddySnapshot = useMemo(() => {
     if (buddyConfig.mockEnabled) {
-      return buildMockBuddySnapshot(buddyConfig.mockPreset, nowMs)
+      return buildMockBuddySnapshot(buddyConfig.mockPreset, nowMs, accessory)
     }
     if (buddyConfig.pairCode && buddyConfig.slot) {
       return buddyConfig.cachedBuddySnapshot
     }
     return null
-  }, [buddyConfig, nowMs])
+  }, [buddyConfig, nowMs, accessory])
+
+  const handleSelectAccessory = (next: LemurminAccessory) => {
+    playUiTick()
+    setAccessory(next)
+    writeStoredAccessory(next)
+  }
 
   const buddySnapshot = buddyConfig.showBuddyInScene ? rawBuddySnapshot : null
   const buddyActive = rawBuddySnapshot !== null || Boolean(buddyConfig.pairCode && buddyConfig.slot)
@@ -807,9 +824,31 @@ export function AvatarView({
           <div className="relative n-dot-matrix bg-[#080808] pt-4 px-4 pb-3">
             {/* Top floating badges + 1-tap Solo / 1v1 View Toggle when Buddy is active */}
             <div className="flex items-center justify-between gap-2 mb-2 relative z-10">
-              <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF] text-[#000000] font-tech text-[11px] font-bold tracking-wider">
-                LVL {avatar.physiqueLevel} / 7
-              </span>
+              <div className="flex items-center gap-1.5">
+                <span className="px-2.5 py-1 rounded-full bg-[#FFFFFF] text-[#000000] font-tech text-[11px] font-bold tracking-wider">
+                  LVL {avatar.physiqueLevel} / 7
+                </span>
+                <button
+                  id="lemur-style-toggle-btn"
+                  type="button"
+                  aria-expanded={styleTrayOpen}
+                  aria-label={tr('Kopf-Accessoire wählen', 'Choose head accessory')}
+                  onClick={() => {
+                    playUiTick()
+                    setStyleTrayOpen((prev) => !prev)
+                  }}
+                  className={`touch-btn inline-flex items-center gap-1 px-2.5 py-1 rounded-full border font-tech text-[10px] font-bold tracking-wider transition-colors ${
+                    styleTrayOpen
+                      ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
+                      : accessory !== 'none'
+                        ? 'bg-[#1A1A1A] border-white/[0.32] text-[#FFFFFF]'
+                        : 'bg-[#141414] border-white/[0.14] text-[#A3A3A3] hover:text-[#FFFFFF]'
+                  }`}
+                >
+                  <Sparkles className="w-3 h-3" />
+                  <span>{tr('Style', 'Style')}</span>
+                </button>
+              </div>
               <div className="flex items-center gap-1.5">
                 {rawBuddySnapshot && (
                   <div
@@ -1176,6 +1215,66 @@ export function AvatarView({
                 />
               )
             })()}
+
+            {/* Collapsible 3x2 Head Accessory Picker Tray */}
+            {styleTrayOpen && (
+              <div
+                id="lemur-style-tray"
+                className="mt-2.5 rounded-2xl bg-[#101010] border border-white/[0.12] p-2.5 animate-pop"
+              >
+                <div className="flex items-center justify-between mb-2 px-0.5">
+                  <span className="font-tech text-[10px] uppercase tracking-[0.14em] text-[#8E8E8E]">
+                    {tr('Kopf-Accessoire · 1v1 Sync', 'Head accessory · 1v1 sync')}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiTick()
+                      setStyleTrayOpen(false)
+                    }}
+                    className="font-tech text-[10px] text-[#8E8E8E] hover:text-[#FFFFFF]"
+                  >
+                    {tr('Fertig', 'Done')}
+                  </button>
+                </div>
+                <div className="grid grid-cols-3 gap-1.5">
+                  {LEMURMIN_ACCESSORY_OPTIONS.map((opt) => {
+                    const active = accessory === opt
+                    const labelMap: Record<LemurminAccessory, string> = {
+                      none: tr('Keins', 'None'),
+                      shades: tr('Brille', 'Shades'),
+                      headband: tr('Stirnband', 'Headband'),
+                      beanie: tr('Beanie', 'Beanie'),
+                      headphones: tr('Kopfhörer', 'Headphones'),
+                      crown: tr('Krone', 'Crown'),
+                    }
+                    return (
+                      <button
+                        key={opt}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleSelectAccessory(opt)}
+                        className={`touch-btn flex flex-col items-center justify-center gap-1.5 py-2 px-1.5 rounded-xl border transition-colors ${
+                          active
+                            ? 'bg-[#1A1A1A] border-[#FFFFFF] text-[#FFFFFF]'
+                            : 'bg-[#0A0A0A] border-white/[0.08] text-[#9E9E9E] hover:border-white/[0.22] hover:text-[#FFFFFF]'
+                        }`}
+                      >
+                        <div className="h-6 flex items-center justify-center">
+                          <LemurminAccessoryIcon
+                            accessory={opt}
+                            className="h-5 w-auto max-w-[34px]"
+                          />
+                        </div>
+                        <span className="font-tech text-[10px] font-semibold tracking-wide truncate max-w-full">
+                          {labelMap[opt]}
+                        </span>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Physique Status Footer below uncropped 16:9 artwork (Solo mode) */}
             {!buddySnapshot && (

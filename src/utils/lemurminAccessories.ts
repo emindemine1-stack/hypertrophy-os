@@ -1,0 +1,42 @@
+// ============================================================================
+// HYPERTROPHY OS — Lemurmin Head Accessory Metadata & Per-Level Anchors
+// ============================================================================
+
+import type { AvatarPhysiqueLevel } from '../types/avatar'
+import type { LemurminAccessory } from '../types/lemurmin'
+
+export const LEMURMIN_ACCESSORY_OPTIONS: readonly LemurminAccessory[] = [
+  'none',
+  'shades',
+  'headband',
+  'beanie',
+  'headphones',
+  'crown',
+] as const
+
+export function isTallHeadAccessory(accessory: LemurminAccessory): boolean {
+  return accessory === 'beanie' || accessory === 'headphones' || accessory === 'crown'
+}
+
+export interface AccessoryAnchor {
+  /** Horizontal center of the eyes in Solo 16:9 viewport (%) */
+  eyeX: number
+  /** Vertical center of the eyes in viewport (%) */
+  eyeY: number
+  /** Reference eye/face width in Solo 16:9 viewport (%) */
+  headW: number
+}
+
+/**
+ * Per-level head/eye calibration map (LVL 1–7) matching SCENE_FX so each
+ * accessory sits flush regardless of posture or scale differences.
+ */
+export const ACCESSORY_ANCHORS: Record<AvatarPhysiqueLevel, AccessoryAnchor> = {
+  1: { eyeX: 50.0, eyeY: 40.0, headW: 14.0 },
+  2: { eyeX: 49.5, eyeY: 24.5, headW: 14.5 },
+  3: { eyeX: 50.0, eyeY: 24.5, headW: 14.5 },
+  4: { eyeX: 49.5, eyeY: 24.5, headW: 15.0 },
+  5: { eyeX: 49.5, eyeY: 25.0, headW: 15.0 },
+  6: { eyeX: 49.5, eyeY: 24.0, headW: 15.0 },
+  7: { eyeX: 50.0, eyeY: 24.0, headW: 15.5 },
+}

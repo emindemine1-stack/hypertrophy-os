@@ -9,6 +9,7 @@ import type { Exercise, WorkoutLog } from '../types/hypertrophy'
 import type {
   DebuffType,
   EmoteType,
+  LemurminAccessory,
   LemurminLiveInputs,
   LemurminLiveSnapshot,
   PropType,
@@ -19,6 +20,38 @@ import type { PersonalNutritionGoal } from '../types/personal'
 import { getFoodHitCalorieRange } from './avatarEngine'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+const ACCESSORY_STORAGE_KEY = 'hypertrophy_os_lemur_accessory_v1'
+const VALID_ACCESSORIES: readonly LemurminAccessory[] = [
+  'none',
+  'shades',
+  'headband',
+  'beanie',
+  'headphones',
+  'crown',
+]
+
+export function normalizeLemurminAccessory(raw: unknown): LemurminAccessory {
+  if (typeof raw === 'string' && (VALID_ACCESSORIES as readonly string[]).includes(raw)) {
+    return raw as LemurminAccessory
+  }
+  return 'none'
+}
+
+export function readStoredAccessory(): LemurminAccessory {
+  try {
+    return normalizeLemurminAccessory(window.localStorage.getItem(ACCESSORY_STORAGE_KEY))
+  } catch {
+    return 'none'
+  }
+}
+
+export function writeStoredAccessory(accessory: LemurminAccessory): void {
+  try {
+    window.localStorage.setItem(ACCESSORY_STORAGE_KEY, accessory)
+  } catch {
+    // ignore storage errors
+  }
+}
 
 function toLocalIsoDate(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -33,6 +66,7 @@ export function computeLemurminState(inputs: LemurminLiveInputs): LemurminLiveSn
     level,
     weeklyScore,
     streak,
+    accessory = 'none',
     fallbackStatusTag,
     localWeekday,
     localHour,
@@ -111,6 +145,7 @@ export function computeLemurminState(inputs: LemurminLiveInputs): LemurminLiveSn
     emote,
     props,
     debuffs,
+    accessory: normalizeLemurminAccessory(accessory),
     statusTag,
     activeToday: trainedToday,
     updatedAt: nowIso,
@@ -126,6 +161,7 @@ export function buildLiveSnapshotFromStores(params: {
   level: AvatarPhysiqueLevel
   weeklyScore: number
   streak: number
+  accessory?: LemurminAccessory
   fallbackStatusTag: string
   workoutHistory: WorkoutLog[]
   activeWorkout?: WorkoutLog | null
@@ -141,6 +177,7 @@ export function buildLiveSnapshotFromStores(params: {
     level,
     weeklyScore,
     streak,
+    accessory = 'none',
     fallbackStatusTag,
     workoutHistory,
     activeWorkout,
@@ -237,6 +274,7 @@ export function buildLiveSnapshotFromStores(params: {
     level,
     weeklyScore,
     streak,
+    accessory,
     fallbackStatusTag,
     localWeekday: now.getDay(),
     localHour: now.getHours(),

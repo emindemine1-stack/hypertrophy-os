@@ -10,6 +10,13 @@ export type SkyMode = 'day' | 'night' | 'storm'
 export type EmoteType = 'alert' | 'annoyed' | 'pump' | 'none'
 export type PropType = 'shaker' | 'dumbbell' | 'sweat'
 export type DebuffType = 'no_legs_10d' | 'no_back_10d'
+export type LemurminAccessory =
+  | 'none'
+  | 'shades'
+  | 'headband'
+  | 'beanie'
+  | 'headphones'
+  | 'crown'
 
 export interface LemurminLiveSnapshot {
   displayName: string
@@ -20,6 +27,7 @@ export interface LemurminLiveSnapshot {
   emote: EmoteType
   props: PropType[]
   debuffs: DebuffType[]
+  accessory: LemurminAccessory
   statusTag: string
   activeToday: boolean
   updatedAt: string // ISO
@@ -30,6 +38,7 @@ export interface LemurminLiveInputs {
   level: AvatarPhysiqueLevel
   weeklyScore: number
   streak: number
+  accessory?: LemurminAccessory
   fallbackStatusTag: string
   /** Local weekday: 0 = Sun, 1 = Mon ... 6 = Sat */
   localWeekday: number

@@ -8,9 +8,11 @@
 import type {
   BuddyPairConfig,
   BuddySyncAdapter,
+  LemurminAccessory,
   LemurminLiveSnapshot,
   MockBuddyPreset,
 } from '../types/lemurmin'
+import { normalizeLemurminAccessory, readStoredAccessory } from './lemurminLiveEngine'
 
 const BUDDY_CONFIG_KEY = 'hypertrophy_os_buddy_pair_v1'
 
@@ -24,6 +26,16 @@ const DEFAULT_BUDDY_CONFIG: BuddyPairConfig = {
   cachedBuddySnapshot: null,
 }
 
+export function normalizeBuddySnapshot(
+  snap: LemurminLiveSnapshot | null | undefined
+): LemurminLiveSnapshot | null {
+  if (!snap) return null
+  return {
+    ...snap,
+    accessory: normalizeLemurminAccessory(snap.accessory),
+  }
+}
+
 export function readBuddyConfig(): BuddyPairConfig {
   try {
     const raw = window.localStorage.getItem(BUDDY_CONFIG_KEY)
@@ -32,6 +44,7 @@ export function readBuddyConfig(): BuddyPairConfig {
     return {
       ...DEFAULT_BUDDY_CONFIG,
       ...parsed,
+      cachedBuddySnapshot: normalizeBuddySnapshot(parsed.cachedBuddySnapshot),
     }
   } catch {
     return DEFAULT_BUDDY_CONFIG
@@ -53,9 +66,11 @@ export function generatePairCode(): string {
 
 export function buildMockBuddySnapshot(
   preset: MockBuddyPreset,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  userAccessory: LemurminAccessory = 'none'
 ): LemurminLiveSnapshot {
   const updatedAt = new Date(nowMs - 12 * 60 * 1000).toISOString()
+  const buddyAccessory: LemurminAccessory = userAccessory === 'shades' ? 'headband' : 'shades'
   switch (preset) {
     case 'crunchtime':
       return {
@@ -67,6 +82,7 @@ export function buildMockBuddySnapshot(
         emote: 'alert',
         props: ['dumbbell'],
         debuffs: [],
+        accessory: buddyAccessory,
         statusTag: 'Needs 50 pts to hold',
         activeToday: false,
         updatedAt,
@@ -81,6 +97,7 @@ export function buildMockBuddySnapshot(
         emote: 'annoyed',
         props: ['shaker'],
         debuffs: ['no_legs_10d'],
+        accessory: buddyAccessory,
         statusTag: 'Debuff: No Legs (10d)',
         activeToday: false,
         updatedAt,
@@ -95,6 +112,7 @@ export function buildMockBuddySnapshot(
         emote: 'none',
         props: ['shaker'],
         debuffs: [],
+        accessory: buddyAccessory,
         statusTag: '5d Protein Streak',
         activeToday: true,
         updatedAt,
@@ -110,6 +128,7 @@ export function buildMockBuddySnapshot(
         emote: 'pump',
         props: ['sweat', 'shaker'],
         debuffs: [],
+        accessory: buddyAccessory,
         statusTag: 'Trained today',
         activeToday: true,
         updatedAt,
@@ -132,7 +151,7 @@ const mockAdapter: BuddySyncAdapter = {
     return {
       pairCode: clean,
       slot: 'b',
-      buddy: buildMockBuddySnapshot(cfg.mockPreset),
+      buddy: buildMockBuddySnapshot(cfg.mockPreset, Date.now(), readStoredAccessory()),
     }
   },
   async pushSnapshot() {
@@ -140,7 +159,7 @@ const mockAdapter: BuddySyncAdapter = {
   },
   async fetchBuddySnapshot() {
     const cfg = readBuddyConfig()
-    return buildMockBuddySnapshot(cfg.mockPreset)
+    return buildMockBuddySnapshot(cfg.mockPreset, Date.now(), readStoredAccessory())
   },
   async unlinkPair() {
     // Local mock mode
@@ -214,7 +233,7 @@ function createSupabaseAdapter(url: string, anonKey: string): BuddySyncAdapter {
       return {
         pairCode,
         slot: 'b',
-        buddy: rows[0].slot_a_snapshot ?? null,
+        buddy: normalizeBuddySnapshot(rows[0].slot_a_snapshot),
       }
     },
 
@@ -242,7 +261,7 @@ function createSupabaseAdapter(url: string, anonKey: string): BuddySyncAdapter {
       )
       if (!res.ok) return null
       const rows = (await res.json()) as Array<Record<string, LemurminLiveSnapshot | null>>
-      return rows[0]?.[buddyCol] ?? null
+      return normalizeBuddySnapshot(rows[0]?.[buddyCol])
     },
 
     async unlinkPair(pairCode, slot) {
