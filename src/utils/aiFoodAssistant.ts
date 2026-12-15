@@ -384,6 +384,7 @@ function buildSystemPrompt(lang: AppLanguage): string {
     '7. Set "confidence" to "verified" ONLY when nutrition facts come from a clear label photo, verified brand lookup via search, or well-established standard food/supplement tables; otherwise set "estimated".',
     '8. On follow-up messages, you will see the current items list in context. Return the COMPLETE updated items list reflecting additions, removals, swaps, or gram changes.',
     '9. Keep "reply" short, punchy, and helpful (1-2 sentences max).',
+    '10. WATER / HYDRATION: When the user mentions drinking plain/mineral/sparkling/tap water (e.g. "1 Liter Wasser", "500 ml water", "2 glasses of water"), ALWAYS include an item with name "Water" (or "Wasser" in German), "grams" equal to the volume in ml (1 L = 1000, 1 glass = 250), and per100g { "kcal": 0, "p": 0, "c": 0, "f": 0 } so the app automatically adds it to the daily water tracker.',
   ].join('\n')
 }
 

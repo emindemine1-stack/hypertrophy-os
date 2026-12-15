@@ -743,6 +743,11 @@ export const RU_DICT: Record<string, string> = {
   'Stop voice input': 'Остановить голосовой ввод',
   'Dictate meal': 'Надиктовать приём пищи',
   'Dictate question': 'Надиктовать вопрос',
+  Water: 'Вода',
+  'Water tracker': 'Трекер воды',
+  'Daily target': 'Дневная цель',
+  'Decrease target': 'Уменьшить цель',
+  'Increase target': 'Увеличить цель',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1484,6 +1489,11 @@ export const TR_DICT: Record<string, string> = {
   'Stop voice input': 'Sesli girişi durdur',
   'Dictate meal': 'Öğünü dikte et',
   'Dictate question': 'Soruyu dikte et',
+  Water: 'Su',
+  'Water tracker': 'Su takibi',
+  'Daily target': 'Günlük hedef',
+  'Decrease target': 'Hedefi azalt',
+  'Increase target': 'Hedefi artır',
 }
 
 /**

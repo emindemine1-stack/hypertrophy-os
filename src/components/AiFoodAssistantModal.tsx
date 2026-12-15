@@ -40,6 +40,7 @@ import {
 } from '../utils/soundEngine'
 import { useSpeechStt } from '../utils/speechStt'
 import { useVisualViewport } from '../utils/useVisualViewport'
+import { detectWaterItemMl, formatLiters } from '../utils/waterStore'
 
 const CameraBarcodeScannerModal = lazy(() =>
   import('./CameraBarcodeScannerModal').then((m) => ({
@@ -50,7 +51,7 @@ const CameraBarcodeScannerModal = lazy(() =>
 interface AiFoodAssistantModalProps {
   dateIso: string
   catalog?: FoodItem[]
-  onLogItems: (entries: FoodLogEntry[], cachedItems: FoodItem[]) => void
+  onLogItems: (entries: FoodLogEntry[], cachedItems: FoodItem[], waterMl?: number) => void
   onClose: () => void
 }
 
@@ -263,18 +264,25 @@ export function AiFoodAssistantModal({
     let count = 0
     let kcal = 0
     let p = 0
+    let waterMl = 0
     for (const it of items) {
       if (!it.selected) continue
       const g = parseGramsInput(it.gramsText)
-      const scaled = scaleAiItemMacros(it.per100g, g)
+      const wMl = detectWaterItemMl({ name: it.name, grams: g, per100g: it.per100g })
       count++
-      kcal += scaled.kcal
-      p += scaled.p
+      if (wMl > 0) {
+        waterMl += wMl
+      } else {
+        const scaled = scaleAiItemMacros(it.per100g, g)
+        kcal += scaled.kcal
+        p += scaled.p
+      }
     }
     return {
       count,
       kcal: Math.round(kcal),
       p: Math.round(p * 10) / 10,
+      waterMl,
     }
   }, [items])
 
@@ -465,9 +473,15 @@ export function AiFoodAssistantModal({
     const now = Date.now()
     const cachedItems: FoodItem[] = []
     const entries: FoodLogEntry[] = []
+    let totalWaterMl = 0
 
     selectedItems.forEach((it, idx) => {
       const grams = Math.round(parseGramsInput(it.gramsText) * 10) / 10
+      const wMl = detectWaterItemMl({ name: it.name, grams, per100g: it.per100g })
+      if (wMl > 0) {
+        totalWaterMl += wMl
+        return
+      }
       const savedFood = saveCustomNamedFood({
         name: it.name,
         brand: it.brand,
@@ -496,7 +510,7 @@ export function AiFoodAssistantModal({
     })
 
     playSetComplete()
-    onLogItems(entries, cachedItems)
+    onLogItems(entries, cachedItems, totalWaterMl)
     onClose()
   }
 
@@ -949,8 +963,14 @@ export function AiFoodAssistantModal({
                 >
                   <Check className="w-4 h-4 shrink-0" strokeWidth={2.8} />
                   <span className="truncate">
-                    {tr('Auswahl loggen', 'Log Selected')} ({selectedSummary.count} · +
-                    {selectedSummary.kcal} kcal · +{selectedSummary.p}g P)
+                    {tr('Auswahl loggen', 'Log Selected')} ({selectedSummary.count}
+                    {selectedSummary.kcal > 0 || selectedSummary.p > 0
+                      ? ` · +${selectedSummary.kcal} kcal · +${selectedSummary.p}g P`
+                      : ''}
+                    {selectedSummary.waterMl > 0
+                      ? ` · +${formatLiters(selectedSummary.waterMl)} ${tr('Wasser', 'Water')}`
+                      : ''}
+                    )
                   </span>
                 </button>
               </div>

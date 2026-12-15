@@ -4,6 +4,8 @@ import {
   ChevronDown,
   Copy,
   Database,
+  Droplets,
+  Minus,
   Pill,
   Plus,
   RefreshCw,
@@ -41,6 +43,15 @@ import {
 import { ensureSeedLoaded } from '../utils/foodWaterfall'
 import { sumDailyNutrients } from '../utils/nutritionEngine'
 import { playSetComplete, playUiTick } from '../utils/soundEngine'
+import {
+  addWaterToState,
+  computeAutoWaterTargetMl,
+  formatLiters,
+  getEffectiveWaterTargetMl,
+  readWaterState,
+  writeWaterState,
+  type WaterTrackerState,
+} from '../utils/waterStore'
 import { AiFoodAssistantModal } from './AiFoodAssistantModal'
 import { CopyYesterdayModal } from './CopyYesterdayModal'
 import { QuickMacroModal } from './QuickMacroModal'
@@ -85,6 +96,8 @@ export function FoodLogView({
   const [copyYesterdayOpen, setCopyYesterdayOpen] = useState(false)
   const [quickMacroOpen, setQuickMacroOpen] = useState(false)
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false)
+  const [waterState, setWaterState] = useState<WaterTrackerState>(() => readWaterState())
+  const [editingWaterTarget, setEditingWaterTarget] = useState(false)
 
   // Preload local DE food seed once in memory for instant 0-ms barcode lookup inside AI Log
   useEffect(() => {
@@ -229,15 +242,71 @@ export function FoodLogView({
     )
   }
 
-  const handleAiAssistantLog = (entries: FoodLogEntry[], cachedItems: FoodItem[]) => {
-    onAddFoodEntries(entries, cachedItems)
-    const totals = sumDailyNutrients(entries)
-    onNotify(
-      `${tr('KI-Chat', 'AI Ask')} · ${entries.length} ${tr(
-        entries.length === 1 ? 'Eintrag' : 'Einträge',
-        entries.length === 1 ? 'item' : 'items'
-      )} · +${totals.kcal} kcal · +${Math.round(totals.protein_g)}g P`
-    )
+  const currentWeightForWater =
+    latestWeight?.scale_weight_kg ?? nutrition.expenditure.trend_weight_kg
+  const waterTodayMl = waterState.byDateMl[today] ?? 0
+  const waterTargetMl = getEffectiveWaterTargetMl(waterState, currentWeightForWater)
+  const waterPct = Math.min(100, Math.round((waterTodayMl / Math.max(1, waterTargetMl)) * 100))
+
+  const handleAddWater = (deltaMl: number, silentNotify = false) => {
+    if (deltaMl > 0) {
+      playSetComplete()
+    } else {
+      playUiTick()
+    }
+    setWaterState((prev) => addWaterToState(prev, today, deltaMl))
+    if (!silentNotify && deltaMl > 0) {
+      onNotify(`${tr('Wasser', 'Water')} · +${formatLiters(deltaMl)}`)
+    }
+  }
+
+  const handleAdjustWaterTarget = (deltaMl: number) => {
+    playUiTick()
+    setWaterState((prev) => {
+      const base = getEffectiveWaterTargetMl(prev, currentWeightForWater)
+      const nextTarget = Math.max(1000, Math.min(8000, base + deltaMl))
+      const next: WaterTrackerState = { ...prev, customTargetMl: nextTarget }
+      writeWaterState(next)
+      return next
+    })
+  }
+
+  const handleResetWaterTargetAuto = () => {
+    playUiTick()
+    setWaterState((prev) => {
+      const next: WaterTrackerState = { ...prev, customTargetMl: null }
+      writeWaterState(next)
+      return next
+    })
+  }
+
+  const handleAiAssistantLog = (
+    entries: FoodLogEntry[],
+    cachedItems: FoodItem[],
+    waterMl = 0
+  ) => {
+    if (entries.length > 0) {
+      onAddFoodEntries(entries, cachedItems)
+    }
+    if (waterMl > 0) {
+      handleAddWater(waterMl, true)
+    }
+    if (entries.length > 0 && waterMl > 0) {
+      const totals = sumDailyNutrients(entries)
+      onNotify(
+        `${tr('KI-Chat', 'AI Ask')} · +${totals.kcal} kcal · +${Math.round(totals.protein_g)}g P · +${formatLiters(waterMl)} ${tr('Wasser', 'Water')}`
+      )
+    } else if (waterMl > 0) {
+      onNotify(`${tr('Wasser', 'Water')} · +${formatLiters(waterMl)}`)
+    } else if (entries.length > 0) {
+      const totals = sumDailyNutrients(entries)
+      onNotify(
+        `${tr('KI-Chat', 'AI Ask')} · ${entries.length} ${tr(
+          entries.length === 1 ? 'Eintrag' : 'Einträge',
+          entries.length === 1 ? 'item' : 'items'
+        )} · +${totals.kcal} kcal · +${Math.round(totals.protein_g)}g P`
+      )
+    }
   }
 
   return (
@@ -415,6 +484,120 @@ export function FoodLogView({
             >
               <span className="text-[#D71921]">+</span>
               <span>{tr('Makros', 'Macros')}</span>
+            </button>
+          </div>
+        </section>
+
+        {/* Compact Water / Hydration Tracker Card */}
+        <section
+          id="food-water-card"
+          aria-label={tr('Wasser-Tracker', 'Water tracker')}
+          className="n-card p-3.5 space-y-2.5"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Droplets className="w-4 h-4 text-[#60A5FA] shrink-0" />
+              <div className="min-w-0">
+                <div className="flex items-baseline gap-1.5">
+                  <span className="font-tech text-sm font-bold text-[#FFFFFF]">
+                    {formatLiters(waterTodayMl)}
+                  </span>
+                  <span className="font-tech text-[11px] text-[#7D7D7D]">
+                    / {formatLiters(waterTargetMl)}
+                  </span>
+                </div>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="font-tech text-[11px] text-[#9E9E9E]">{waterPct}%</span>
+              <button
+                type="button"
+                onClick={() => {
+                  playUiTick()
+                  setEditingWaterTarget((v) => !v)
+                }}
+                className={`touch-btn px-2 py-0.5 rounded-full border font-tech text-[10px] transition-colors ${
+                  editingWaterTarget
+                    ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000] font-bold'
+                    : 'bg-[#161616] border-white/[0.12] text-[#A3A3A3] hover:text-[#FFFFFF]'
+                }`}
+              >
+                {tr('Ziel', 'Goal')}
+              </button>
+            </div>
+          </div>
+
+          <div className="h-1.5 w-full rounded-full bg-white/[0.1] overflow-hidden">
+            <div
+              className="h-full bg-[#60A5FA] transition-all duration-300"
+              style={{ width: `${waterPct}%` }}
+            />
+          </div>
+
+          {editingWaterTarget && (
+            <div className="flex items-center justify-between gap-2 pt-1 pb-0.5 border-t border-white/[0.08]">
+              <span className="font-tech text-[10px] text-[#8E8E8E]">
+                {tr('Tagesziel', 'Daily target')}: {formatLiters(waterTargetMl)}
+              </span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => handleAdjustWaterTarget(-250)}
+                  aria-label={tr('Ziel verringern', 'Decrease target')}
+                  className="touch-btn w-7 h-7 rounded-full bg-[#181818] border border-white/[0.12] flex items-center justify-center text-[#FFFFFF]"
+                >
+                  <Minus className="w-3 h-3" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleAdjustWaterTarget(250)}
+                  aria-label={tr('Ziel erhöhen', 'Increase target')}
+                  className="touch-btn w-7 h-7 rounded-full bg-[#181818] border border-white/[0.12] flex items-center justify-center text-[#FFFFFF]"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+                {waterState.customTargetMl !== null && (
+                  <button
+                    type="button"
+                    onClick={handleResetWaterTargetAuto}
+                    className="touch-btn px-2 h-7 rounded-full bg-[#181818] border border-white/[0.12] font-tech text-[10px] text-[#9E9E9E] hover:text-[#FFFFFF]"
+                  >
+                    Auto ({formatLiters(computeAutoWaterTargetMl(currentWeightForWater))})
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-4 gap-1.5">
+            <button
+              type="button"
+              disabled={waterTodayMl === 0}
+              onClick={() => handleAddWater(-250)}
+              className="touch-btn h-8 rounded-full bg-[#141414] border border-white/[0.1] disabled:opacity-35 font-tech text-[10px] text-[#9E9E9E] hover:text-[#FFFFFF]"
+            >
+              −250 ml
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddWater(250)}
+              className="touch-btn h-8 rounded-full bg-[#141414] border border-white/[0.14] font-tech text-[10px] font-bold text-[#E5E5E5] hover:border-[#60A5FA]/60"
+            >
+              +250 ml
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddWater(500)}
+              className="touch-btn h-8 rounded-full bg-[#141414] border border-white/[0.14] font-tech text-[10px] font-bold text-[#E5E5E5] hover:border-[#60A5FA]/60"
+            >
+              +500 ml
+            </button>
+            <button
+              type="button"
+              onClick={() => handleAddWater(1000)}
+              className="touch-btn h-8 rounded-full bg-[#141414] border border-[#60A5FA]/40 font-tech text-[10px] font-bold text-[#FFFFFF] hover:border-[#60A5FA]"
+            >
+              +1 L
             </button>
           </div>
         </section>
