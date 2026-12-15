@@ -161,9 +161,10 @@ function getSupabaseEnv(): { url: string; anonKey: string } | null {
 }
 
 function createSupabaseAdapter(url: string, anonKey: string): BuddySyncAdapter {
+  const isLegacyJwt = anonKey.startsWith('eyJ')
   const headers: Record<string, string> = {
     apikey: anonKey,
-    Authorization: `Bearer ${anonKey}`,
+    ...(isLegacyJwt ? { Authorization: `Bearer ${anonKey}` } : {}),
     'Content-Type': 'application/json',
   }
 

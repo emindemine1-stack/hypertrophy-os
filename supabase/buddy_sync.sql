@@ -15,6 +15,10 @@ create table if not exists public.buddy_pairs (
 create index if not exists idx_buddy_pairs_updated_at
   on public.buddy_pairs (updated_at desc);
 
+-- Grant table privileges for anon/authenticated API roles (required on newer Supabase projects)
+grant usage on schema public to anon, authenticated;
+grant select, insert, update on public.buddy_pairs to anon, authenticated;
+
 -- Enable Row Level Security (anonymous pair-code access for lightweight 1v1 sync)
 alter table public.buddy_pairs enable row level security;
 

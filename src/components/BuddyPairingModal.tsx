@@ -103,6 +103,7 @@ export function BuddyPairingModal({
         pairCode: res.pairCode,
         slot: res.slot,
         mockEnabled: false,
+        showBuddyInScene: true,
         cachedBuddySnapshot: res.buddy,
       }
       saveConfig(next)
