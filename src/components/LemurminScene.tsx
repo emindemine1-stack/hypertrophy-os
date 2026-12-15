@@ -142,7 +142,7 @@ function DynamicSkyOverlay({
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
       {isBuddyMode && (
         <div
-          className="absolute left-1/2 top-[22%] w-36 h-36 rounded-full mix-blend-screen lemur-sun-glow"
+          className="absolute left-1/2 top-[28%] w-36 h-36 rounded-full mix-blend-screen lemur-sun-glow"
           style={{
             background:
               'radial-gradient(circle, rgba(255,228,130,0.48) 0%, rgba(255,196,70,0.18) 44%, rgba(255,196,70,0) 74%)',
@@ -154,7 +154,7 @@ function DynamicSkyOverlay({
         shapeRendering="crispEdges"
         className={`absolute pixel-art opacity-95 drop-shadow-[0_0_12px_rgba(255,227,128,0.65)] ${
           isBuddyMode
-            ? 'top-[9%] left-1/2 -translate-x-1/2 w-7 h-7'
+            ? 'top-[20%] left-1/2 -translate-x-1/2 w-6 h-6'
             : 'top-[9%] right-[9%] w-6 h-6'
         }`}
       >
@@ -306,7 +306,7 @@ export function LemurminScene({
                 <span
                   key={buddyPokePop.id}
                   aria-hidden="true"
-                  className={`pointer-events-none absolute top-[14%] right-[8%] z-30 max-w-[84%] truncate px-2 py-0.5 rounded-full bg-[#0B0B0B]/95 border font-tech text-[10px] font-bold text-[#FFFFFF] shadow-lg animate-pop ${
+                  className={`pointer-events-none absolute bottom-2 left-1/2 -translate-x-1/2 z-30 max-w-[90%] truncate px-2.5 py-0.5 rounded-full bg-[#0B0B0B]/92 backdrop-blur-sm border font-tech text-[10px] font-bold text-[#FFFFFF] shadow-[0_2px_10px_rgba(0,0,0,0.9)] animate-pop ${
                     buddyAnnoyanceLevel >= 6 ? 'border-[#D71921]' : 'border-white/[0.25]'
                   }`}
                 >
@@ -331,8 +331,8 @@ export function LemurminScene({
             {gymPact && gymPact.status === 'pending' && (
               <div
                 aria-hidden="true"
-                className={`pointer-events-none absolute top-[3%] z-20 lemur-pixel-float ${
-                  gymPact.initiatorSlot === mySlot ? 'left-[10%]' : 'right-[10%]'
+                className={`pointer-events-none absolute top-1.5 z-20 lemur-pixel-float ${
+                  gymPact.initiatorSlot === mySlot ? 'left-2' : 'right-2'
                 }`}
               >
                 <div className="px-2 py-0.5 rounded-md bg-[#0B0B0B]/95 border border-[#FFFFFF] font-tech text-[9px] font-bold tracking-wider text-[#FFFFFF] shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
@@ -344,7 +344,7 @@ export function LemurminScene({
             {gymPact && (gymPact.status === 'accepted' || gymPact.status === 'completed') && (
               <div
                 aria-hidden="true"
-                className="pointer-events-none absolute top-[3%] left-1/2 -translate-x-1/2 z-20"
+                className="pointer-events-none absolute top-1.5 left-1/2 -translate-x-1/2 z-20"
               >
                 <div
                   className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-tech text-[9px] font-bold shadow-[0_2px_10px_rgba(0,0,0,0.9)] ${
@@ -561,12 +561,12 @@ export function LemurminScene({
           <span className="font-tech text-[10px] text-[#B8B8B8] truncate min-w-0">
             {pokeStats.buddyToday > 0
               ? tr(
-                  `${buddySnapshot.displayName} hat deinen Lemurmin heute ${pokeStats.buddyToday}× genervt`,
-                  `${buddySnapshot.displayName} poked your Lemurmin ${pokeStats.buddyToday}× today`
+                  `${buddySnapshot.displayName} nervte dich ${pokeStats.buddyToday}× heute`,
+                  `${buddySnapshot.displayName} poked you ${pokeStats.buddyToday}× today`
                 )
               : pokeStats.myToday > 0
                 ? tr(
-                    `Du hast ${buddySnapshot.displayName} heute ${pokeStats.myToday}× genervt`,
+                    `Du hast ${buddySnapshot.displayName} ${pokeStats.myToday}× genervt`,
                     `You poked ${buddySnapshot.displayName} ${pokeStats.myToday}× today`
                   )
                 : tr(
