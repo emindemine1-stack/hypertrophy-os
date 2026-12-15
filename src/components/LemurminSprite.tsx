@@ -7,7 +7,7 @@
 
 import { AVATAR_LEVEL_META } from '../types/avatar'
 import type { EmoteType, LemurminLiveSnapshot, PropType } from '../types/lemurmin'
-import { isTallHeadAccessory } from '../utils/lemurminAccessories'
+import { ACCESSORY_THEME_RGB, isTallHeadAccessory } from '../utils/lemurminAccessories'
 import { LemurminAccessoryOverlay } from './LemurminAccessoryOverlay'
 
 interface LemurminSpriteProps {
@@ -104,10 +104,10 @@ function PixelEmoteBubble({
 
   const positionClass = compact
     ? tallAccessory
-      ? 'top-[0.5%] left-[64%] -translate-x-1/2'
-      : 'top-[7%] left-1/2 -translate-x-1/2'
+      ? 'top-[2%] left-[76%] -translate-x-1/2'
+      : 'top-[4%] left-[72%] -translate-x-1/2'
     : tallAccessory
-      ? 'top-[1%] left-[62%] -translate-x-1/2'
+      ? 'top-[2%] left-[63%] -translate-x-1/2'
       : 'top-[6%] left-[60%] -translate-x-1/2'
 
   return (
@@ -185,6 +185,7 @@ export function LemurminSprite({
   const meta = AVATAR_LEVEL_META[snapshot.level]
   const accessory = snapshot.accessory ?? 'none'
   const tallAccessory = isTallHeadAccessory(accessory)
+  const themeRgb = ACCESSORY_THEME_RGB[accessory]
 
   return (
     <div className="relative w-full h-full overflow-hidden select-none">
@@ -217,7 +218,18 @@ export function LemurminSprite({
         {children}
       </div>
 
-      {/* Layer 4: Unflipped Pixel Emote Bubble (always readable, shifts up for tall hats) */}
+      {/* Subtle ~5% sky tint in the accessory's signature base color (fades out before grass) */}
+      {themeRgb && (
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 top-0 h-[78%] z-[8] transition-all duration-300"
+          style={{
+            background: `linear-gradient(180deg, rgba(${themeRgb}, 0.085) 0%, rgba(${themeRgb}, 0.05) 68%, rgba(${themeRgb}, 0) 100%)`,
+          }}
+        />
+      )}
+
+      {/* Layer 4: Unflipped Pixel Emote Bubble (always readable, clear of tall hats) */}
       <PixelEmoteBubble
         emote={snapshot.emote}
         compact={compact}

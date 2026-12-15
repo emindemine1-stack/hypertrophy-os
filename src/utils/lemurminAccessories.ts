@@ -40,3 +40,16 @@ export const ACCESSORY_ANCHORS: Record<AvatarPhysiqueLevel, AccessoryAnchor> = {
   6: { eyeX: 49.5, eyeY: 24.0, headW: 15.0 },
   7: { eyeX: 50.0, eyeY: 24.0, headW: 15.5 },
 }
+
+/**
+ * Signature base RGB color per accessory for the subtle ~5% sky tint
+ * so characters in Solo & 1v1 are immediately distinguishable at a glance.
+ */
+export const ACCESSORY_THEME_RGB: Record<LemurminAccessory, string | null> = {
+  none: null,
+  shades: '163, 163, 163',
+  headband: '215, 25, 33',
+  beanie: '59, 130, 246',
+  headphones: '205, 210, 220',
+  crown: '250, 204, 21',
+}

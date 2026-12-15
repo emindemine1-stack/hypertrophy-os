@@ -25,7 +25,13 @@ interface LemurminSceneProps {
   nowMs: number
 }
 
-function DynamicSkyOverlay({ skyMode }: { skyMode: SkyMode }) {
+function DynamicSkyOverlay({
+  skyMode,
+  isBuddyMode,
+}: {
+  skyMode: SkyMode
+  isBuddyMode: boolean
+}) {
   if (skyMode === 'night') {
     return (
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
@@ -37,11 +43,13 @@ function DynamicSkyOverlay({ skyMode }: { skyMode: SkyMode }) {
               'linear-gradient(180deg, rgba(6,10,24,0.68) 0%, rgba(8,12,26,0.34) 65%, rgba(0,0,0,0) 100%)',
           }}
         />
-        {/* Crisp pixel crescent moon */}
+        {/* Crisp pixel crescent moon (centered in 1v1, upper-right in Solo) */}
         <svg
           viewBox="0 0 12 12"
           shapeRendering="crispEdges"
-          className="absolute top-[10%] right-[10%] w-6 h-6 pixel-art drop-shadow-[0_0_8px_rgba(255,255,255,0.45)]"
+          className={`absolute w-6 h-6 pixel-art drop-shadow-[0_0_8px_rgba(255,255,255,0.45)] ${
+            isBuddyMode ? 'top-[9%] left-1/2 -translate-x-1/2' : 'top-[10%] right-[10%]'
+          }`}
         >
           <rect x="4" y="1" width="4" height="1" fill="#F5F5F5" />
           <rect x="2" y="2" width="4" height="2" fill="#F5F5F5" />
@@ -111,13 +119,26 @@ function DynamicSkyOverlay({ skyMode }: { skyMode: SkyMode }) {
     )
   }
 
-  // 'day' — crisp pixel sun in upper corner
+  // 'day' — corner sun in Solo, centered radiant sun unifying the 1v1 arena
   return (
     <div aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 overflow-hidden">
+      {isBuddyMode && (
+        <div
+          className="absolute left-1/2 top-[22%] w-36 h-36 rounded-full mix-blend-screen lemur-sun-glow"
+          style={{
+            background:
+              'radial-gradient(circle, rgba(255,228,130,0.48) 0%, rgba(255,196,70,0.18) 44%, rgba(255,196,70,0) 74%)',
+          }}
+        />
+      )}
       <svg
         viewBox="0 0 12 12"
         shapeRendering="crispEdges"
-        className="absolute top-[9%] right-[9%] w-6 h-6 pixel-art opacity-90 drop-shadow-[0_0_10px_rgba(255,227,128,0.55)]"
+        className={`absolute pixel-art opacity-95 drop-shadow-[0_0_12px_rgba(255,227,128,0.65)] ${
+          isBuddyMode
+            ? 'top-[9%] left-1/2 -translate-x-1/2 w-7 h-7'
+            : 'top-[9%] right-[9%] w-6 h-6'
+        }`}
       >
         <rect x="5" y="0" width="2" height="2" fill="#FFE380" />
         <rect x="5" y="10" width="2" height="2" fill="#FFE380" />
@@ -203,7 +224,7 @@ export function LemurminScene({
         className={`relative w-full aspect-video rounded-2xl overflow-hidden bg-[#000000] border transition-all duration-300 ${userStageBorderClass}`}
       >
         {/* Layer 1: Dynamic Sky Backdrop Overlay */}
-        <DynamicSkyOverlay skyMode={effectiveSky} />
+        <DynamicSkyOverlay skyMode={effectiveSky} isBuddyMode={isBuddyMode} />
 
         {!isBuddyMode ? (
           /* SOLO MODE: User centered */
@@ -225,7 +246,7 @@ export function LemurminScene({
               type="button"
               onClick={onTapUser}
               aria-label={tr('Deinen Lemurmin antippen', 'Tap your Lemurmin')}
-              className="relative block w-full h-full cursor-pointer focus:outline-none border-r border-white/[0.08]"
+              className="relative block w-full h-full cursor-pointer focus:outline-none"
             >
               <LemurminSprite
                 snapshot={userSnapshot}
@@ -243,6 +264,18 @@ export function LemurminScene({
             >
               <LemurminSprite snapshot={buddySnapshot} flipped compact />
             </button>
+
+            {/* Soft center sky seam blend so the two halves read as one shared arena */}
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-1/2 -translate-x-1/2 w-10 z-[9]"
+              style={{
+                background:
+                  'linear-gradient(90deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.42) 50%, rgba(0,0,0,0) 100%)',
+                maskImage: 'linear-gradient(180deg, #000 0%, #000 72%, transparent 96%)',
+                WebkitMaskImage: 'linear-gradient(180deg, #000 0%, #000 72%, transparent 96%)',
+              }}
+            />
           </div>
         )}
       </div>

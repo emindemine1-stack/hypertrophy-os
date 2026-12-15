@@ -15,11 +15,11 @@ interface AccessoryPlacement {
 }
 
 const ACCESSORY_PLACEMENT: Record<Exclude<LemurminAccessory, 'none'>, AccessoryPlacement> = {
-  shades: { dx: 0, dy: -2.0, widthScale: 1.16 },
-  headband: { dx: 0.7, dy: -6.2, widthScale: 1.24 },
-  beanie: { dx: 0, dy: -13.8, widthScale: 1.12 },
-  headphones: { dx: 0, dy: -11.5, widthScale: 1.56 },
-  crown: { dx: 0, dy: -13.6, widthScale: 0.86 },
+  shades: { dx: 0, dy: -2.6, widthScale: 1.14 },
+  headband: { dx: 0.5, dy: -10.6, widthScale: 1.06 },
+  beanie: { dx: 0, dy: -20.5, widthScale: 0.94 },
+  headphones: { dx: 0, dy: -16.8, widthScale: 1.44 },
+  crown: { dx: 0, dy: -19.2, widthScale: 0.78 },
 }
 
 export function LemurminAccessoryIcon({
@@ -106,29 +106,29 @@ export function LemurminAccessoryIcon({
   if (accessory === 'beanie') {
     return (
       <svg
-        viewBox="0 0 20 13"
+        viewBox="0 0 20 12"
         shapeRendering="crispEdges"
         aria-hidden="true"
         className={`pixel-art ${className}`}
       >
-        {/* Top crown of beanie */}
-        <rect x="7" y="0" width="6" height="1" fill="#2A2A2A" />
-        <rect x="5" y="1" width="10" height="2" fill="#222222" />
-        <rect x="3" y="3" width="14" height="5" fill="#181818" />
+        {/* Top crown of blue ribbed beanie */}
+        <rect x="7" y="0" width="6" height="1" fill="#3B82F6" />
+        <rect x="5" y="1" width="10" height="2" fill="#2563EB" />
+        <rect x="3" y="3" width="14" height="5" fill="#1D4ED8" />
         {/* Ribbing highlights */}
-        <rect x="5" y="3" width="1" height="5" fill="#323232" />
-        <rect x="8" y="2" width="1" height="6" fill="#323232" />
-        <rect x="11" y="2" width="1" height="6" fill="#323232" />
-        <rect x="14" y="3" width="1" height="5" fill="#323232" />
-        {/* Crimson folded cuff */}
-        <rect x="1" y="8" width="18" height="4" fill="#8C141A" />
-        <rect x="2" y="8" width="16" height="1" fill="#D71921" />
-        <rect x="2" y="11" width="16" height="1" fill="#590B0F" />
+        <rect x="5" y="3" width="1" height="5" fill="#3B82F6" />
+        <rect x="8" y="2" width="1" height="6" fill="#60A5FA" />
+        <rect x="11" y="2" width="1" height="6" fill="#60A5FA" />
+        <rect x="14" y="3" width="1" height="5" fill="#3B82F6" />
+        {/* Folded deep-blue cuff */}
+        <rect x="1" y="8" width="18" height="3" fill="#1E3A8A" />
+        <rect x="2" y="8" width="16" height="1" fill="#60A5FA" />
+        <rect x="2" y="11" width="16" height="1" fill="#172554" />
         {/* Cuff ribs */}
-        <rect x="4" y="9" width="1" height="2" fill="#B9151C" />
-        <rect x="8" y="9" width="1" height="2" fill="#B9151C" />
-        <rect x="12" y="9" width="1" height="2" fill="#B9151C" />
-        <rect x="16" y="9" width="1" height="2" fill="#B9151C" />
+        <rect x="4" y="9" width="1" height="2" fill="#2563EB" />
+        <rect x="8" y="9" width="1" height="2" fill="#2563EB" />
+        <rect x="12" y="9" width="1" height="2" fill="#2563EB" />
+        <rect x="16" y="9" width="1" height="2" fill="#2563EB" />
       </svg>
     )
   }
@@ -136,28 +136,28 @@ export function LemurminAccessoryIcon({
   if (accessory === 'headphones') {
     return (
       <svg
-        viewBox="0 0 28 18"
+        viewBox="0 0 28 13"
         shapeRendering="crispEdges"
         aria-hidden="true"
         className={`pixel-art ${className}`}
       >
-        {/* Over-head matte arch */}
-        <rect x="8" y="0" width="12" height="2" fill="#E5E5E5" />
-        <rect x="9" y="0" width="10" height="1" fill="#FFFFFF" />
-        <rect x="5" y="2" width="4" height="2" fill="#CCCCCC" />
-        <rect x="19" y="2" width="4" height="2" fill="#CCCCCC" />
-        <rect x="3" y="4" width="2" height="4" fill="#9E9E9E" />
-        <rect x="23" y="4" width="2" height="4" fill="#9E9E9E" />
-        {/* Left ear cup */}
-        <rect x="0" y="8" width="4" height="8" fill="#1C1C1C" />
-        <rect x="1" y="9" width="2" height="6" fill="#D4D4D4" />
-        <rect x="1" y="11" width="1" height="2" fill="#D71921" />
-        <rect x="4" y="9" width="2" height="6" fill="#2E2E2E" />
-        {/* Right ear cup */}
-        <rect x="24" y="8" width="4" height="8" fill="#1C1C1C" />
-        <rect x="25" y="9" width="2" height="6" fill="#D4D4D4" />
-        <rect x="26" y="11" width="1" height="2" fill="#D71921" />
-        <rect x="22" y="9" width="2" height="6" fill="#2E2E2E" />
+        {/* Low-profile matte grey/white headband arching across top of skull */}
+        <rect x="7" y="0" width="14" height="2" fill="#E5E5E5" />
+        <rect x="8" y="0" width="12" height="1" fill="#FFFFFF" />
+        <rect x="4" y="1" width="4" height="2" fill="#CCCCCC" />
+        <rect x="20" y="1" width="4" height="2" fill="#CCCCCC" />
+        <rect x="2" y="3" width="2" height="2" fill="#9E9E9E" />
+        <rect x="24" y="3" width="2" height="2" fill="#9E9E9E" />
+        {/* Left ear cup aligned right on the Lemur's upper ear */}
+        <rect x="0" y="5" width="4" height="7" fill="#1C1C1C" />
+        <rect x="1" y="6" width="2" height="5" fill="#D4D4D4" />
+        <rect x="1" y="8" width="1" height="2" fill="#FFFFFF" />
+        <rect x="4" y="6" width="2" height="5" fill="#2E2E2E" />
+        {/* Right ear cup aligned right on the Lemur's upper ear */}
+        <rect x="24" y="5" width="4" height="7" fill="#1C1C1C" />
+        <rect x="25" y="6" width="2" height="5" fill="#D4D4D4" />
+        <rect x="26" y="8" width="1" height="2" fill="#FFFFFF" />
+        <rect x="22" y="6" width="2" height="5" fill="#2E2E2E" />
       </svg>
     )
   }
