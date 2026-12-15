@@ -2,15 +2,24 @@
 // HYPERTROPHY OS — 1v1 Buddy Pairing & Mock Preview Modal
 // ============================================================================
 
-import { Check, Copy, Link2, ShieldCheck, Unlink, Users, X } from 'lucide-react'
+import { Check, Copy, Link2, ShieldCheck, Unlink, Users, X, Zap } from 'lucide-react'
 import { useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
-import type { BuddyPairConfig, LemurminLiveSnapshot, MockBuddyPreset } from '../types/lemurmin'
+import type { BuddyPairConfig, GymPact, LemurminLiveSnapshot, MockBuddyPreset } from '../types/lemurmin'
 import {
   buildMockBuddySnapshot,
   getBuddySyncAdapter,
   writeBuddyConfig,
 } from '../utils/buddySync'
+import {
+  createGymPact,
+  evaluateGymPactState,
+  getLocalDateKey,
+  readMockBuddyTrainedToday,
+  readMockGymPact,
+  writeMockBuddyTrainedToday,
+  writeMockGymPact,
+} from '../utils/gymPactStore'
 import { playDeleteOrError, playSetComplete, playUiTick } from '../utils/soundEngine'
 
 interface BuddyPairingModalProps {
@@ -18,6 +27,7 @@ interface BuddyPairingModalProps {
   fallbackDisplayName: string
   mySnapshot: LemurminLiveSnapshot
   onUpdateConfig: (next: BuddyPairConfig) => void
+  onMockPactChange?: () => void
   onNotify: (msg: string) => void
   onClose: () => void
 }
@@ -27,6 +37,7 @@ export function BuddyPairingModal({
   fallbackDisplayName,
   mySnapshot,
   onUpdateConfig,
+  onMockPactChange,
   onNotify,
   onClose,
 }: BuddyPairingModalProps) {
@@ -354,31 +365,130 @@ export function BuddyPairingModal({
               </button>
             </div>
 
-            {config.mockEnabled && (
-              <div className="grid grid-cols-2 gap-1.5 pt-1 animate-pop">
-                {(
-                  [
-                    { id: 'pump', label: tr('Frischer Pump', 'Fresh Pump') },
-                    { id: 'crunchtime', label: tr('Crunchtime Sturm', 'Crunchtime Storm') },
-                    { id: 'no_legs', label: tr('No Legs Debuff', 'No Legs Debuff') },
-                    { id: 'streak', label: tr('Protein Streak', 'Protein Streak') },
-                  ] as const
-                ).map((p) => (
-                  <button
-                    key={p.id}
-                    type="button"
-                    onClick={() => handleSelectMockPreset(p.id)}
-                    className={`touch-btn h-8 px-2.5 rounded-full font-tech text-[10px] font-bold border ${
-                      config.mockPreset === p.id
-                        ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
-                        : 'bg-[#141414] border-white/[0.12] text-[#A3A3A3]'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-            )}
+            {config.mockEnabled && (() => {
+              const todayKey = getLocalDateKey()
+              const mockPact = readMockGymPact(todayKey)
+              const mockBuddySnap = buildMockBuddySnapshot(config.mockPreset)
+              const mockBuddyTrained =
+                readMockBuddyTrainedToday(todayKey) ?? mockBuddySnap.trainedToday
+
+              const handleSimulateIncoming = () => {
+                playUiTick()
+                const incoming = createGymPact({
+                  dateKey: todayKey,
+                  initiatorSlot: 'b',
+                  initiatorName: mockBuddySnap.displayName,
+                  initiatorTrainedToday: mockBuddyTrained,
+                })
+                writeMockGymPact(incoming)
+                onMockPactChange?.()
+                onNotify(tr('Eingehendes „Gym?“ simuliert', 'Simulated incoming "Gym?"'))
+              }
+
+              const handleMockAccept = () => {
+                playSetComplete()
+                const current = readMockGymPact(todayKey)
+                const base: GymPact = current
+                  ? { ...current, status: 'accepted', updatedAt: new Date().toISOString() }
+                  : {
+                      ...createGymPact({
+                        dateKey: todayKey,
+                        initiatorSlot: 'a',
+                        initiatorName: mySnapshot.displayName,
+                        initiatorTrainedToday: mySnapshot.trainedToday,
+                      }),
+                      status: 'accepted',
+                    }
+                const step1 = evaluateGymPactState(base, 'a', mySnapshot.trainedToday, todayKey)
+                const step2 = evaluateGymPactState(step1.pact, 'b', mockBuddyTrained, todayKey)
+                writeMockGymPact(step2.pact)
+                onMockPactChange?.()
+                onNotify(tr('Mock-Buddy hat angenommen', 'Mock Buddy accepted request'))
+              }
+
+              const handleMockToggleWorkout = () => {
+                const nextTrained = !mockBuddyTrained
+                playSetComplete()
+                writeMockBuddyTrainedToday(todayKey, nextTrained)
+                const current = readMockGymPact(todayKey)
+                if (current) {
+                  const step1 = evaluateGymPactState(current, 'a', mySnapshot.trainedToday, todayKey)
+                  const step2 = evaluateGymPactState(step1.pact, 'b', nextTrained, todayKey)
+                  writeMockGymPact(step2.pact)
+                }
+                onMockPactChange?.()
+                onNotify(
+                  nextTrained
+                    ? tr('Mock-Buddy: Workout heute geloggt ✓', 'Mock Buddy: Logged workout today ✓')
+                    : tr('Mock-Buddy: Workout heute entfernt', 'Mock Buddy: Cleared workout today')
+                )
+              }
+
+              return (
+                <div className="space-y-3 pt-1 animate-pop">
+                  <div className="grid grid-cols-2 gap-1.5">
+                    {(
+                      [
+                        { id: 'pump', label: tr('Frischer Pump', 'Fresh Pump') },
+                        { id: 'crunchtime', label: tr('Crunchtime Sturm', 'Crunchtime Storm') },
+                        { id: 'no_legs', label: tr('No Legs Debuff', 'No Legs Debuff') },
+                        { id: 'streak', label: tr('Protein Streak', 'Protein Streak') },
+                      ] as const
+                    ).map((p) => (
+                      <button
+                        key={p.id}
+                        type="button"
+                        onClick={() => handleSelectMockPreset(p.id)}
+                        className={`touch-btn h-8 px-2.5 rounded-full font-tech text-[10px] font-bold border ${
+                          config.mockPreset === p.id
+                            ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
+                            : 'bg-[#141414] border-white/[0.12] text-[#A3A3A3]'
+                        }`}
+                      >
+                        {p.label}
+                      </button>
+                    ))}
+                  </div>
+
+                  {/* Mock Buddy Gym Pact Quick-Test Controls */}
+                  <div className="pt-2.5 border-t border-white/[0.08] space-y-1.5">
+                    <div className="font-tech text-[10px] uppercase tracking-[0.12em] text-[#7D7D7D] flex items-center gap-1">
+                      <Zap className="w-3 h-3" />
+                      <span>{tr('Gym-Pact Test-Steuerung', 'Gym Pact test controls')}</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleSimulateIncoming}
+                      className="touch-btn w-full h-8 px-3 rounded-full bg-[#141414] border border-white/[0.12] hover:border-white/[0.28] font-tech text-[10px] font-semibold text-[#E5E5E5] text-left flex items-center justify-between"
+                    >
+                      <span>{tr('Eingehendes „Gym?“ simulieren', 'Simulate incoming "Gym?"')}</span>
+                      <span className="text-[#7D7D7D]">→</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={mockPact?.status === 'completed'}
+                      onClick={handleMockAccept}
+                      className="touch-btn w-full h-8 px-3 rounded-full bg-[#141414] border border-white/[0.12] hover:border-white/[0.28] disabled:opacity-40 font-tech text-[10px] font-semibold text-[#E5E5E5] text-left flex items-center justify-between"
+                    >
+                      <span>{tr('Mock-Buddy: Anfrage annehmen', 'Mock Buddy: Accept request')}</span>
+                      <span className="text-[#7D7D7D]">✓</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleMockToggleWorkout}
+                      className={`touch-btn w-full h-8 px-3 rounded-full border font-tech text-[10px] font-semibold text-left flex items-center justify-between ${
+                        mockBuddyTrained
+                          ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
+                          : 'bg-[#141414] border-white/[0.12] text-[#E5E5E5] hover:border-white/[0.28]'
+                      }`}
+                    >
+                      <span>{tr('Mock-Buddy: Workout heute loggen', 'Mock Buddy: Log workout today')}</span>
+                      <span>{mockBuddyTrained ? '✓' : '○'}</span>
+                    </button>
+                  </div>
+                </div>
+              )
+            })()}
           </section>
         </div>
       </div>

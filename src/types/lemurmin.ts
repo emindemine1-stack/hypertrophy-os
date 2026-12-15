@@ -18,6 +18,21 @@ export type LemurminAccessory =
   | 'headphones'
   | 'crown'
 
+export type GymPactStatus = 'pending' | 'accepted' | 'declined' | 'completed'
+
+export interface GymPact {
+  id: string
+  dateKey: string // local 'YYYY-MM-DD'
+  initiatorSlot: BuddySlot
+  initiatorName: string
+  status: GymPactStatus
+  slotATrained: boolean
+  slotBTrained: boolean
+  bonusPoints: number // default 10
+  createdAt: string // ISO
+  updatedAt: string // ISO
+}
+
 export interface LemurminLiveSnapshot {
   displayName: string
   level: AvatarPhysiqueLevel
@@ -29,6 +44,8 @@ export interface LemurminLiveSnapshot {
   debuffs: DebuffType[]
   accessory: LemurminAccessory
   statusTag: string
+  /** True ONLY when at least 1 workout is logged for today's local dateKey */
+  trainedToday: boolean
   activeToday: boolean
   updatedAt: string // ISO
 }
@@ -75,6 +92,27 @@ export interface BuddySyncAdapter {
   pushSnapshot(pairCode: string, slot: BuddySlot, mySnapshot: LemurminLiveSnapshot): Promise<void>
   fetchBuddySnapshot(pairCode: string, slot: BuddySlot): Promise<LemurminLiveSnapshot | null>
   unlinkPair(pairCode: string, slot: BuddySlot): Promise<void>
+  sendGymRequest(
+    pairCode: string,
+    slot: BuddySlot,
+    initiatorName: string,
+    trainedToday: boolean,
+    dateKey: string
+  ): Promise<GymPact>
+  respondGymRequest(
+    pairCode: string,
+    slot: BuddySlot,
+    accept: boolean,
+    trainedToday: boolean,
+    dateKey: string
+  ): Promise<GymPact | null>
+  cancelGymRequest(pairCode: string): Promise<void>
+  syncGymPactState(
+    pairCode: string,
+    slot: BuddySlot,
+    trainedToday: boolean,
+    dateKey: string
+  ): Promise<GymPact | null>
 }
 
 export interface FriendEntry {

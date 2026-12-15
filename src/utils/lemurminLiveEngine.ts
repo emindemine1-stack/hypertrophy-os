@@ -147,6 +147,7 @@ export function computeLemurminState(inputs: LemurminLiveInputs): LemurminLiveSn
     debuffs,
     accessory: normalizeLemurminAccessory(accessory),
     statusTag,
+    trainedToday,
     activeToday: trainedToday,
     updatedAt: nowIso,
   }

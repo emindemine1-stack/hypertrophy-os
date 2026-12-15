@@ -126,6 +126,7 @@ function buildDemoFriendSnapshot(friendCode: string): LemurminLiveSnapshot {
     debuffs: [],
     accessory: accessories[hash % accessories.length],
     statusTag: activeToday ? 'Trained today' : '3d Protein Streak',
+    trainedToday: activeToday,
     activeToday,
     updatedAt: new Date(Date.now() - ((hash % 18) + 2) * 60000).toISOString(),
   }

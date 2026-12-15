@@ -12,6 +12,7 @@ import {
   Utensils,
   Volume2,
   VolumeX,
+  Zap,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLanguage } from '../i18n/LanguageContext'
@@ -22,7 +23,13 @@ import {
   type AvatarState,
 } from '../types/avatar'
 import type { Exercise, WorkoutLog } from '../types/hypertrophy'
-import type { BuddyPairConfig, FriendsState, LemurminAccessory } from '../types/lemurmin'
+import type {
+  BuddyPairConfig,
+  BuddySlot,
+  FriendsState,
+  GymPact,
+  LemurminAccessory,
+} from '../types/lemurmin'
 import type { FoodLogEntry } from '../types/nutrition'
 import type { NutritionContextFlags, PersonalNutritionGoal } from '../types/personal'
 import {
@@ -34,6 +41,7 @@ import {
 import {
   buildMockBuddySnapshot,
   getBuddySyncAdapter,
+  mockAdapter,
   readBuddyConfig,
   writeBuddyConfig,
 } from '../utils/buddySync'
@@ -43,6 +51,12 @@ import {
   readFriendsState,
   writeFriendsState,
 } from '../utils/friendsSync'
+import {
+  getLocalDateKey,
+  GYM_PACT_MAX_WEEKLY_BONUS,
+  readCompletedGymPactDates,
+  recordCompletedGymPactDate,
+} from '../utils/gymPactStore'
 import {
   getCachedLemurClips,
   playCustomLemurVoice,
@@ -56,6 +70,8 @@ import {
   writeStoredAccessory,
 } from '../utils/lemurminLiveEngine'
 import {
+  playDeleteOrError,
+  playSetComplete,
   playTapFriendly,
   playTapIrritated,
   playTapPissed,
@@ -235,6 +251,12 @@ export function AvatarView({
   const [styleTrayOpen, setStyleTrayOpen] = useState(false)
   const [buddyConfig, setBuddyConfig] = useState<BuddyPairConfig>(() => readBuddyConfig())
   const [friendsState, setFriendsState] = useState<FriendsState>(() => readFriendsState())
+  const [completedPactDates, setCompletedPactDates] = useState<string[]>(() =>
+    readCompletedGymPactDates()
+  )
+  const [gymPact, setGymPact] = useState<GymPact | null>(null)
+  const [pactBusy, setPactBusy] = useState(false)
+  const [mockPactTick, setMockPactTick] = useState(0)
   const [inspectedTarget, setInspectedTarget] = useState<'user' | 'buddy' | null>(null)
   const [customVoiceCount, setCustomVoiceCount] = useState(() => getCachedLemurClips().length)
   const [sharing, setSharing] = useState(false)
@@ -249,6 +271,7 @@ export function AvatarView({
   const bubbleTimerRef = useRef<number | null>(null)
   const heartTimerRef = useRef<number | null>(null)
   const inactivityTimerRef = useRef<number | null>(null)
+  const mockAcceptTimerRef = useRef<number | null>(null)
   const burstSeqRef = useRef(0)
   const prevLevelRef = useRef<AvatarPhysiqueLevel>(avatar.physiqueLevel)
 
@@ -272,6 +295,7 @@ export function AvatarView({
       if (bubbleTimerRef.current) window.clearTimeout(bubbleTimerRef.current)
       if (heartTimerRef.current) window.clearTimeout(heartTimerRef.current)
       if (inactivityTimerRef.current) window.clearTimeout(inactivityTimerRef.current)
+      if (mockAcceptTimerRef.current) window.clearTimeout(mockAcceptTimerRef.current)
     }
   }, [])
 
@@ -342,6 +366,7 @@ export function AvatarView({
       dailyKcalTarget,
       nutritionGoal,
       contextFlags,
+      completedGymPactDates: completedPactDates,
       now,
     })
   }, [
@@ -352,6 +377,7 @@ export function AvatarView({
     dailyKcalTarget,
     nutritionGoal,
     contextFlags,
+    completedPactDates,
     nowMs,
   ])
 
@@ -359,6 +385,7 @@ export function AvatarView({
   const levelTitle = getAvatarLevelTitle(avatar.physiqueLevel, lang)
   const filledSegments = Math.min(20, Math.floor(metrics.totalScore / 5))
   const calRange = getFoodHitCalorieRange(nutritionGoal)
+  const todayDateKey = getLocalDateKey(new Date(nowMs))
 
   const effectiveDisplayName = buddyConfig.customDisplayName.trim() || displayName?.trim() || tr('Du', 'You')
 
@@ -399,6 +426,7 @@ export function AvatarView({
   )
 
   const rawBuddySnapshot = useMemo(() => {
+    void mockPactTick
     if (friendsState.selectedStageFriendCode) {
       const match = friendsState.friends.find(
         (f) => f.friendCode === friendsState.selectedStageFriendCode
@@ -412,7 +440,14 @@ export function AvatarView({
       return buddyConfig.cachedBuddySnapshot
     }
     return null
-  }, [friendsState.selectedStageFriendCode, friendsState.friends, buddyConfig, nowMs, accessory])
+  }, [
+    friendsState.selectedStageFriendCode,
+    friendsState.friends,
+    buddyConfig,
+    nowMs,
+    accessory,
+    mockPactTick,
+  ])
 
   const handleSelectAccessory = (next: LemurminAccessory) => {
     playUiTick()
@@ -425,6 +460,150 @@ export function AvatarView({
     friendsState.friends.length > 0 ||
     rawBuddySnapshot !== null ||
     Boolean(buddyConfig.pairCode && buddyConfig.slot)
+
+  // Determine active 1v1 Gym Pact adapter & slot
+  const useRemotePact =
+    !buddyConfig.mockEnabled &&
+    !friendsState.selectedStageFriendCode &&
+    Boolean(buddyConfig.pairCode && buddyConfig.slot)
+  const activePactPairCode = useRemotePact
+    ? buddyConfig.pairCode!
+    : friendsState.selectedStageFriendCode || 'MOCK'
+  const myPactSlot: BuddySlot = useRemotePact && buddyConfig.slot ? buddyConfig.slot : 'a'
+
+  const applyPactUpdate = (nextPact: GymPact | null) => {
+    setGymPact(nextPact)
+    if (nextPact?.status === 'completed') {
+      setCompletedPactDates((prev) => {
+        if (prev.includes(nextPact.dateKey)) return prev
+        playWorkoutFinish()
+        onNotify(
+          tr(
+            `Duo Gym erledigt! +${nextPact.bonusPoints} Pkt Wochen-Bonus`,
+            `Duo Gym Done! +${nextPact.bonusPoints} pts weekly bonus`
+          )
+        )
+        return recordCompletedGymPactDate(nextPact.dateKey)
+      })
+    }
+  }
+
+  const hasBuddyInScene = buddySnapshot !== null
+
+  // Auto-sync Gym Pact state on mount, workout changes, and Mock Buddy test actions
+  useEffect(() => {
+    if (!hasBuddyInScene) return
+    let active = true
+    const adapter = useRemotePact ? getBuddySyncAdapter() : mockAdapter
+    void adapter
+      .syncGymPactState(activePactPairCode, myPactSlot, userSnapshot.trainedToday, todayDateKey)
+      .then((pact) => {
+        if (!active) return
+        applyPactUpdate(pact)
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    hasBuddyInScene,
+    useRemotePact,
+    activePactPairCode,
+    myPactSlot,
+    userSnapshot.trainedToday,
+    todayDateKey,
+    mockPactTick,
+  ])
+
+  const handleSendGymRequest = async () => {
+    if (pactBusy || !buddySnapshot) return
+    playUiTick()
+    setPactBusy(true)
+    try {
+      const adapter = useRemotePact ? getBuddySyncAdapter() : mockAdapter
+      const pact = await adapter.sendGymRequest(
+        activePactPairCode,
+        myPactSlot,
+        userSnapshot.displayName,
+        userSnapshot.trainedToday,
+        todayDateKey
+      )
+      applyPactUpdate(pact)
+      onNotify(
+        tr(`„Gym?“ an ${buddySnapshot.displayName} gesendet`, `"Gym?" sent to ${buddySnapshot.displayName}`)
+      )
+
+      // In Mock Buddy mode, auto-accept after ~2.5s so the user sees the live transition smoothly
+      if (buddyConfig.mockEnabled) {
+        if (mockAcceptTimerRef.current) window.clearTimeout(mockAcceptTimerRef.current)
+        mockAcceptTimerRef.current = window.setTimeout(() => {
+          void mockAdapter
+            .respondGymRequest(
+              activePactPairCode,
+              'b',
+              true,
+              buddySnapshot.trainedToday,
+              todayDateKey
+            )
+            .then((acceptedPact) => {
+              if (!acceptedPact) return
+              playSetComplete()
+              applyPactUpdate(acceptedPact)
+            })
+        }, 2500)
+      }
+    } catch {
+      playDeleteOrError()
+      onNotify(tr('Konnte „Gym?“ nicht senden.', 'Could not send "Gym?" request.'))
+    } finally {
+      setPactBusy(false)
+    }
+  }
+
+  const handleRespondGymRequest = async (accept: boolean) => {
+    if (pactBusy) return
+    setPactBusy(true)
+    try {
+      const adapter = useRemotePact ? getBuddySyncAdapter() : mockAdapter
+      const next = await adapter.respondGymRequest(
+        activePactPairCode,
+        myPactSlot,
+        accept,
+        userSnapshot.trainedToday,
+        todayDateKey
+      )
+      if (accept) {
+        playSetComplete()
+        onNotify(tr('Duo Gym Pact angenommen!', 'Duo Gym Pact accepted!'))
+      } else {
+        playUiTick()
+        onNotify(tr('Anfrage abgelehnt', 'Request declined'))
+      }
+      applyPactUpdate(next)
+    } catch {
+      playDeleteOrError()
+    } finally {
+      setPactBusy(false)
+    }
+  }
+
+  const handleCancelGymRequest = async () => {
+    if (pactBusy) return
+    if (mockAcceptTimerRef.current) {
+      window.clearTimeout(mockAcceptTimerRef.current)
+      mockAcceptTimerRef.current = null
+    }
+    playUiTick()
+    setPactBusy(true)
+    try {
+      const adapter = useRemotePact ? getBuddySyncAdapter() : mockAdapter
+      await adapter.cancelGymRequest(activePactPairCode)
+      setGymPact(null)
+    } finally {
+      setPactBusy(false)
+    }
+  }
 
   const handleSetShowBuddy = (show: boolean) => {
     playUiTick()
@@ -1272,6 +1451,12 @@ export function AvatarView({
                     setInspectedTarget((prev) => (prev === 'buddy' ? null : 'buddy'))
                   }}
                   onSelectInspect={setInspectedTarget}
+                  gymPact={gymPact}
+                  mySlot={myPactSlot}
+                  pactBusy={pactBusy}
+                  onSendGymRequest={() => void handleSendGymRequest()}
+                  onRespondGymRequest={(accept) => void handleRespondGymRequest(accept)}
+                  onCancelGymRequest={() => void handleCancelGymRequest()}
                   nowMs={nowMs}
                 />
               )
@@ -1552,6 +1737,18 @@ export function AvatarView({
 
           <p className="text-xs text-[#9E9E9E] leading-relaxed">{projectionText}</p>
 
+          {metrics.duoBonusPts > 0 && (
+            <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-[#141414] border border-white/[0.14] font-tech text-[11px]">
+              <span className="inline-flex items-center gap-1.5 text-[#FFFFFF] font-semibold">
+                <Zap className="w-3.5 h-3.5 text-[#FACC15] fill-current shrink-0" />
+                <span>{tr('Duo Gym Bonus', 'Duo Gym Bonus')}</span>
+              </span>
+              <span className="text-[#CCCCCC] font-bold">
+                +{metrics.duoBonusPts} / +{GYM_PACT_MAX_WEEKLY_BONUS} {tr('Pkt', 'pts')}
+              </span>
+            </div>
+          )}
+
           {/* Two Side-by-Side Read-Only Sync Tiles (No inline steppers) */}
           <div className="grid grid-cols-2 gap-2.5 pt-1">
             {/* Tile 1: VOLUME SYNC */}
@@ -1731,6 +1928,7 @@ export function AvatarView({
             setBuddyConfig(next)
             setInspectedTarget(null)
           }}
+          onMockPactChange={() => setMockPactTick((n) => n + 1)}
           onNotify={onNotify}
           onClose={() => setBuddyModalOpen(false)}
         />

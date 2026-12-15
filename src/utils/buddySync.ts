@@ -8,10 +8,21 @@
 import type {
   BuddyPairConfig,
   BuddySyncAdapter,
+  GymPact,
   LemurminAccessory,
   LemurminLiveSnapshot,
   MockBuddyPreset,
 } from '../types/lemurmin'
+import {
+  createGymPact,
+  evaluateGymPactState,
+  getLocalDateKey,
+  isPactActiveForDate,
+  normalizeGymPact,
+  readMockBuddyTrainedToday,
+  readMockGymPact,
+  writeMockGymPact,
+} from './gymPactStore'
 import { normalizeLemurminAccessory, readStoredAccessory } from './lemurminLiveEngine'
 
 const BUDDY_CONFIG_KEY = 'hypertrophy_os_buddy_pair_v1'
@@ -30,8 +41,11 @@ export function normalizeBuddySnapshot(
   snap: LemurminLiveSnapshot | null | undefined
 ): LemurminLiveSnapshot | null {
   if (!snap) return null
+  const trainedToday =
+    typeof snap.trainedToday === 'boolean' ? snap.trainedToday : Boolean(snap.activeToday)
   return {
     ...snap,
+    trainedToday,
     accessory: normalizeLemurminAccessory(snap.accessory),
   }
 }
@@ -71,9 +85,13 @@ export function buildMockBuddySnapshot(
 ): LemurminLiveSnapshot {
   const updatedAt = new Date(nowMs - 12 * 60 * 1000).toISOString()
   const buddyAccessory: LemurminAccessory = userAccessory === 'shades' ? 'headband' : 'shades'
+  const dateKey = getLocalDateKey(new Date(nowMs))
+  const trainedOverride = readMockBuddyTrainedToday(dateKey)
+
+  let snap: LemurminLiveSnapshot
   switch (preset) {
     case 'crunchtime':
-      return {
+      snap = {
         displayName: 'Alex',
         level: 4,
         weeklyScore: 35,
@@ -84,11 +102,13 @@ export function buildMockBuddySnapshot(
         debuffs: [],
         accessory: buddyAccessory,
         statusTag: 'Needs 50 pts to hold',
+        trainedToday: false,
         activeToday: false,
         updatedAt,
       }
+      break
     case 'no_legs':
-      return {
+      snap = {
         displayName: 'Alex',
         level: 5,
         weeklyScore: 68,
@@ -99,11 +119,13 @@ export function buildMockBuddySnapshot(
         debuffs: ['no_legs_10d'],
         accessory: buddyAccessory,
         statusTag: 'Debuff: No Legs (10d)',
+        trainedToday: false,
         activeToday: false,
         updatedAt,
       }
+      break
     case 'streak':
-      return {
+      snap = {
         displayName: 'Alex',
         level: 6,
         weeklyScore: 84,
@@ -114,12 +136,14 @@ export function buildMockBuddySnapshot(
         debuffs: [],
         accessory: buddyAccessory,
         statusTag: '5d Protein Streak',
-        activeToday: true,
+        trainedToday: false,
+        activeToday: false,
         updatedAt,
       }
+      break
     case 'pump':
     default:
-      return {
+      snap = {
         displayName: 'Alex',
         level: 5,
         weeklyScore: 82,
@@ -130,17 +154,32 @@ export function buildMockBuddySnapshot(
         debuffs: [],
         accessory: buddyAccessory,
         statusTag: 'Trained today',
+        trainedToday: true,
         activeToday: true,
         updatedAt,
       }
+      break
   }
+
+  if (trainedOverride !== null) {
+    return {
+      ...snap,
+      trainedToday: trainedOverride,
+      activeToday: trainedOverride,
+      props: trainedOverride
+        ? Array.from(new Set([...snap.props, 'sweat']))
+        : snap.props.filter((p) => p !== 'sweat'),
+      statusTag: trainedOverride ? 'Trained today' : snap.statusTag === 'Trained today' ? 'Solid' : snap.statusTag,
+    }
+  }
+  return snap
 }
 
 // ============================================================================
 // Local Mock Adapter (default when no Supabase env vars are configured)
 // ============================================================================
 
-const mockAdapter: BuddySyncAdapter = {
+export const mockAdapter: BuddySyncAdapter = {
   mode: 'mock',
   async createPair() {
     return { pairCode: generatePairCode(), slot: 'a' }
@@ -162,7 +201,52 @@ const mockAdapter: BuddySyncAdapter = {
     return buildMockBuddySnapshot(cfg.mockPreset, Date.now(), readStoredAccessory())
   },
   async unlinkPair() {
-    // Local mock mode
+    writeMockGymPact(null)
+  },
+  async sendGymRequest(_pairCode, slot, initiatorName, trainedToday, dateKey) {
+    const pact = createGymPact({
+      dateKey,
+      initiatorSlot: slot,
+      initiatorName,
+      initiatorTrainedToday: trainedToday,
+    })
+    writeMockGymPact(pact)
+    return pact
+  },
+  async respondGymRequest(_pairCode, slot, accept, trainedToday, dateKey) {
+    const current = readMockGymPact(dateKey)
+    if (!current) return null
+    if (!accept) {
+      writeMockGymPact(null)
+      return null
+    }
+    const accepted: GymPact = {
+      ...current,
+      status: 'accepted',
+      updatedAt: new Date().toISOString(),
+    }
+    const evaluated = evaluateGymPactState(accepted, slot, trainedToday, dateKey)
+    writeMockGymPact(evaluated.pact)
+    return evaluated.pact
+  },
+  async cancelGymRequest() {
+    writeMockGymPact(null)
+  },
+  async syncGymPactState(_pairCode, slot, trainedToday, dateKey) {
+    const current = readMockGymPact(dateKey)
+    if (!isPactActiveForDate(current, dateKey)) {
+      if (current) writeMockGymPact(null)
+      return null
+    }
+    const cfg = readBuddyConfig()
+    const mockBuddy = buildMockBuddySnapshot(cfg.mockPreset, Date.now(), readStoredAccessory())
+    const buddySlot = slot === 'a' ? 'b' : 'a'
+    const step1 = evaluateGymPactState(current, slot, trainedToday, dateKey)
+    const step2 = evaluateGymPactState(step1.pact, buddySlot, mockBuddy.trainedToday, dateKey)
+    if (step1.changed || step2.changed) {
+      writeMockGymPact(step2.pact)
+    }
+    return step2.pact
   },
 }
 
@@ -271,9 +355,121 @@ function createSupabaseAdapter(url: string, anonKey: string): BuddySyncAdapter {
         headers: { ...headers, Prefer: 'return=minimal' },
         body: JSON.stringify({
           [field]: null,
+          active_pact: null,
           updated_at: new Date().toISOString(),
         }),
       }).catch(() => undefined)
+    },
+
+    async sendGymRequest(pairCode, slot, initiatorName, trainedToday, dateKey) {
+      const pact = createGymPact({
+        dateKey,
+        initiatorSlot: slot,
+        initiatorName,
+        initiatorTrainedToday: trainedToday,
+      })
+      const res = await fetch(
+        `${url}/rest/v1/buddy_pairs?pair_code=eq.${encodeURIComponent(pairCode)}`,
+        {
+          method: 'PATCH',
+          headers: { ...headers, Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            active_pact: pact,
+            updated_at: new Date().toISOString(),
+          }),
+        }
+      )
+      if (!res.ok) throw new Error(`Supabase sendGymRequest failed (${res.status})`)
+      return pact
+    },
+
+    async respondGymRequest(pairCode, slot, accept, trainedToday, dateKey) {
+      const getRes = await fetch(
+        `${url}/rest/v1/buddy_pairs?pair_code=eq.${encodeURIComponent(pairCode)}&select=active_pact`,
+        { headers }
+      )
+      if (!getRes.ok) throw new Error(`Supabase respondGymRequest fetch failed (${getRes.status})`)
+      const rows = (await getRes.json()) as Array<{ active_pact?: unknown }>
+      const current = normalizeGymPact(rows[0]?.active_pact)
+      if (!isPactActiveForDate(current, dateKey)) return null
+
+      let nextPact: GymPact | null = null
+      if (accept) {
+        const accepted: GymPact = {
+          ...current,
+          status: 'accepted',
+          updatedAt: new Date().toISOString(),
+        }
+        nextPact = evaluateGymPactState(accepted, slot, trainedToday, dateKey).pact
+      }
+
+      const patchRes = await fetch(
+        `${url}/rest/v1/buddy_pairs?pair_code=eq.${encodeURIComponent(pairCode)}`,
+        {
+          method: 'PATCH',
+          headers: { ...headers, Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            active_pact: nextPact,
+            updated_at: new Date().toISOString(),
+          }),
+        }
+      )
+      if (!patchRes.ok) throw new Error(`Supabase respondGymRequest patch failed (${patchRes.status})`)
+      return nextPact
+    },
+
+    async cancelGymRequest(pairCode) {
+      await fetch(`${url}/rest/v1/buddy_pairs?pair_code=eq.${encodeURIComponent(pairCode)}`, {
+        method: 'PATCH',
+        headers: { ...headers, Prefer: 'return=minimal' },
+        body: JSON.stringify({
+          active_pact: null,
+          updated_at: new Date().toISOString(),
+        }),
+      }).catch(() => undefined)
+    },
+
+    async syncGymPactState(pairCode, slot, trainedToday, dateKey) {
+      const getRes = await fetch(
+        `${url}/rest/v1/buddy_pairs?pair_code=eq.${encodeURIComponent(pairCode)}&select=active_pact,slot_a_snapshot,slot_b_snapshot`,
+        { headers }
+      )
+      if (!getRes.ok) return null
+      const rows = (await getRes.json()) as Array<{
+        active_pact?: unknown
+        slot_a_snapshot?: LemurminLiveSnapshot | null
+        slot_b_snapshot?: LemurminLiveSnapshot | null
+      }>
+      const row = rows[0]
+      if (!row) return null
+      const current = normalizeGymPact(row.active_pact)
+      if (!isPactActiveForDate(current, dateKey)) {
+        return null
+      }
+
+      const buddySnap = normalizeBuddySnapshot(
+        slot === 'a' ? row.slot_b_snapshot : row.slot_a_snapshot
+      )
+      const buddySlot = slot === 'a' ? 'b' : 'a'
+      const step1 = evaluateGymPactState(current, slot, trainedToday, dateKey)
+      // Also incorporate buddy's snapshot trainedToday if same date
+      const buddySameDayTrained =
+        buddySnap && buddySnap.trainedToday && buddySnap.updatedAt.slice(0, 10) === dateKey
+      const step2 = buddySameDayTrained
+        ? evaluateGymPactState(step1.pact, buddySlot, true, dateKey)
+        : step1
+
+      if (step1.changed || step2.changed) {
+        await fetch(`${url}/rest/v1/buddy_pairs?pair_code=eq.${encodeURIComponent(pairCode)}`, {
+          method: 'PATCH',
+          headers: { ...headers, Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            active_pact: step2.pact,
+            updated_at: new Date().toISOString(),
+          }),
+        }).catch(() => undefined)
+      }
+      return step2.pact
     },
   }
 }

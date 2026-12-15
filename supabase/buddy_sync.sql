@@ -8,9 +8,13 @@ create table if not exists public.buddy_pairs (
   pair_code text primary key,
   slot_a_snapshot jsonb,
   slot_b_snapshot jsonb,
+  active_pact jsonb,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
 );
+
+-- Non-breaking migration for existing deployments
+alter table public.buddy_pairs add column if not exists active_pact jsonb;
 
 create index if not exists idx_buddy_pairs_updated_at
   on public.buddy_pairs (updated_at desc);

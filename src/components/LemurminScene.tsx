@@ -4,9 +4,9 @@
 // compact monochrome status pills, and tap inspection popover.
 // ============================================================================
 
-import { X } from 'lucide-react'
+import { Check, X, Zap } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
-import type { LemurminLiveSnapshot, SkyMode } from '../types/lemurmin'
+import type { BuddySlot, GymPact, LemurminLiveSnapshot, SkyMode } from '../types/lemurmin'
 import { formatRelativeSyncAge } from '../utils/lemurminLiveEngine'
 import { playUiTick } from '../utils/soundEngine'
 import { LemurminSprite } from './LemurminSprite'
@@ -22,6 +22,12 @@ interface LemurminSceneProps {
   onTapUser: () => void
   onTapBuddy: () => void
   onSelectInspect: (target: 'user' | 'buddy' | null) => void
+  gymPact?: GymPact | null
+  mySlot?: BuddySlot
+  pactBusy?: boolean
+  onSendGymRequest?: () => void
+  onRespondGymRequest?: (accept: boolean) => void
+  onCancelGymRequest?: () => void
   nowMs: number
 }
 
@@ -161,6 +167,12 @@ export function LemurminScene({
   onTapUser,
   onTapBuddy,
   onSelectInspect,
+  gymPact = null,
+  mySlot = 'a',
+  pactBusy = false,
+  onSendGymRequest,
+  onRespondGymRequest,
+  onCancelGymRequest,
   nowMs,
 }: LemurminSceneProps) {
   const { tr } = useLanguage()
@@ -276,6 +288,38 @@ export function LemurminScene({
                 WebkitMaskImage: 'linear-gradient(180deg, #000 0%, #000 72%, transparent 96%)',
               }}
             />
+
+            {/* Subtle 1v1 Pixel Scene Tie-In for Active Gym Pact */}
+            {gymPact && gymPact.status === 'pending' && (
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none absolute top-[3%] z-20 lemur-pixel-float ${
+                  gymPact.initiatorSlot === mySlot ? 'left-[10%]' : 'right-[10%]'
+                }`}
+              >
+                <div className="px-2 py-0.5 rounded-md bg-[#0B0B0B]/95 border border-[#FFFFFF] font-tech text-[9px] font-bold tracking-wider text-[#FFFFFF] shadow-[0_2px_8px_rgba(0,0,0,0.9)]">
+                  GYM?
+                </div>
+              </div>
+            )}
+
+            {gymPact && (gymPact.status === 'accepted' || gymPact.status === 'completed') && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute top-[3%] left-1/2 -translate-x-1/2 z-20"
+              >
+                <div
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-tech text-[9px] font-bold shadow-[0_2px_10px_rgba(0,0,0,0.9)] ${
+                    gymPact.status === 'completed'
+                      ? 'bg-[#0B0B0B]/95 border-[#FACC15] text-[#FACC15]'
+                      : 'bg-[#0B0B0B]/90 border-white/[0.32] text-[#FFFFFF]'
+                  }`}
+                >
+                  <Zap className="w-2.5 h-2.5 fill-current" />
+                  <span>{gymPact.status === 'completed' ? `+${gymPact.bonusPoints}` : 'DUO'}</span>
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -306,7 +350,7 @@ export function LemurminScene({
                   <div className="flex items-center gap-1.5 min-w-0">
                     <span
                       className={`w-2 h-2 rounded-full shrink-0 ${
-                        snap.activeToday ? 'bg-emerald-400' : 'bg-white/25'
+                        snap.trainedToday ? 'bg-emerald-400' : 'bg-white/25'
                       }`}
                     />
                     <span className="text-xs font-bold text-[#FFFFFF] truncate">
@@ -326,6 +370,149 @@ export function LemurminScene({
           })}
         </div>
       )}
+
+      {/* Compact 1v1 "Gym?" Duo Pact Bar (1v1 Mode Only — completely hidden in Solo) */}
+      {isBuddyMode && onSendGymRequest && (() => {
+        const myTrained = gymPact ? (mySlot === 'a' ? gymPact.slotATrained : gymPact.slotBTrained) : false
+        const buddyTrained = gymPact ? (mySlot === 'a' ? gymPact.slotBTrained : gymPact.slotATrained) : false
+
+        if (!gymPact) {
+          // State 1: Idle
+          return (
+            <button
+              id="gym-pact-send-btn"
+              type="button"
+              disabled={pactBusy}
+              onClick={onSendGymRequest}
+              className="touch-btn w-full h-9 px-3 rounded-2xl bg-[#101010] border border-white/[0.12] hover:border-white/[0.28] disabled:opacity-50 font-tech text-[11px] font-semibold text-[#E5E5E5] flex items-center justify-center gap-1.5 transition-colors"
+            >
+              <Zap className="w-3.5 h-3.5 text-[#FFFFFF] shrink-0" />
+              <span className="truncate">
+                {tr('Gym? · +10 Pkt Duo-Bonus', 'Gym? · +10 pts duo bonus')}
+              </span>
+            </button>
+          )
+        }
+
+        if (gymPact.status === 'pending' && gymPact.initiatorSlot === mySlot) {
+          // State 2: Pending (sent by you)
+          return (
+            <div
+              id="gym-pact-sent-bar"
+              className="rounded-2xl bg-[#101010] border border-white/[0.14] px-3 py-2 flex items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-1.5 min-w-0 font-tech text-[11px] text-[#CCCCCC]">
+                <Zap className="w-3.5 h-3.5 text-[#FFFFFF] shrink-0" />
+                <span className="truncate">
+                  {tr(
+                    `Gym? an ${buddySnapshot.displayName} gesendet · Warte…`,
+                    `Gym? sent to ${buddySnapshot.displayName} · Waiting…`
+                  )}
+                </span>
+              </div>
+              {onCancelGymRequest && (
+                <button
+                  type="button"
+                  disabled={pactBusy}
+                  onClick={onCancelGymRequest}
+                  className="touch-btn font-tech text-[10px] text-[#8E8E8E] hover:text-[#FFFFFF] shrink-0 px-1.5 py-0.5"
+                >
+                  {tr('Abbrechen', 'Cancel')}
+                </button>
+              )}
+            </div>
+          )
+        }
+
+        if (gymPact.status === 'pending') {
+          // State 3: Pending (received from Buddy)
+          return (
+            <div
+              id="gym-pact-received-bar"
+              className="rounded-2xl bg-[#141414] border border-[#FFFFFF] px-3 py-2 flex items-center justify-between gap-2 animate-pop"
+            >
+              <div className="flex items-center gap-1.5 min-w-0 font-tech text-[11px] font-bold text-[#FFFFFF]">
+                <Zap className="w-3.5 h-3.5 text-[#FACC15] shrink-0 fill-current" />
+                <span className="truncate">
+                  {buddySnapshot.displayName}: &quot;Gym?&quot; (+{gymPact.bonusPoints}{' '}
+                  {tr('Pkt', 'pts')})
+                </span>
+              </div>
+              {onRespondGymRequest && (
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    disabled={pactBusy}
+                    onClick={() => onRespondGymRequest(true)}
+                    className="touch-btn h-7 px-2.5 rounded-full bg-[#FFFFFF] text-[#000000] font-tech text-[10px] font-bold disabled:opacity-50"
+                  >
+                    {tr('Annehmen', 'Accept')}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={pactBusy}
+                    onClick={() => onRespondGymRequest(false)}
+                    aria-label={tr('Ablehnen', 'Pass')}
+                    className="touch-btn w-7 h-7 rounded-full bg-[#1C1C1C] border border-white/[0.16] text-[#9E9E9E] hover:text-[#FFFFFF] flex items-center justify-center disabled:opacity-50"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              )}
+            </div>
+          )
+        }
+
+        if (gymPact.status === 'accepted') {
+          // State 4: Accepted (in progress today)
+          return (
+            <div
+              id="gym-pact-accepted-bar"
+              className="rounded-2xl bg-[#121212] border border-white/[0.2] px-3 py-2 flex items-center justify-between gap-2"
+            >
+              <div className="flex items-center gap-1.5 min-w-0 font-tech text-[10px] font-bold text-[#FFFFFF]">
+                <Zap className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {tr('Duo Gym Pact', 'Duo Gym Pact')} · +{gymPact.bonusPoints}{' '}
+                  {tr('Pkt', 'pts')}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 font-tech text-[10px] shrink-0">
+                <span className={myTrained ? 'text-[#FFFFFF] font-bold' : 'text-[#7D7D7D]'}>
+                  {tr('Du', 'You')} {myTrained ? '✓' : '○'}
+                </span>
+                <span className="text-white/20">·</span>
+                <span
+                  className={`max-w-[82px] truncate ${
+                    buddyTrained ? 'text-[#FFFFFF] font-bold' : 'text-[#7D7D7D]'
+                  }`}
+                >
+                  {buddySnapshot.displayName} {buddyTrained ? '✓' : '○'}
+                </span>
+              </div>
+            </div>
+          )
+        }
+
+        // State 5: Completed today
+        return (
+          <div
+            id="gym-pact-completed-bar"
+            className="rounded-2xl bg-[#151515] border border-[#FACC15]/55 px-3 py-2 flex items-center justify-between gap-2"
+          >
+            <div className="flex items-center gap-1.5 min-w-0 font-tech text-[11px] font-bold text-[#FFFFFF]">
+              <Check className="w-3.5 h-3.5 text-[#FACC15] shrink-0" strokeWidth={2.8} />
+              <span className="truncate">
+                {tr('Duo Gym erledigt', 'Duo Gym Done')} · +{gymPact.bonusPoints}{' '}
+                {tr('Pkt', 'pts')} ✓
+              </span>
+            </div>
+            <span className="font-tech text-[10px] text-[#FACC15] font-bold shrink-0">
+              {tr('Aktiv', 'Synced')}
+            </span>
+          </div>
+        )
+      })()}
 
       {/* Inline Tap Inspection Popover (Buffs, Debuffs, Mood Reason & Sync Age) */}
       {inspectedSnapshot && (

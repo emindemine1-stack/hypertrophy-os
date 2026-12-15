@@ -2,6 +2,11 @@ import type { AvatarPhysiqueLevel, AvatarState, AvatarWeekHistoryEntry } from '.
 import type { WorkoutLog } from '../types/hypertrophy'
 import type { FoodLogEntry } from '../types/nutrition'
 import type { NutritionContextFlags, PersonalNutritionGoal } from '../types/personal'
+import {
+  computeWeeklyDuoBonusPts,
+  countCompletedPactsInWeek,
+  readCompletedGymPactDates,
+} from './gymPactStore'
 
 // ============================================================================
 // HYPERTROPHY OS — Read-Only Avatar Auto-Sync & Week Rollover Engine
@@ -85,7 +90,9 @@ export interface WeeklyAvatarMetrics {
   gymScore: number // 0–60
   foodDaysHit: number
   foodScore: number // 0–40
-  totalScore: number // 0–100
+  duoPactsCompleted: number
+  duoBonusPts: number // 0, 10, or 20
+  totalScore: number // 0–100 (clamped)
   recoveryActive: boolean
   projectedOutcome: 'level_up' | 'hold' | 'decay' | 'protected'
   projectedLevel: AvatarPhysiqueLevel
@@ -93,7 +100,7 @@ export interface WeeklyAvatarMetrics {
 
 /**
  * Pure read-only computation of Gym Score (max 60), Food Score (max 40),
- * and Total Score (0–100) for the Mon–Sun week starting at `weekMonday`.
+ * Duo Gym Bonus (max 20), and Total Score (clamped 0–100) for Mon–Sun.
  *
  * Food Hit is goal-aware:
  * >= 1 meal logged, >= 90% daily protein target, AND calories in mode range
@@ -108,6 +115,7 @@ export function computeWeekMetrics(params: {
   dailyKcalTarget?: number
   nutritionGoal?: PersonalNutritionGoal
   contextFlags?: NutritionContextFlags | null
+  completedGymPactDates?: string[]
   now?: Date
 }): WeeklyAvatarMetrics {
   const {
@@ -119,6 +127,7 @@ export function computeWeekMetrics(params: {
     dailyKcalTarget = 0,
     nutritionGoal = 'maintenance',
     contextFlags,
+    completedGymPactDates,
     now = new Date(),
   } = params
 
@@ -183,7 +192,12 @@ export function computeWeekMetrics(params: {
   const safeFoodGoal = Math.max(1, Math.min(7, avatar.weeklyFoodGoal))
   const foodScore = Math.round((Math.min(foodDaysHit, safeFoodGoal) / safeFoodGoal) * 40)
 
-  const totalScore = Math.min(100, gymScore + foodScore)
+  // 3) Duo Gym Pact Bonus (+10 per completed same-day pact, capped at +20/ISO week)
+  const pactDates = completedGymPactDates ?? readCompletedGymPactDates()
+  const duoPactsCompleted = countCompletedPactsInWeek(pactDates, weekMonday)
+  const duoBonusPts = computeWeeklyDuoBonusPts(pactDates, weekMonday)
+
+  const totalScore = Math.min(100, gymScore + foodScore + duoBonusPts)
   const recoveryActive = isAvatarRecoveryModeActive(contextFlags)
 
   let projectedOutcome: WeeklyAvatarMetrics['projectedOutcome']
@@ -209,6 +223,8 @@ export function computeWeekMetrics(params: {
     gymScore,
     foodDaysHit,
     foodScore,
+    duoPactsCompleted,
+    duoBonusPts,
     totalScore,
     recoveryActive,
     projectedOutcome,
