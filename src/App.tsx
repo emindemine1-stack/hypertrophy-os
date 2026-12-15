@@ -1,5 +1,5 @@
-import { Award, BarChart3, Dumbbell, User, Utensils } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { Award, BarChart3, Dumbbell, User, Utensils, X, Zap } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AiTrainingCoachModal } from './components/AiTrainingCoachModal'
 import { AppWalkthroughModal } from './components/AppWalkthroughModal'
 import { AvatarView } from './components/AvatarView'
@@ -41,6 +41,7 @@ import type {
   TemplateExercise,
   WorkoutTemplate,
 } from './types/hypertrophy'
+import type { BuddySlot, GymPact } from './types/lemurmin'
 import type {
   ExpenditureGoal,
   FoodItem,
@@ -59,6 +60,8 @@ import { buildAiCoachSummary } from './utils/aiSummaryExport'
 import type { GeneratedWorkoutPlan } from './utils/aiTrainingCoach'
 import { playDigitalBlip, unlockAudio, vibrateDevice } from './utils/audioFeedback'
 import { createInitialAvatarState, evaluateAvatarWeekRollover } from './utils/avatarEngine'
+import { getBuddySyncAdapter, mockAdapter, readBuddyConfig } from './utils/buddySync'
+import { getLocalDateKey, recordCompletedGymPactDate } from './utils/gymPactStore'
 import {
   playDeleteOrError,
   playNavTick,
@@ -1480,6 +1483,92 @@ export function App() {
     })
   }, [])
 
+  // --- Global In-App "Gym?" Challenge Notification Polling ---
+  const [incomingChallenge, setIncomingChallenge] = useState<{
+    pact: GymPact
+    pairCode: string
+    slot: BuddySlot
+    isMock: boolean
+  } | null>(null)
+  const [dismissedChallengeId, setDismissedChallengeId] = useState<string | null>(null)
+  const notifiedChallengeIdsRef = useRef<Set<string>>(new Set())
+
+  const trainedTodayGlobal = useMemo(() => {
+    const todayKey = getLocalDateKey()
+    const checkLog = (w: { started_at: number; finished_at?: number | null; exercises: Array<{ sets: Array<{ set_type: string; completed: boolean }> }> }) => {
+      const ts = w.finished_at ?? w.started_at
+      if (getLocalDateKey(new Date(ts)) !== todayKey) return false
+      return Boolean(w.finished_at) || w.exercises.some((ex) => ex.sets.some((s) => s.set_type === 'working' && s.completed))
+    }
+    if (store.active_workout && checkLog(store.active_workout)) return true
+    return store.workout_history.some(checkLog)
+  }, [store.active_workout, store.workout_history])
+
+  useEffect(() => {
+    if (!hydrated || !store.onboarding_completed) return
+    let active = true
+
+    const pollIncomingChallenge = async () => {
+      const cfg = readBuddyConfig()
+      const isMock = cfg.mockEnabled
+      const hasRemote = !isMock && Boolean(cfg.pairCode && cfg.slot)
+      if (!isMock && !hasRemote) {
+        if (active) setIncomingChallenge(null)
+        return
+      }
+      const pairCode = isMock ? 'MOCK' : cfg.pairCode!
+      const slot: BuddySlot = isMock ? 'a' : cfg.slot!
+      const adapter = isMock ? mockAdapter : getBuddySyncAdapter()
+      const todayKey = getLocalDateKey()
+      try {
+        const pact = await adapter.syncGymPactState(pairCode, slot, trainedTodayGlobal, todayKey)
+        if (!active) return
+        if (pact && pact.status === 'pending' && pact.initiatorSlot !== slot) {
+          setIncomingChallenge({ pact, pairCode, slot, isMock })
+          if (!notifiedChallengeIdsRef.current.has(pact.id)) {
+            notifiedChallengeIdsRef.current.add(pact.id)
+            playSetComplete()
+          }
+        } else {
+          setIncomingChallenge(null)
+        }
+      } catch {
+        // ignore transient network errors
+      }
+    }
+
+    void pollIncomingChallenge()
+    const interval = window.setInterval(() => void pollIncomingChallenge(), 25000)
+    const onVis = () => {
+      if (document.visibilityState === 'visible') void pollIncomingChallenge()
+    }
+    document.addEventListener('visibilitychange', onVis)
+    return () => {
+      active = false
+      window.clearInterval(interval)
+      document.removeEventListener('visibilitychange', onVis)
+    }
+  }, [hydrated, store.onboarding_completed, trainedTodayGlobal])
+
+  const handleAcceptBannerChallenge = async () => {
+    if (!incomingChallenge) return
+    const { pairCode, slot, isMock } = incomingChallenge
+    const adapter = isMock ? mockAdapter : getBuddySyncAdapter()
+    const todayKey = getLocalDateKey()
+    try {
+      const next = await adapter.respondGymRequest(pairCode, slot, true, trainedTodayGlobal, todayKey)
+      playSetComplete()
+      if (next?.status === 'completed') {
+        recordCompletedGymPactDate(next.dateKey)
+      }
+      setIncomingChallenge(null)
+      setActiveTab('avatar')
+      showToast(tr('Duo Gym Pact angenommen! ⚡', 'Duo Gym Pact accepted! ⚡'))
+    } catch {
+      playDeleteOrError()
+    }
+  }
+
   // --- Hydration & Onboarding Gate ---
 
   if (!hydrated) {
@@ -1497,6 +1586,11 @@ export function App() {
     )
   }
 
+  const showChallengeBanner =
+    Boolean(incomingChallenge) &&
+    incomingChallenge?.pact.id !== dismissedChallengeId &&
+    activeTab !== 'avatar'
+
   return (
     <LanguageContext.Provider value={langContextValue}>
       {/* Solid top shield covering the iPhone notch / status bar area */}
@@ -1509,6 +1603,58 @@ export function App() {
         style={vp.isKeyboardOpen ? { paddingBottom: vp.keyboardHeight } : undefined}
       >
         <div className="w-full max-w-md min-h-screen bg-[#000000] relative sm:border-x sm:border-white/[0.1]">
+          {/* Global Floating In-App "Gym?" Challenge Banner */}
+          {showChallengeBanner && incomingChallenge && (
+            <div
+              style={{ top: 'calc(env(safe-area-inset-top, 0px) + 0.65rem)' }}
+              className="fixed inset-x-0 z-50 flex justify-center px-3 pointer-events-none"
+            >
+              <div className="pointer-events-auto w-full max-w-[410px] rounded-2xl bg-[#111111]/95 backdrop-blur-xl border border-[#FFFFFF] px-3 py-2.5 shadow-2xl flex items-center justify-between gap-2 animate-pop">
+                <button
+                  type="button"
+                  onClick={() => {
+                    playNavTick()
+                    setActiveTab('avatar')
+                  }}
+                  className="flex items-center gap-2 min-w-0 text-left flex-1"
+                >
+                  <span className="w-7 h-7 rounded-full bg-[#FACC15]/15 border border-[#FACC15]/50 flex items-center justify-center shrink-0">
+                    <Zap className="w-3.5 h-3.5 text-[#FACC15] fill-current" />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-tech text-[11px] font-bold text-[#FFFFFF] truncate">
+                      {incomingChallenge.pact.initiatorName}: &quot;Gym?&quot; (+
+                      {incomingChallenge.pact.bonusPoints} {tr('Pkt', 'pts')})
+                    </div>
+                    <div className="font-tech text-[9px] text-[#9E9E9E] truncate">
+                      {tr('Tippen für 1v1 Lemurmin', 'Tap to open 1v1 Lemurmin')}
+                    </div>
+                  </div>
+                </button>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => void handleAcceptBannerChallenge()}
+                    className="touch-btn h-7 px-2.5 rounded-full bg-[#FFFFFF] text-[#000000] font-tech text-[10px] font-bold"
+                  >
+                    {tr('Annehmen', 'Accept')}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={tr('Schließen', 'Close')}
+                    onClick={() => {
+                      playUiTick()
+                      setDismissedChallengeId(incomingChallenge.pact.id)
+                    }}
+                    className="touch-btn w-7 h-7 rounded-full bg-[#1C1C1C] border border-white/[0.16] text-[#9E9E9E] hover:text-[#FFFFFF] flex items-center justify-center"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+
           {/* Toast Feedback (always safely below the notch) */}
           {toast && (
             <div
@@ -1732,11 +1878,17 @@ export function App() {
                       }`}
                     >
                       <span
-                        className={`w-10 h-7 rounded-full flex items-center justify-center transition-colors ${
+                        className={`relative w-10 h-7 rounded-full flex items-center justify-center transition-colors ${
                           active ? 'bg-white/[0.14]' : 'bg-transparent'
                         }`}
                       >
                         <Icon className="w-[18px] h-[18px]" />
+                        {id === 'avatar' && incomingChallenge && (
+                          <span
+                            aria-hidden="true"
+                            className="absolute top-0.5 right-1.5 w-2 h-2 rounded-full bg-[#D71921] ring-2 ring-[#000000] n-pulse"
+                          />
+                        )}
                       </span>
                       <span className="text-[10px] font-medium truncate max-w-full">{label}</span>
                     </button>

@@ -85,7 +85,7 @@ export function AiTrainingCoachModal({
   const [messages, setMessages] = useState<UiCoachMessage[]>([])
   const [apiHistory, setApiHistory] = useState<CoachChatTurn[]>([])
   const [inputText, setInputText] = useState('')
-  const stt = useSpeechStt(lang, setInputText)
+  const stt = useSpeechStt(savedKey, setInputText)
   const [busy, setBusy] = useState(false)
   const [expandedPlanMsgId, setExpandedPlanMsgId] = useState<string | null>(null)
   const [importedMsgIds, setImportedMsgIds] = useState<Set<string>>(() => new Set())
@@ -756,7 +756,7 @@ export function AiTrainingCoachModal({
 
             {/* Composer */}
             <div className="shrink-0 bg-[#000000] border-t border-white/[0.08] px-3.5 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-1.5">
-              {(stt.listening || stt.errorCode) && (
+              {(stt.listening || stt.transcribing || stt.errorCode) && (
                 <div className="flex items-center justify-between gap-2 px-1">
                   {stt.listening ? (
                     <span className="font-tech text-[10px] text-[#D71921] flex items-center gap-1.5">
@@ -767,6 +767,11 @@ export function AiTrainingCoachModal({
                           'Listening… (tap mic again to stop)'
                         )}
                       </span>
+                    </span>
+                  ) : stt.transcribing ? (
+                    <span className="font-tech text-[10px] text-[#CCCCCC] flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#FFFFFF] n-pulse" />
+                      <span>{tr('Erkenne Sprache…', 'Transcribing…')}</span>
                     </span>
                   ) : (
                     <span className="font-tech text-[10px] text-[#D71921]">

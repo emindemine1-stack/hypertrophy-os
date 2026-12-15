@@ -104,7 +104,7 @@ export function AiFoodAssistantModal({
 
   // Composer state
   const [inputText, setInputText] = useState('')
-  const stt = useSpeechStt(lang, setInputText)
+  const stt = useSpeechStt(savedKey, setInputText)
   const [attachment, setAttachment] = useState<AiChatAttachment | null>(null)
   const [busy, setBusy] = useState(false)
   const [compressing, setCompressing] = useState(false)
@@ -1006,12 +1006,17 @@ export function AiFoodAssistantModal({
                 </div>
               )}
 
-              {(stt.listening || stt.errorCode) && (
+              {(stt.listening || stt.transcribing || stt.errorCode) && (
                 <div className="flex items-center justify-between gap-2 px-1">
                   {stt.listening ? (
                     <span className="font-tech text-[10px] text-[#D71921] flex items-center gap-1.5">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] n-pulse" />
                       <span>{tr('Sprich jetzt… (zum Stoppen erneut tippen)', 'Listening… (tap mic again to stop)')}</span>
+                    </span>
+                  ) : stt.transcribing ? (
+                    <span className="font-tech text-[10px] text-[#CCCCCC] flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#FFFFFF] n-pulse" />
+                      <span>{tr('Erkenne Sprache…', 'Transcribing…')}</span>
                     </span>
                   ) : (
                     <span className="font-tech text-[10px] text-[#D71921]">

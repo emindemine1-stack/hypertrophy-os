@@ -767,6 +767,9 @@ export const RU_DICT: Record<string, string> = {
   'Mock Buddy: Logged workout today ✓': 'Mock-Buddy: тренировка отмечена ✓',
   'Mock Buddy: Cleared workout today': 'Mock-Buddy: тренировка сброшена',
   pts: 'очк.',
+  'Transcribing…': 'Распознавание речи…',
+  'Tap to open 1v1 Lemurmin': 'Нажми, чтобы открыть 1v1 Lemurmin',
+  'Duo Gym Pact accepted! ⚡': 'Дуо-пакт принят! ⚡',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1532,6 +1535,9 @@ export const TR_DICT: Record<string, string> = {
   'Mock Buddy: Logged workout today ✓': 'Mock Buddy: antrenman eklendi ✓',
   'Mock Buddy: Cleared workout today': 'Mock Buddy: antrenman temizlendi',
   pts: 'puan',
+  'Transcribing…': 'Konuşma algılanıyor…',
+  'Tap to open 1v1 Lemurmin': '1v1 Lemurmin için dokun',
+  'Duo Gym Pact accepted! ⚡': 'Duo Salon Sözü kabul edildi! ⚡',
 }
 
 /**
