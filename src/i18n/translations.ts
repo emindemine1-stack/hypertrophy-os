@@ -1,3 +1,4 @@
+import { translateMicroText } from './microTexts'
 import type { AppLanguage, MuscleGroup } from '../types/hypertrophy'
 import { RU_DICT, TR_DICT, translateDynamicEn } from './ruTrDictionaries'
 
@@ -146,7 +147,7 @@ export function translateMicroLabel(key: string, deLabel: string, lang: AppLangu
 
 export function pickText(lang: AppLanguage, de: string, en: string): string {
   if (lang === 'de') return de
-  if (lang === 'ru') return RU_DICT[en] ?? translateDynamicEn('ru', en) ?? en
-  if (lang === 'tr') return TR_DICT[en] ?? translateDynamicEn('tr', en) ?? en
+  if (lang === 'ru') return RU_DICT[en] ?? translateDynamicEn('ru', en) ?? translateMicroText('ru', en) ?? en
+  if (lang === 'tr') return TR_DICT[en] ?? translateDynamicEn('tr', en) ?? translateMicroText('tr', en) ?? en
   return en
 }
