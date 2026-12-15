@@ -17,6 +17,12 @@ export type LemurminAccessory =
   | 'beanie'
   | 'headphones'
   | 'crown'
+  | 'cap'
+  | 'cowboy'
+  | 'wizard'
+  | 'halo'
+  | 'ninja'
+  | 'party'
 
 export type GymPactStatus = 'pending' | 'accepted' | 'declined' | 'completed'
 

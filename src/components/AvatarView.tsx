@@ -1789,6 +1789,12 @@ export function AvatarView({
                       beanie: tr('Beanie', 'Beanie'),
                       headphones: tr('Kopfhörer', 'Headphones'),
                       crown: locked ? 'Jamiro #1' : tr('Krone', 'Crown'),
+                      cap: tr('Cap', 'Cap'),
+                      cowboy: tr('Cowboy', 'Cowboy'),
+                      wizard: tr('Zauberer', 'Wizard'),
+                      halo: tr('Heiligenschein', 'Halo'),
+                      ninja: tr('Ninja', 'Ninja'),
+                      party: tr('Partyhut', 'Party hat'),
                     }
                     return (
                       <button

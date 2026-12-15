@@ -5,6 +5,12 @@
 // ============================================================================
 
 export const RU_DICT: Record<string, string> = {
+  'Cap': 'Кепка',
+  'Cowboy': 'Ковбой',
+  'Wizard': 'Волшебник',
+  'Halo': 'Нимб',
+  'Ninja': 'Ниндзя',
+  'Party hat': 'Колпак',
   'Weekly leaderboard': 'Недельный рейтинг',
   'Translating…': 'Перевод…',
   'LEVEL UP': 'НОВЫЙ УРОВЕНЬ',
@@ -837,6 +843,12 @@ export const RU_DICT: Record<string, string> = {
 }
 
 export const TR_DICT: Record<string, string> = {
+  'Cap': 'Şapka',
+  'Cowboy': 'Kovboy',
+  'Wizard': 'Büyücü',
+  'Halo': 'Hale',
+  'Ninja': 'Ninja',
+  'Party hat': 'Parti şapkası',
   'Weekly leaderboard': 'Haftalık sıralama',
   'Translating…': 'Çevriliyor…',
   'LEVEL UP': 'SEVİYE ATLADI',

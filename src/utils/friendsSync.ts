@@ -109,7 +109,7 @@ export function isFriendsCloudEnabled(): boolean {
 
 function buildDemoFriendSnapshot(friendCode: string): LemurminLiveSnapshot {
   const hash = Array.from(friendCode).reduce((acc, ch) => acc + ch.charCodeAt(0), 0)
-  const accessories: LemurminAccessory[] = ['shades', 'headband', 'beanie', 'headphones', 'crown']
+  const accessories: LemurminAccessory[] = ['shades', 'headband', 'beanie', 'headphones', 'crown', 'cap', 'cowboy', 'wizard', 'halo', 'ninja', 'party']
   const names = ['Alex', 'Milo', 'Lukas', 'Sami', 'Kaan']
   const levels = [2, 3, 4, 5, 6] as const
   const scores = [48, 65, 82, 91, 74]

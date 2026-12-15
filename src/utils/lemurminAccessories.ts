@@ -12,10 +12,20 @@ export const LEMURMIN_ACCESSORY_OPTIONS: readonly LemurminAccessory[] = [
   'beanie',
   'headphones',
   'crown',
+  'cap',
+  'cowboy',
+  'wizard',
+  'halo',
+  'ninja',
+  'party',
 ] as const
 
 export function isTallHeadAccessory(accessory: LemurminAccessory): boolean {
-  return accessory === 'beanie' || accessory === 'headphones' || accessory === 'crown'
+  return accessory === 'beanie' || accessory === 'headphones' || accessory === 'crown' ||
+    accessory === 'cowboy' ||
+    accessory === 'wizard' ||
+    accessory === 'party' ||
+    accessory === 'halo'
 }
 
 export interface AccessoryAnchor {
@@ -52,6 +62,12 @@ export const ACCESSORY_THEME_RGB: Record<LemurminAccessory, string | null> = {
   beanie: '59, 130, 246',
   headphones: '205, 210, 220',
   crown: '250, 204, 21',
+  cap: '239, 68, 68',
+  cowboy: '180, 120, 60',
+  wizard: '139, 92, 246',
+  halo: '253, 230, 138',
+  ninja: '100, 116, 139',
+  party: '236, 72, 153',
 }
 
 /**

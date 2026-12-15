@@ -28,6 +28,12 @@ const VALID_ACCESSORIES: readonly LemurminAccessory[] = [
   'beanie',
   'headphones',
   'crown',
+  'cap',
+  'cowboy',
+  'wizard',
+  'halo',
+  'ninja',
+  'party',
 ]
 
 export function normalizeLemurminAccessory(raw: unknown): LemurminAccessory {
