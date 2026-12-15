@@ -9,6 +9,7 @@ import { useLanguage } from '../i18n/LanguageContext'
 import type { BuddySlot, GymPact, LemurminLiveSnapshot, SkyMode } from '../types/lemurmin'
 import { formatRelativeSyncAge } from '../utils/lemurminLiveEngine'
 import { playUiTick } from '../utils/soundEngine'
+import { LemurminAnnoyanceOverlay } from './LemurminAnnoyanceOverlay'
 import { LemurminSprite } from './LemurminSprite'
 
 interface LemurminSceneProps {
@@ -29,6 +30,7 @@ interface LemurminSceneProps {
   onRespondGymRequest?: (accept: boolean) => void
   onCancelGymRequest?: () => void
   buddyBodyAnimClass?: string
+  buddyAnnoyanceLevel?: number
   buddyPokePop?: { id: number; text: string } | null
   pokeStats?: {
     myToday: number
@@ -184,6 +186,7 @@ export function LemurminScene({
   onRespondGymRequest,
   onCancelGymRequest,
   buddyBodyAnimClass = 'lemur-idle',
+  buddyAnnoyanceLevel = 0,
   buddyPokePop = null,
   pokeStats = null,
   nowMs,
@@ -292,12 +295,20 @@ export function LemurminScene({
                 flipped
                 compact
                 bodyAnimClass={buddyBodyAnimClass}
-              />
+              >
+                <LemurminAnnoyanceOverlay
+                  level={buddySnapshot.level}
+                  annoyanceLevel={buddyAnnoyanceLevel}
+                  compact
+                />
+              </LemurminSprite>
               {buddyPokePop && (
                 <span
                   key={buddyPokePop.id}
                   aria-hidden="true"
-                  className="pointer-events-none absolute top-[18%] right-[14%] z-30 px-2 py-0.5 rounded-full bg-[#0B0B0B]/95 border border-[#D71921] font-tech text-[10px] font-bold text-[#FFFFFF] shadow-lg animate-pop"
+                  className={`pointer-events-none absolute top-[14%] right-[8%] z-30 max-w-[84%] truncate px-2 py-0.5 rounded-full bg-[#0B0B0B]/95 border font-tech text-[10px] font-bold text-[#FFFFFF] shadow-lg animate-pop ${
+                    buddyAnnoyanceLevel >= 6 ? 'border-[#D71921]' : 'border-white/[0.25]'
+                  }`}
                 >
                   {buddyPokePop.text}
                 </span>

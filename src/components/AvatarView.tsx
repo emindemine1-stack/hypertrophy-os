@@ -265,6 +265,7 @@ export function AvatarView({
   const [pactBusy, setPactBusy] = useState(false)
   const [mockPactTick, setMockPactTick] = useState(0)
   const [pokeTick, setPokeTick] = useState(0)
+  const [buddyAnnoyanceLevel, setBuddyAnnoyanceLevel] = useState(0)
   const [buddyPokeAnim, setBuddyPokeAnim] = useState<'lemur-idle' | 'lemur-boop' | 'lemur-shake-mild' | 'lemur-shake-hard'>('lemur-idle')
   const [buddyPokePop, setBuddyPokePop] = useState<{ id: number; text: string } | null>(null)
   const [inspectedTarget, setInspectedTarget] = useState<'user' | 'buddy' | null>(null)
@@ -543,10 +544,36 @@ export function AvatarView({
     if (!rawBuddySnapshot) return
     const updated = incrementMyPoke(activePactPairCode, todayDateKey, currentWeekKey)
     setPokeTick((n) => n + 1)
-    buddyPokeStreakRef.current += 1
+    buddyPokeStreakRef.current = Math.min(9, buddyPokeStreakRef.current + 1)
     const streak = buddyPokeStreakRef.current
+    setBuddyAnnoyanceLevel(streak)
 
-    if (streak >= 7) {
+    const buddyQuotes =
+      lang === 'de'
+        ? [
+            `+1 (${updated.todayCount}×)`,
+            'Hehe, hör auf!',
+            'Hey, Finger weg!',
+            'Ey, es reicht!',
+            'Lass mich in Ruhe!',
+            'Alter, hör auf!!',
+            'GENUG!! 💢',
+            'GEH TRAINIEREN! 💢',
+            '*starrt böse* 💢',
+          ]
+        : [
+            `+1 (${updated.todayCount}×)`,
+            'Hehe, stop!',
+            'Hey, hands off!',
+            'Yo, enough!',
+            'Leave me alone!',
+            'Bro, stop!!',
+            'ENOUGH!! 💢',
+            'GO LIFT!! 💢',
+            '*angry glare* 💢',
+          ]
+
+    if (streak >= 6) {
       playTapPissed()
       setBuddyPokeAnim('lemur-shake-hard')
     } else if (streak >= 3) {
@@ -557,19 +584,20 @@ export function AvatarView({
       setBuddyPokeAnim('lemur-boop')
     }
 
-    const popLabel = streak >= 7 ? `💢 ${updated.todayCount}×` : `+1 (${updated.todayCount}×)`
+    const popLabel = buddyQuotes[Math.min(buddyQuotes.length - 1, streak - 1)]
     setBuddyPokePop({ id: Date.now() + streak, text: popLabel })
 
     if (buddyPokeAnimTimerRef.current) window.clearTimeout(buddyPokeAnimTimerRef.current)
     buddyPokeAnimTimerRef.current = window.setTimeout(() => {
       setBuddyPokeAnim('lemur-idle')
-    }, 360)
+    }, 380)
 
     if (buddyPokePopTimerRef.current) window.clearTimeout(buddyPokePopTimerRef.current)
     buddyPokePopTimerRef.current = window.setTimeout(() => {
       setBuddyPokePop(null)
+      setBuddyAnnoyanceLevel(0)
       buddyPokeStreakRef.current = 0
-    }, 1800)
+    }, 5000)
   }
 
   const buddySnapshot = buddyConfig.showBuddyInScene ? rawBuddySnapshot : null
@@ -1562,6 +1590,7 @@ export function AvatarView({
                   onRespondGymRequest={(accept) => void handleRespondGymRequest(accept)}
                   onCancelGymRequest={() => void handleCancelGymRequest()}
                   buddyBodyAnimClass={buddyPokeAnim}
+                  buddyAnnoyanceLevel={buddyAnnoyanceLevel}
                   buddyPokePop={buddyPokePop}
                   pokeStats={
                     buddySnapshot
