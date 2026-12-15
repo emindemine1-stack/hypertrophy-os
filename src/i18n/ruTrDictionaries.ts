@@ -737,14 +737,12 @@ export const RU_DICT: Record<string, string> = {
   'Remove friend': 'Удалить друга',
   'Status & level only · 0 body data': 'Только статус и уровень · 0 личных данных',
   'Mock / 1v1 code': 'Mock / 1v1 код',
-  'Disable auto-read': 'Выключить авто-озвучку',
-  'Enable auto-read': 'Включить авто-озвучку',
-  'Auto-read active': 'Авто-озвучка включена',
-  'Auto-read off': 'Авто-озвучка выключена',
-  'Stop reading': 'Остановить озвучку',
-  'Read aloud': 'Озвучить',
-  Listen: 'Слушать',
-  Stop: 'Стоп',
+  'Listening… (tap mic again to stop)': 'Слушаю… (нажми на микрофон, чтобы остановить)',
+  'Microphone permission denied.': 'Доступ к микрофону запрещён.',
+  'Voice input failed.': 'Ошибка голосового ввода.',
+  'Stop voice input': 'Остановить голосовой ввод',
+  'Dictate meal': 'Надиктовать приём пищи',
+  'Dictate question': 'Надиктовать вопрос',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1480,14 +1478,12 @@ export const TR_DICT: Record<string, string> = {
   'Remove friend': 'Arkadaşı sil',
   'Status & level only · 0 body data': 'Sadece durum & seviye · 0 vücut verisi',
   'Mock / 1v1 code': 'Mock / 1v1 kodu',
-  'Disable auto-read': 'Otomatik okumayı kapat',
-  'Enable auto-read': 'Otomatik okumayı aç',
-  'Auto-read active': 'Otomatik okuma açık',
-  'Auto-read off': 'Otomatik okuma kapalı',
-  'Stop reading': 'Okumayı durdur',
-  'Read aloud': 'Sesli oku',
-  Listen: 'Dinle',
-  Stop: 'Durdur',
+  'Listening… (tap mic again to stop)': 'Dinleniyor… (durdurmak için mikrofona tekrar dokun)',
+  'Microphone permission denied.': 'Mikrofon izni reddedildi.',
+  'Voice input failed.': 'Sesli giriş başarısız oldu.',
+  'Stop voice input': 'Sesli girişi durdur',
+  'Dictate meal': 'Öğünü dikte et',
+  'Dictate question': 'Soruyu dikte et',
 }
 
 /**

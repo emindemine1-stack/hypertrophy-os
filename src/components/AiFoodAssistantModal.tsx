@@ -5,14 +5,13 @@ import {
   Check,
   ExternalLink,
   KeyRound,
+  Mic,
+  MicOff,
   RotateCcw,
   ScanBarcode,
   ShieldCheck,
   Sparkles,
-  Square,
   Trash2,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
@@ -39,7 +38,7 @@ import {
   playSetComplete,
   playUiTick,
 } from '../utils/soundEngine'
-import { useSpeechTts } from '../utils/speechTts'
+import { useSpeechStt } from '../utils/speechStt'
 import { useVisualViewport } from '../utils/useVisualViewport'
 
 const CameraBarcodeScannerModal = lazy(() =>
@@ -90,7 +89,6 @@ export function AiFoodAssistantModal({
 }: AiFoodAssistantModalProps) {
   const { lang, tr } = useLanguage()
   const vp = useVisualViewport()
-  const tts = useSpeechTts(lang)
 
   // Personal Gemini API key (shared with PersonalTabView & BarcodeQuickEntryModal)
   const [savedKey, setSavedKey] = useState<string>(() => getGeminiApiKey())
@@ -105,6 +103,7 @@ export function AiFoodAssistantModal({
 
   // Composer state
   const [inputText, setInputText] = useState('')
+  const stt = useSpeechStt(lang, setInputText)
   const [attachment, setAttachment] = useState<AiChatAttachment | null>(null)
   const [busy, setBusy] = useState(false)
   const [compressing, setCompressing] = useState(false)
@@ -395,9 +394,6 @@ export function AiFoodAssistantModal({
           text: response.reply,
         },
       ])
-      if (tts.autoSpeak) {
-        tts.speak(replyId, response.reply)
-      }
 
       const now = Date.now().toString(36)
       setItems(
@@ -545,37 +541,6 @@ export function AiFoodAssistantModal({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
-            {tts.supported && (
-              <button
-                type="button"
-                aria-label={
-                  tts.autoSpeak
-                    ? tr('Auto-Vorlesen ausschalten', 'Disable auto-read')
-                    : tr('Auto-Vorlesen einschalten', 'Enable auto-read')
-                }
-                aria-pressed={tts.autoSpeak}
-                title={
-                  tts.autoSpeak
-                    ? tr('Auto-Vorlesen aktiv', 'Auto-read active')
-                    : tr('Auto-Vorlesen aus', 'Auto-read off')
-                }
-                onClick={() => {
-                  playUiTick()
-                  tts.setAutoSpeak(!tts.autoSpeak)
-                }}
-                className={`touch-btn w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
-                  tts.autoSpeak
-                    ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
-                    : 'bg-[#161616] border-white/[0.12] text-[#9E9E9E] hover:text-[#FFFFFF]'
-                }`}
-              >
-                {tts.autoSpeak ? (
-                  <Volume2 className="w-3.5 h-3.5" />
-                ) : (
-                  <VolumeX className="w-3.5 h-3.5" />
-                )}
-              </button>
-            )}
             {savedKey && (
               <button
                 type="button"
@@ -598,7 +563,7 @@ export function AiFoodAssistantModal({
                 type="button"
                 aria-label={tr('Chat zurücksetzen', 'Reset chat')}
                 onClick={() => {
-                  tts.stop()
+                  stt.stop()
                   handleResetChat()
                 }}
                 className="touch-btn w-8 h-8 rounded-full bg-[#161616] border border-white/[0.12] flex items-center justify-center text-[#9E9E9E] hover:text-[#FFFFFF]"
@@ -610,7 +575,7 @@ export function AiFoodAssistantModal({
               type="button"
               aria-label={tr('Schließen', 'Close')}
               onClick={() => {
-                tts.stop()
+                stt.stop()
                 playUiTick()
                 onClose()
               }}
@@ -799,39 +764,6 @@ export function AiFoodAssistantModal({
                           />
                         )}
                         <p className="whitespace-pre-wrap break-words">{msg.text}</p>
-                        {msg.role === 'model' && !msg.isError && tts.supported && (
-                          <div className="pt-0.5 flex justify-end">
-                            <button
-                              type="button"
-                              onClick={() => {
-                                playUiTick()
-                                tts.toggleSpeak(msg.id, msg.text)
-                              }}
-                              aria-label={
-                                tts.speakingId === msg.id
-                                  ? tr('Vorlesen stoppen', 'Stop reading')
-                                  : tr('Vorlesen', 'Read aloud')
-                              }
-                              className={`touch-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-tech text-[10px] transition-colors ${
-                                tts.speakingId === msg.id
-                                  ? 'bg-[#D71921] border-[#D71921] text-[#FFFFFF]'
-                                  : 'bg-[#0C0C0C] border-white/[0.12] text-[#9E9E9E] hover:text-[#FFFFFF]'
-                              }`}
-                            >
-                              {tts.speakingId === msg.id ? (
-                                <>
-                                  <Square className="w-2.5 h-2.5 fill-current" />
-                                  <span>{tr('Stopp', 'Stop')}</span>
-                                </>
-                              ) : (
-                                <>
-                                  <Volume2 className="w-3 h-3" />
-                                  <span>{tr('Vorlesen', 'Listen')}</span>
-                                </>
-                              )}
-                            </button>
-                          </div>
-                        )}
                       </div>
                     </div>
                   ))}
@@ -1051,6 +983,23 @@ export function AiFoodAssistantModal({
                 </div>
               )}
 
+              {(stt.listening || stt.errorCode) && (
+                <div className="flex items-center justify-between gap-2 px-1">
+                  {stt.listening ? (
+                    <span className="font-tech text-[10px] text-[#D71921] flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] n-pulse" />
+                      <span>{tr('Sprich jetzt… (zum Stoppen erneut tippen)', 'Listening… (tap mic again to stop)')}</span>
+                    </span>
+                  ) : (
+                    <span className="font-tech text-[10px] text-[#D71921]">
+                      {stt.errorCode === 'not-allowed'
+                        ? tr('Mikrofon-Zugriff nicht erlaubt.', 'Microphone permission denied.')
+                        : tr('Spracheingabe fehlgeschlagen.', 'Voice input failed.')}
+                    </span>
+                  )}
+                </div>
+              )}
+
               <div className="flex items-center gap-1.5">
                 <input
                   ref={fileInputRef}
@@ -1069,10 +1018,11 @@ export function AiFoodAssistantModal({
                   disabled={busy || barcodeBusy}
                   aria-label={tr('Barcode scannen', 'Scan barcode')}
                   onClick={() => {
+                    stt.stop()
                     playUiTick()
                     setCameraOpen(true)
                   }}
-                  className="touch-btn w-10 h-10 rounded-full border bg-[#161616] border-white/[0.14] text-[#CCCCCC] hover:text-[#FFFFFF] flex items-center justify-center shrink-0"
+                  className="touch-btn w-9 h-9 rounded-full border bg-[#161616] border-white/[0.14] text-[#CCCCCC] hover:text-[#FFFFFF] flex items-center justify-center shrink-0"
                 >
                   <ScanBarcode className="w-4 h-4" />
                 </button>
@@ -1082,10 +1032,11 @@ export function AiFoodAssistantModal({
                   disabled={busy || compressing}
                   aria-label={tr('Foto aufnehmen oder wählen', 'Take or pick photo')}
                   onClick={() => {
+                    stt.stop()
                     playUiTick()
                     fileInputRef.current?.click()
                   }}
-                  className={`touch-btn w-10 h-10 rounded-full border flex items-center justify-center shrink-0 ${
+                  className={`touch-btn w-9 h-9 rounded-full border flex items-center justify-center shrink-0 ${
                     attachment
                       ? 'bg-[#D71921]/20 border-[#D71921] text-[#FFFFFF]'
                       : 'bg-[#161616] border-white/[0.14] text-[#CCCCCC] hover:text-[#FFFFFF]'
@@ -1093,6 +1044,34 @@ export function AiFoodAssistantModal({
                 >
                   <Camera className="w-4 h-4" />
                 </button>
+                {stt.supported && (
+                  <button
+                    id="ai-assistant-mic-btn"
+                    type="button"
+                    disabled={busy || barcodeBusy}
+                    aria-pressed={stt.listening}
+                    aria-label={
+                      stt.listening
+                        ? tr('Spracheingabe stoppen', 'Stop voice input')
+                        : tr('Mahlzeit diktieren', 'Dictate meal')
+                    }
+                    onClick={() => {
+                      playUiTick()
+                      stt.toggle(inputText)
+                    }}
+                    className={`touch-btn w-9 h-9 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      stt.listening
+                        ? 'bg-[#D71921] border-[#D71921] text-[#FFFFFF]'
+                        : 'bg-[#161616] border-white/[0.14] text-[#CCCCCC] hover:text-[#FFFFFF]'
+                    }`}
+                  >
+                    {stt.listening ? (
+                      <MicOff className="w-4 h-4" />
+                    ) : (
+                      <Mic className="w-4 h-4" />
+                    )}
+                  </button>
+                )}
 
                 <input
                   ref={textInputRef}
@@ -1105,6 +1084,7 @@ export function AiFoodAssistantModal({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault()
+                      stt.stop()
                       void handleSend()
                     }
                   }}
@@ -1127,7 +1107,10 @@ export function AiFoodAssistantModal({
                   type="button"
                   disabled={busy || barcodeBusy || compressing || (!inputText.trim() && !attachment)}
                   aria-label={tr('Senden', 'Send')}
-                  onClick={() => void handleSend()}
+                  onClick={() => {
+                    stt.stop()
+                    void handleSend()
+                  }}
                   className="touch-btn w-10 h-10 rounded-full bg-[#D71921] disabled:bg-[#222222] disabled:text-[#555555] text-[#FFFFFF] flex items-center justify-center shrink-0"
                 >
                   <ArrowUp className="w-4 h-4" strokeWidth={2.5} />

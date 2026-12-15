@@ -10,15 +10,14 @@ import {
   FileText,
   KeyRound,
   MessageSquare,
+  Mic,
+  MicOff,
   Plus,
   RotateCcw,
   ShieldCheck,
   Sparkles,
-  Square,
   Trash2,
   Upload,
-  Volume2,
-  VolumeX,
   X,
 } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -47,7 +46,7 @@ import {
   playUiTick,
   playWorkoutFinish,
 } from '../utils/soundEngine'
-import { useSpeechTts } from '../utils/speechTts'
+import { useSpeechStt } from '../utils/speechStt'
 import { useVisualViewport } from '../utils/useVisualViewport'
 
 interface AiTrainingCoachModalProps {
@@ -76,7 +75,6 @@ export function AiTrainingCoachModal({
 }: AiTrainingCoachModalProps) {
   const { lang, tr } = useLanguage()
   const vp = useVisualViewport()
-  const tts = useSpeechTts(lang)
 
   const [mode, setMode] = useState<ModalMode>('chat')
   const [savedKey, setSavedKey] = useState<string>(() => getGeminiApiKey())
@@ -87,6 +85,7 @@ export function AiTrainingCoachModal({
   const [messages, setMessages] = useState<UiCoachMessage[]>([])
   const [apiHistory, setApiHistory] = useState<CoachChatTurn[]>([])
   const [inputText, setInputText] = useState('')
+  const stt = useSpeechStt(lang, setInputText)
   const [busy, setBusy] = useState(false)
   const [expandedPlanMsgId, setExpandedPlanMsgId] = useState<string | null>(null)
   const [importedMsgIds, setImportedMsgIds] = useState<Set<string>>(() => new Set())
@@ -205,9 +204,6 @@ export function AiTrainingCoachModal({
           plan: res.plan,
         },
       ])
-      if (tts.autoSpeak) {
-        tts.speak(modelMsgId, res.reply)
-      }
       setApiHistory((prev) => [
         ...prev,
         { role: 'user', text },
@@ -251,7 +247,7 @@ export function AiTrainingCoachModal({
   }
 
   const handleResetChat = () => {
-    tts.stop()
+    stt.stop()
     playUiTick()
     setMessages([])
     setApiHistory([])
@@ -411,37 +407,6 @@ export function AiTrainingCoachModal({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              {tts.supported && (
-                <button
-                  type="button"
-                  aria-label={
-                    tts.autoSpeak
-                      ? tr('Auto-Vorlesen ausschalten', 'Disable auto-read')
-                      : tr('Auto-Vorlesen einschalten', 'Enable auto-read')
-                  }
-                  aria-pressed={tts.autoSpeak}
-                  title={
-                    tts.autoSpeak
-                      ? tr('Auto-Vorlesen aktiv', 'Auto-read active')
-                      : tr('Auto-Vorlesen aus', 'Auto-read off')
-                  }
-                  onClick={() => {
-                    playUiTick()
-                    tts.setAutoSpeak(!tts.autoSpeak)
-                  }}
-                  className={`touch-btn w-8 h-8 rounded-full border flex items-center justify-center transition-colors ${
-                    tts.autoSpeak
-                      ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
-                      : 'bg-[#161616] border-white/[0.12] text-[#A8A8A8] hover:text-[#FFFFFF]'
-                  }`}
-                >
-                  {tts.autoSpeak ? (
-                    <Volume2 className="w-3.5 h-3.5" />
-                  ) : (
-                    <VolumeX className="w-3.5 h-3.5" />
-                  )}
-                </button>
-              )}
               {mode === 'chat' && messages.length > 0 && (
                 <button
                   type="button"
@@ -470,7 +435,7 @@ export function AiTrainingCoachModal({
               <button
                 type="button"
                 onClick={() => {
-                  tts.stop()
+                  stt.stop()
                   playUiTick()
                   onClose()
                 }}
@@ -624,7 +589,7 @@ export function AiTrainingCoachModal({
                     <div key={msg.id} className="space-y-2">
                       <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
                         <div
-                          className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed space-y-2 ${
+                          className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
                             isUser
                               ? 'bg-[#FFFFFF] text-[#000000] font-medium'
                               : msg.isError
@@ -632,40 +597,7 @@ export function AiTrainingCoachModal({
                                 : 'bg-[#121212] border border-white/[0.1] text-[#EBEBEB]'
                           }`}
                         >
-                          <div className="whitespace-pre-wrap">{msg.text}</div>
-                          {!isUser && !msg.isError && tts.supported && (
-                            <div className="flex justify-end">
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  playUiTick()
-                                  tts.toggleSpeak(msg.id, msg.text)
-                                }}
-                                aria-label={
-                                  tts.speakingId === msg.id
-                                    ? tr('Vorlesen stoppen', 'Stop reading')
-                                    : tr('Vorlesen', 'Read aloud')
-                                }
-                                className={`touch-btn inline-flex items-center gap-1 px-2 py-0.5 rounded-full border font-tech text-[10px] transition-colors ${
-                                  tts.speakingId === msg.id
-                                    ? 'bg-[#D71921] border-[#D71921] text-[#FFFFFF]'
-                                    : 'bg-[#0A0A0A] border-white/[0.12] text-[#9E9E9E] hover:text-[#FFFFFF]'
-                                }`}
-                              >
-                                {tts.speakingId === msg.id ? (
-                                  <>
-                                    <Square className="w-2.5 h-2.5 fill-current" />
-                                    <span>{tr('Stopp', 'Stop')}</span>
-                                  </>
-                                ) : (
-                                  <>
-                                    <Volume2 className="w-3 h-3" />
-                                    <span>{tr('Vorlesen', 'Listen')}</span>
-                                  </>
-                                )}
-                              </button>
-                            </div>
-                          )}
+                          {msg.text}
                         </div>
                       </div>
 
@@ -822,8 +754,57 @@ export function AiTrainingCoachModal({
             </div>
 
             {/* Composer */}
-            <div className="shrink-0 bg-[#000000] border-t border-white/[0.08] px-3.5 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))]">
+            <div className="shrink-0 bg-[#000000] border-t border-white/[0.08] px-3.5 py-2.5 pb-[max(0.75rem,env(safe-area-inset-bottom))] space-y-1.5">
+              {(stt.listening || stt.errorCode) && (
+                <div className="flex items-center justify-between gap-2 px-1">
+                  {stt.listening ? (
+                    <span className="font-tech text-[10px] text-[#D71921] flex items-center gap-1.5">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#D71921] n-pulse" />
+                      <span>
+                        {tr(
+                          'Sprich jetzt… (zum Stoppen erneut tippen)',
+                          'Listening… (tap mic again to stop)'
+                        )}
+                      </span>
+                    </span>
+                  ) : (
+                    <span className="font-tech text-[10px] text-[#D71921]">
+                      {stt.errorCode === 'not-allowed'
+                        ? tr('Mikrofon-Zugriff nicht erlaubt.', 'Microphone permission denied.')
+                        : tr('Spracheingabe fehlgeschlagen.', 'Voice input failed.')}
+                    </span>
+                  )}
+                </div>
+              )}
               <div className="flex items-center gap-2">
+                {stt.supported && (
+                  <button
+                    id="ai-coach-mic-btn"
+                    type="button"
+                    disabled={busy}
+                    aria-pressed={stt.listening}
+                    aria-label={
+                      stt.listening
+                        ? tr('Spracheingabe stoppen', 'Stop voice input')
+                        : tr('Frage diktieren', 'Dictate question')
+                    }
+                    onClick={() => {
+                      playUiTick()
+                      stt.toggle(inputText)
+                    }}
+                    className={`touch-btn w-11 h-11 rounded-full border flex items-center justify-center shrink-0 transition-colors ${
+                      stt.listening
+                        ? 'bg-[#D71921] border-[#D71921] text-[#FFFFFF]'
+                        : 'bg-[#121212] border-white/[0.14] text-[#CCCCCC] hover:text-[#FFFFFF]'
+                    }`}
+                  >
+                    {stt.listening ? (
+                      <MicOff className="w-4 h-4" />
+                    ) : (
+                      <Mic className="w-4 h-4" />
+                    )}
+                  </button>
+                )}
                 <input
                   ref={textInputRef}
                   type="text"
@@ -832,6 +813,7 @@ export function AiTrainingCoachModal({
                   onKeyDown={(e) => {
                     if (e.key === 'Enter' && !e.shiftKey) {
                       e.preventDefault()
+                      stt.stop()
                       handleSend()
                     }
                   }}
@@ -844,7 +826,10 @@ export function AiTrainingCoachModal({
                 <button
                   type="button"
                   disabled={!inputText.trim() || busy}
-                  onClick={() => handleSend()}
+                  onClick={() => {
+                    stt.stop()
+                    handleSend()
+                  }}
                   aria-label={tr('Senden', 'Send')}
                   className="touch-btn w-11 h-11 rounded-full bg-[#FFFFFF] disabled:opacity-30 text-[#000000] flex items-center justify-center shrink-0"
                 >
