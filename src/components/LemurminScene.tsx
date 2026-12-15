@@ -7,7 +7,7 @@
 import { Check, X, Zap } from 'lucide-react'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { BuddySlot, GymPact, LemurminLiveSnapshot, SkyMode } from '../types/lemurmin'
-import { formatRelativeSyncAge } from '../utils/lemurminLiveEngine'
+import { formatRelativeSyncAge, translateLemurminStatusTag } from '../utils/lemurminLiveEngine'
 import { playUiTick } from '../utils/soundEngine'
 import { LemurminAnnoyanceOverlay } from './LemurminAnnoyanceOverlay'
 import { LemurminSprite } from './LemurminSprite'
@@ -191,7 +191,7 @@ export function LemurminScene({
   pokeStats = null,
   nowMs,
 }: LemurminSceneProps) {
-  const { tr } = useLanguage()
+  const { lang, tr } = useLanguage()
   const isBuddyMode = buddySnapshot !== null
   // Shared sky: storm takes priority if either avatar is in storm, else user's local sky
   const effectiveSky: SkyMode =
@@ -392,7 +392,7 @@ export function LemurminScene({
                       }`}
                     />
                     <span className="text-xs font-bold text-[#FFFFFF] truncate">
-                      {snap.displayName}
+                      {snap.displayName === 'You' ? tr('Du', 'You') : snap.displayName}
                     </span>
                   </div>
                   <span className="font-tech text-[10px] text-[#9E9E9E] shrink-0">
@@ -400,7 +400,9 @@ export function LemurminScene({
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-1 mt-1 font-tech text-[10px] text-[#8E8E8E]">
-                  <span className="truncate">{snap.statusTag}</span>
+                  <span className="truncate">
+                    {translateLemurminStatusTag(snap.statusTag, snap.level, lang)}
+                  </span>
                   <span className="text-[#CCCCCC] shrink-0">{snap.weeklyScore}/100</span>
                 </div>
               </button>
@@ -472,8 +474,8 @@ export function LemurminScene({
               <div className="flex items-center gap-1.5 min-w-0 font-tech text-[11px] font-bold text-[#FFFFFF]">
                 <Zap className="w-3.5 h-3.5 text-[#FACC15] shrink-0 fill-current" />
                 <span className="truncate">
-                  {buddySnapshot.displayName}: &quot;Gym?&quot; (+{gymPact.bonusPoints}{' '}
-                  {tr('Pkt', 'pts')})
+                  {buddySnapshot.displayName}: &quot;{tr('Gym?', 'Gym?')}&quot; (+
+                  {gymPact.bonusPoints} {tr('Pkt', 'pts')})
                 </span>
               </div>
               {onRespondGymRequest && (
@@ -621,12 +623,15 @@ export function LemurminScene({
                 }`}
               />
               <span className="text-xs font-bold text-[#FFFFFF] truncate">
-                {inspectedSnapshot.displayName} · LVL {inspectedSnapshot.level}
+                {inspectedSnapshot.displayName === 'You'
+                  ? tr('Du', 'You')
+                  : inspectedSnapshot.displayName}{' '}
+                · LVL {inspectedSnapshot.level}
               </span>
               {inspectedTarget === 'buddy' && (
                 <span className="font-tech text-[10px] text-[#7D7D7D] shrink-0">
                   · {tr('synced', 'synced')}{' '}
-                  {formatRelativeSyncAge(inspectedSnapshot.updatedAt, nowMs)}
+                  {formatRelativeSyncAge(inspectedSnapshot.updatedAt, nowMs, lang)}
                 </span>
               )}
             </div>
@@ -641,7 +646,7 @@ export function LemurminScene({
           </div>
 
           <div className="font-tech text-[11px] text-[#FFFFFF]">
-            {inspectedSnapshot.statusTag}
+            {translateLemurminStatusTag(inspectedSnapshot.statusTag, inspectedSnapshot.level, lang)}
           </div>
 
           <p className="text-[11px] text-[#9E9E9E] leading-relaxed">

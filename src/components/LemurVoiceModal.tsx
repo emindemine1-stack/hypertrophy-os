@@ -43,7 +43,8 @@ const MOOD_META: Record<
     labelEn: string
     tapsDe: string
     tapsEn: string
-    sampleQuote: string
+    sampleQuoteDe: string
+    sampleQuoteEn: string
   }
 > = {
   friendly: {
@@ -51,21 +52,24 @@ const MOOD_META: Record<
     labelEn: 'Friendly',
     tapsDe: 'Tipps 1–4',
     tapsEn: 'Taps 1–4',
-    sampleQuote: '"Yay! Let\'s grow." / "Hehe, that tickles."',
+    sampleQuoteDe: '„Yay! Lass uns wachsen.“ / „Hehe, das kitzelt.“',
+    sampleQuoteEn: '"Yay! Let\'s grow." / "Hehe, that tickles."',
   },
   irritated: {
     labelDe: 'Genervt',
     labelEn: 'Irritated',
     tapsDe: 'Tipps 5–7',
     tapsEn: 'Taps 5–7',
-    sampleQuote: '"Hey. That\'s enough." / "Leave me alone."',
+    sampleQuoteDe: '„Hey. Jetzt reicht’s.“ / „Lass mich in Ruhe.“',
+    sampleQuoteEn: '"Hey. That\'s enough." / "Leave me alone."',
   },
   pissed: {
     labelDe: 'Sauer',
     labelEn: 'Pissed',
     tapsDe: 'Tipps 8–10',
     tapsEn: 'Taps 8–10',
-    sampleQuote: '"Enough!" / "Move your ass to the gym."',
+    sampleQuoteDe: '„Genug!“ / „Beweg deinen Hintern ins Gym.“',
+    sampleQuoteEn: '"Enough!" / "Move your ass to the gym."',
   },
 }
 
@@ -452,7 +456,7 @@ export function LemurVoiceModal({ onClose, onNotify }: LemurVoiceModalProps) {
               {tr('Sprechblasen in dieser Stufe', 'Speech bubbles in this stage')}
             </div>
             <div className="font-tech text-[11px] text-[#D4D4D4] truncate mt-0.5">
-              {moodInfo.sampleQuote}
+              {tr(moodInfo.sampleQuoteDe, moodInfo.sampleQuoteEn)}
             </div>
           </div>
           <button

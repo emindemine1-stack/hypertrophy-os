@@ -4,8 +4,8 @@
 // from local workout/food stores without waiting for Monday rollover.
 // ============================================================================
 
-import type { AvatarPhysiqueLevel } from '../types/avatar'
-import type { Exercise, WorkoutLog } from '../types/hypertrophy'
+import { AVATAR_LEVEL_META, getAvatarLevelTitle, type AvatarPhysiqueLevel } from '../types/avatar'
+import type { AppLanguage, Exercise, WorkoutLog } from '../types/hypertrophy'
 import type {
   DebuffType,
   EmoteType,
@@ -288,14 +288,94 @@ export function buildLiveSnapshotFromStores(params: {
   })
 }
 
-export function formatRelativeSyncAge(iso: string, nowMs: number = Date.now()): string {
+export function formatRelativeSyncAge(
+  iso: string,
+  nowMs: number = Date.now(),
+  lang: AppLanguage = 'en'
+): string {
   const ts = Date.parse(iso)
-  if (!Number.isFinite(ts)) return 'just now'
+  const justNow =
+    lang === 'de' ? 'gerade eben' : lang === 'ru' ? 'только что' : lang === 'tr' ? 'az önce' : 'just now'
+  if (!Number.isFinite(ts)) return justNow
   const diffMin = Math.max(0, Math.floor((nowMs - ts) / 60000))
-  if (diffMin < 1) return 'just now'
-  if (diffMin < 60) return `${diffMin}m ago`
+  if (diffMin < 1) return justNow
+  if (diffMin < 60) {
+    if (lang === 'de') return `vor ${diffMin}m`
+    if (lang === 'ru') return `${diffMin}м назад`
+    if (lang === 'tr') return `${diffMin}dk önce`
+    return `${diffMin}m ago`
+  }
   const diffH = Math.floor(diffMin / 60)
-  if (diffH < 24) return `${diffH}h ago`
+  if (diffH < 24) {
+    if (lang === 'de') return `vor ${diffH}h`
+    if (lang === 'ru') return `${diffH}ч назад`
+    if (lang === 'tr') return `${diffH}sa önce`
+    return `${diffH}h ago`
+  }
   const diffD = Math.floor(diffH / 24)
+  if (lang === 'de') return `vor ${diffD}T`
+  if (lang === 'ru') return `${diffD}д назад`
+  if (lang === 'tr') return `${diffD}g önce`
   return `${diffD}d ago`
+}
+
+export function translateLemurminStatusTag(
+  statusTag: string,
+  level: AvatarPhysiqueLevel,
+  lang: AppLanguage
+): string {
+  const trimmed = statusTag.trim()
+  if (trimmed === 'Needs 50 pts to hold') {
+    if (lang === 'de') return 'Braucht 50 Pkt zum Halten'
+    if (lang === 'ru') return 'Нужно 50 очк. для удержания'
+    if (lang === 'tr') return 'Korumak için 50 puan gerek'
+    return trimmed
+  }
+  if (trimmed === 'Debuff: No Legs & Back') {
+    if (lang === 'de') return 'Debuff: Keine Beine & Rücken'
+    if (lang === 'ru') return 'Дебафф: без ног и спины'
+    if (lang === 'tr') return 'Zayıflama: Bacak ve Sırt yok'
+    return trimmed
+  }
+  if (trimmed === 'Debuff: No Legs (10d)') {
+    if (lang === 'de') return 'Debuff: Keine Beine (10T)'
+    if (lang === 'ru') return 'Дебафф: без ног (10д)'
+    if (lang === 'tr') return 'Zayıflama: Bacak yok (10g)'
+    return trimmed
+  }
+  if (trimmed === 'Debuff: No Back (10d)') {
+    if (lang === 'de') return 'Debuff: Kein Rücken (10T)'
+    if (lang === 'ru') return 'Дебафф: без спины (10д)'
+    if (lang === 'tr') return 'Zayıflama: Sırt yok (10g)'
+    return trimmed
+  }
+  if (trimmed === 'Trained today') {
+    if (lang === 'de') return 'Heute trainiert'
+    if (lang === 'ru') return 'Тренировка сегодня'
+    if (lang === 'tr') return 'Bugün antrenman yapıldı'
+    return trimmed
+  }
+  const streakMatch = trimmed.match(/^(\d+)d Protein Streak$/)
+  if (streakMatch) {
+    const days = streakMatch[1]
+    if (lang === 'de') return `${days}T Protein-Streak`
+    if (lang === 'ru') return `${days}д белковый стрик`
+    if (lang === 'tr') return `${days}g Protein Serisi`
+    return trimmed
+  }
+
+  // If statusTag matches any physique level title in any language, return the active language's level title
+  const lower = trimmed.toLowerCase()
+  for (const meta of Object.values(AVATAR_LEVEL_META)) {
+    if (
+      meta.titleEn.toLowerCase() === lower ||
+      meta.titleDe.toLowerCase() === lower ||
+      meta.titleRu.toLowerCase() === lower ||
+      meta.titleTr.toLowerCase() === lower
+    ) {
+      return getAvatarLevelTitle(level, lang)
+    }
+  }
+
+  return statusTag
 }

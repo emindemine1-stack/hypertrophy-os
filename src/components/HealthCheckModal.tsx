@@ -9,15 +9,20 @@ import {
   Sparkles,
   X,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { MICRONUTRIENT_TARGETS } from '../data/nutritionSeed'
 import { useLanguage } from '../i18n/LanguageContext'
 import { translateMicroLabel } from '../i18n/translations'
 import type { BiologicalSex } from '../types/hypertrophy'
 import type { PersonalNutritionGoal } from '../types/personal'
-import { analyzeHealthProfile } from '../utils/aiHealthProfiler'
+import {
+  analyzeHealthProfile,
+  getHealthQuickChips,
+  translateHealthProfile,
+} from '../utils/aiHealthProfiler'
 import { getGeminiApiKey } from '../utils/foodWaterfall'
 import {
+  getLocalizedHealthText,
   readHealthProfile,
   type CoreMicroKey,
   type HealthCustomizationProfile,
@@ -48,51 +53,38 @@ export function HealthCheckModal({
   const { lang, tr } = useLanguage()
   const existing = useMemo(() => readHealthProfile(), [])
   const [input, setInput] = useState(() => existing?.userNotes ?? '')
+  const [selectedChipId, setSelectedChipId] = useState<string | null>(null)
   const [loading, setLoading] = useState(false)
   const [draft, setDraft] = useState<HealthCustomizationProfile | null>(() => existing)
   const geminiKey = getGeminiApiKey()
 
   const stt = useSpeechStt(geminiKey, (transcript) => {
+    setSelectedChipId(null)
     setInput(transcript)
   })
 
-  const quickChips = [
-    {
-      label: tr('Krebs / Therapie', 'Cancer / Therapy'),
-      text: tr(
-        'Ich bin in einer Krebstherapie und möchte mein Gewicht und meine Muskulatur gesund schützen.',
-        'I am undergoing cancer therapy and want to protect my weight and muscle mass safely.'
-      ),
-    },
-    {
-      label: tr('Verletzung / Reha', 'Injury / Rehab'),
-      text: tr(
-        'Ich habe eine Verletzung (Knie/Schulter) und bin in der Regeneration.',
-        'I have an injury (knee/shoulder) and am currently recovering.'
-      ),
-    },
-    {
-      label: tr('Eisen / Vit-D Mangel', 'Iron / Vit-D low'),
-      text: tr(
-        'Ich habe niedrige Eisen- und Vitamin-D-Werte und fühle mich oft müde.',
-        'I have low iron and vitamin D levels and often feel fatigued.'
-      ),
-    },
-    {
-      label: tr('Stress / Schlaf', 'Stress / Sleep'),
-      text: tr(
-        'Ich habe viel Stress im Alltag und schlafe schlecht.',
-        'I have high daily stress and poor sleep quality.'
-      ),
-    },
-    {
-      label: tr('Vegan / Pflanzlich', 'Vegan / Plant-based'),
-      text: tr(
-        'Ich ernähre mich vegan / pflanzlich und möchte alle wichtigen Mikros abdecken.',
-        'I follow a vegan / plant-based diet and want to cover all key micronutrients.'
-      ),
-    },
-  ]
+  const quickChips = useMemo(() => getHealthQuickChips(lang), [lang])
+  const effectiveInput = useMemo(() => {
+    if (!selectedChipId) return input
+    return quickChips.find((c) => c.id === selectedChipId)?.text ?? input
+  }, [selectedChipId, quickChips, input])
+
+  const localizedDraft = useMemo(
+    () => (draft ? getLocalizedHealthText(draft, lang) : null),
+    [draft, lang]
+  )
+  const isTranslating = Boolean(draft && localizedDraft?.needsTranslation)
+
+  useEffect(() => {
+    if (!draft || !localizedDraft?.needsTranslation) return
+    let cancelled = false
+    void translateHealthProfile(draft, lang, geminiKey).then((translated) => {
+      if (!cancelled) setDraft(translated)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [draft, localizedDraft?.needsTranslation, lang, geminiKey])
 
   const changedMicros = useMemo(() => {
     if (!draft) return []
@@ -105,7 +97,7 @@ export function HealthCheckModal({
   }, [draft])
 
   const handleAnalyze = async (overrideText?: string) => {
-    const query = (overrideText ?? input).trim()
+    const query = (overrideText ?? effectiveInput).trim()
     if (!query || loading) return
     stt.stop()
     playUiTick()
@@ -182,9 +174,10 @@ export function HealthCheckModal({
           <div className="flex flex-wrap gap-1.5">
             {quickChips.map((chip) => (
               <button
-                key={chip.label}
+                key={chip.id}
                 type="button"
                 onClick={() => {
+                  setSelectedChipId(chip.id)
                   setInput(chip.text)
                   void handleAnalyze(chip.text)
                 }}
@@ -200,8 +193,11 @@ export function HealthCheckModal({
             <div className="relative">
               <textarea
                 rows={3}
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
+                value={effectiveInput}
+                onChange={(e) => {
+                  setSelectedChipId(null)
+                  setInput(e.target.value)
+                }}
                 placeholder={tr(
                   'z. B. "Ich bin in Krebstherapie" oder "Knieverletzung & Eisenmangel, will gesund bleiben"...',
                   'e.g. "Undergoing cancer therapy" or "Knee injury & low iron, want to optimize health"...'
@@ -211,7 +207,7 @@ export function HealthCheckModal({
               {stt.supported && (
                 <button
                   type="button"
-                  onClick={() => stt.toggle(input)}
+                  onClick={() => stt.toggle(effectiveInput)}
                   disabled={stt.transcribing}
                   aria-label={tr('Spracheingabe', 'Voice input')}
                   className={`touch-btn absolute right-2.5 bottom-2.5 w-9 h-9 rounded-full flex items-center justify-center border transition-colors ${
@@ -233,7 +229,7 @@ export function HealthCheckModal({
 
             <button
               type="button"
-              disabled={!input.trim() || loading}
+              disabled={!effectiveInput.trim() || loading}
               onClick={() => void handleAnalyze()}
               className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold flex items-center justify-center gap-2"
             >
@@ -252,20 +248,25 @@ export function HealthCheckModal({
           </div>
 
           {/* Preview Result */}
-          {draft && (
+          {draft && localizedDraft && (
             <section className="n-card p-3.5 space-y-3 border border-white/[0.18] animate-pop">
               <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-[#FFFFFF]">
-                  {tr('Deine Anpassungen', 'Your tailored targets')}
+                <span className="text-xs font-bold text-[#FFFFFF] flex items-center gap-1.5">
+                  <span>{tr('Deine Anpassungen', 'Your tailored targets')}</span>
+                  {isTranslating && (
+                    <span className="font-tech text-[10px] font-normal text-[#8E8E8E]">
+                      · {tr('Übersetze…', 'Translating…')}
+                    </span>
+                  )}
                 </span>
                 <span className="font-tech text-[10px] px-2 py-0.5 rounded-full bg-white/[0.08] text-[#9E9E9E]">
                   {draft.source === 'gemini' ? 'Gemini AI' : tr('Lokal', 'Built-in')}
                 </span>
               </div>
 
-              {draft.focusHighlights.length > 0 && (
+              {localizedDraft.focusHighlights.length > 0 && (
                 <div className="flex flex-wrap gap-1.5">
-                  {draft.focusHighlights.map((tag) => (
+                  {localizedDraft.focusHighlights.map((tag) => (
                     <span
                       key={tag}
                       className="px-2.5 py-0.5 rounded-full bg-white/[0.1] border border-white/[0.12] text-[10px] font-semibold text-[#FFFFFF]"
@@ -276,7 +277,7 @@ export function HealthCheckModal({
                 </div>
               )}
 
-              <p className="text-xs text-[#CCCCCC] leading-relaxed">{draft.summary}</p>
+              <p className="text-xs text-[#CCCCCC] leading-relaxed">{localizedDraft.summary}</p>
 
               {(draft.kcalDelta !== 0 || draft.recommendedGoal || draft.waterTargetMl) && (
                 <div className="grid grid-cols-2 gap-2 font-tech">
@@ -340,11 +341,11 @@ export function HealthCheckModal({
                 </div>
               )}
 
-              {draft.medicalDisclaimer && (
+              {localizedDraft.medicalDisclaimer && (
                 <div className="p-2.5 rounded-2xl bg-[#1A1510] border border-amber-500/30 flex items-start gap-2">
                   <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                   <p className="text-[10px] text-amber-100/90 leading-relaxed">
-                    {draft.medicalDisclaimer}
+                    {localizedDraft.medicalDisclaimer}
                   </p>
                 </div>
               )}

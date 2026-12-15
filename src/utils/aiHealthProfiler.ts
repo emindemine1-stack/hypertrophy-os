@@ -408,18 +408,24 @@ function buildBuiltinHealthProfile(input: HealthProfileAnalysisInput): HealthCus
       ? Math.min(5000, computeAutoWaterTargetMl(weightKg) + waterBonusMl)
       : undefined
 
+  const summary = notes.slice(0, 2).join(' ')
+  const focusHighlights = tags.slice(0, 5)
+  const medicalDisclaimer = getDefaultDisclaimer(lang, isSerious)
+
   return (
     sanitizeHealthProfile({
       userNotes: userMessage,
-      summary: notes.slice(0, 2).join(' '),
+      summary,
       kcalDelta,
       recommendedGoal,
       proteinPerKg,
       microTargetOverrides: mergedMicros,
       waterTargetMl,
-      focusHighlights: tags.slice(0, 5),
-      medicalDisclaimer: getDefaultDisclaimer(lang, isSerious),
+      focusHighlights,
+      medicalDisclaimer,
       source: 'builtin',
+      lang,
+      translations: { [lang]: { summary, focusHighlights, medicalDisclaimer } },
       updatedAt: new Date().toISOString(),
     }) ?? {
       userNotes: userMessage,
@@ -427,22 +433,134 @@ function buildBuiltinHealthProfile(input: HealthProfileAnalysisInput): HealthCus
       kcalDelta: 0,
       microTargetOverrides: {},
       focusHighlights: [],
-      medicalDisclaimer: getDefaultDisclaimer(lang, isSerious),
+      medicalDisclaimer,
       source: 'builtin',
+      lang,
+      translations: { [lang]: { summary: notes[0] ?? '', focusHighlights: [], medicalDisclaimer } },
       updatedAt: new Date().toISOString(),
     }
   )
 }
 
+function getLangDisplayName(lang: AppLanguage): string {
+  return lang === 'de'
+    ? 'German'
+    : lang === 'ru'
+      ? 'Russian'
+      : lang === 'tr'
+        ? 'Turkish'
+        : 'English'
+}
+
+export interface HealthQuickChip {
+  id: string
+  label: string
+  text: string
+}
+
+const HEALTH_QUICK_CHIP_DEFS: ReadonlyArray<{
+  id: string
+  label: Record<AppLanguage, string>
+  text: Record<AppLanguage, string>
+}> = [
+  {
+    id: 'oncology',
+    label: {
+      de: 'Krebs / Therapie',
+      en: 'Cancer / Therapy',
+      ru: 'Онкология / Терапия',
+      tr: 'Kanser / Tedavi',
+    },
+    text: {
+      de: 'Ich bin in einer Krebstherapie und möchte mein Gewicht und meine Muskulatur gesund schützen.',
+      en: 'I am undergoing cancer therapy and want to protect my weight and muscle mass safely.',
+      ru: 'Я прохожу онкотерапию и хочу безопасно сохранить вес и мышцы.',
+      tr: 'Kanser tedavisi görüyorum ve kilom ile kas kütlemi güvenli şekilde korumak istiyorum.',
+    },
+  },
+  {
+    id: 'injury',
+    label: {
+      de: 'Verletzung / Reha',
+      en: 'Injury / Rehab',
+      ru: 'Травма / Реабилитация',
+      tr: 'Sakatlık / İyileşme',
+    },
+    text: {
+      de: 'Ich habe eine Verletzung (Knie/Schulter) und bin in der Regeneration.',
+      en: 'I have an injury (knee/shoulder) and am currently recovering.',
+      ru: 'У меня травма (колено/плечо), сейчас восстанавливаюсь.',
+      tr: 'Bir sakatlığım var (diz/omuz) ve şu an iyileşme sürecindeyim.',
+    },
+  },
+  {
+    id: 'iron_vitd',
+    label: {
+      de: 'Eisen / Vit-D Mangel',
+      en: 'Iron / Vit-D low',
+      ru: 'Низкое железо / Вит-D',
+      tr: 'Düşük Demir / D Vit.',
+    },
+    text: {
+      de: 'Ich habe niedrige Eisen- und Vitamin-D-Werte und fühle mich oft müde.',
+      en: 'I have low iron and vitamin D levels and often feel fatigued.',
+      ru: 'У меня низкий уровень железа и витамина D, часто чувствую усталость.',
+      tr: 'Demir ve D vitamini seviyelerim düşük, sık sık yorgun hissediyorum.',
+    },
+  },
+  {
+    id: 'stress_sleep',
+    label: {
+      de: 'Stress / Schlaf',
+      en: 'Stress / Sleep',
+      ru: 'Стресс / Сон',
+      tr: 'Stres / Uyku',
+    },
+    text: {
+      de: 'Ich habe viel Stress im Alltag und schlafe schlecht.',
+      en: 'I have high daily stress and poor sleep quality.',
+      ru: 'У меня высокий уровень стресса и плохой сон.',
+      tr: 'Günlük stresim yüksek ve uyku kalitem düşük.',
+    },
+  },
+  {
+    id: 'vegan',
+    label: {
+      de: 'Vegan / Pflanzlich',
+      en: 'Vegan / Plant-based',
+      ru: 'Веган / Растительное',
+      tr: 'Vegan / Bitkisel',
+    },
+    text: {
+      de: 'Ich ernähre mich vegan / pflanzlich und möchte alle wichtigen Mikros abdecken.',
+      en: 'I follow a vegan / plant-based diet and want to cover all key micronutrients.',
+      ru: 'Я на растительном питании и хочу закрыть все важные микронутриенты.',
+      tr: 'Vegan / bitkisel besleniyorum ve tüm önemli mikro besinleri karşılamak istiyorum.',
+    },
+  },
+]
+
+export function getHealthQuickChips(lang: AppLanguage): HealthQuickChip[] {
+  return HEALTH_QUICK_CHIP_DEFS.map((c) => ({
+    id: c.id,
+    label: c.label[lang],
+    text: c.text[lang],
+  }))
+}
+
+export function localizeQuickChipInput(currentInput: string, targetLang: AppLanguage): string {
+  const trimmed = currentInput.trim()
+  if (!trimmed) return currentInput
+  for (const def of HEALTH_QUICK_CHIP_DEFS) {
+    if (Object.values(def.text).some((v) => v.trim() === trimmed)) {
+      return def.text[targetLang]
+    }
+  }
+  return currentInput
+}
+
 function buildGeminiSystemPrompt(input: HealthProfileAnalysisInput): string {
-  const langName =
-    input.lang === 'de'
-      ? 'German'
-      : input.lang === 'ru'
-        ? 'Russian'
-        : input.lang === 'tr'
-          ? 'Turkish'
-          : 'English'
+  const langName = getLangDisplayName(input.lang)
 
   return `You are a careful, evidence-based clinical nutrition & healthmaxxing onboarding assistant inside a fitness app.
 The user is setting up their profile (age ${input.age}, sex ${input.sex}, weight ${input.weightKg} kg, height ${input.heightCm} cm, selected goal: ${input.goal}).
@@ -461,15 +579,16 @@ SAFETY & CLINICAL RULES:
    - Do NOT recommend megadose antioxidants (keep vitamin_c_mg <= 150).
    - Explicitly warn in medicalDisclaimer that nutrition & supplements must be cleared with the treating oncologist.
 3. Only include keys in microTargetOverrides that should genuinely differ from the baseline.
-4. Reply in ${langName}. Return ONLY valid JSON (no markdown fences) matching this exact schema:
+4. CRITICAL LANGUAGE RULE: Respond ONLY in ${langName} (${input.lang.toUpperCase()}). Even if the user writes in English, German, Russian, or Turkish, EVERY string in the JSON ("summary", "focusHighlights", "medicalDisclaimer") MUST be written strictly in natural ${langName}. Never leave English labels or sentences when ${langName} is not English.
+5. Return ONLY valid JSON (no markdown fences) matching this exact schema:
 {
-  "summary": "2-3 concise sentences explaining the tailored calorie & nutrient adjustments",
+  "summary": "2-3 concise sentences explaining the tailored calorie & nutrient adjustments in ${langName}",
   "kcalDelta": 0,
   "recommendedGoal": "deficit" | "maintenance" | "surplus" | null,
   "proteinPerKg": 1.8 | null,
   "microTargetOverrides": { "vitamin_d_ug": 30 },
   "waterTargetMl": 2750 | null,
-  "focusHighlights": ["short tag 1", "short tag 2", "short tag 3"],
+  "focusHighlights": ["short tag 1 in ${langName}", "short tag 2 in ${langName}"],
   "medicalDisclaimer": "clear responsible notice in ${langName}"
 }`
 }
@@ -479,6 +598,7 @@ async function analyzeWithGemini(
   apiKey: string
 ): Promise<HealthCustomizationProfile | null> {
   const systemPrompt = buildGeminiSystemPrompt(input)
+  const langName = getLangDisplayName(input.lang)
 
   for (const model of HEALTH_MODELS) {
     const endpoint = `${GEMINI_API_BASE}/${model}:generateContent?key=${encodeURIComponent(apiKey)}`
@@ -488,7 +608,12 @@ async function analyzeWithGemini(
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           systemInstruction: { parts: [{ text: systemPrompt }] },
-          contents: [{ role: 'user', parts: [{ text: input.userMessage }] }],
+          contents: [
+            {
+              role: 'user',
+              parts: [{ text: `[Output language: ${langName}] ${input.userMessage}` }],
+            },
+          ],
           generationConfig: {
             temperature: 0.2,
             responseMimeType: 'application/json',
@@ -526,9 +651,18 @@ async function analyzeWithGemini(
         }
       }
 
+      const summary = typeof parsed.summary === 'string' ? parsed.summary.trim() : ''
+      const focusHighlights = Array.isArray(parsed.focusHighlights)
+        ? (parsed.focusHighlights as string[])
+        : []
+      const medicalDisclaimer =
+        typeof parsed.medicalDisclaimer === 'string' && parsed.medicalDisclaimer.trim()
+          ? parsed.medicalDisclaimer.trim()
+          : getDefaultDisclaimer(input.lang, true)
+
       const clean = sanitizeHealthProfile({
         userNotes: input.userMessage,
-        summary: typeof parsed.summary === 'string' ? parsed.summary : '',
+        summary,
         kcalDelta: typeof parsed.kcalDelta === 'number' ? parsed.kcalDelta : 0,
         recommendedGoal:
           parsed.recommendedGoal === 'deficit' ||
@@ -539,14 +673,13 @@ async function analyzeWithGemini(
         proteinPerKg: typeof parsed.proteinPerKg === 'number' ? parsed.proteinPerKg : undefined,
         microTargetOverrides: microOverrides,
         waterTargetMl: typeof parsed.waterTargetMl === 'number' ? parsed.waterTargetMl : undefined,
-        focusHighlights: Array.isArray(parsed.focusHighlights)
-          ? (parsed.focusHighlights as string[])
-          : [],
-        medicalDisclaimer:
-          typeof parsed.medicalDisclaimer === 'string' && parsed.medicalDisclaimer.trim()
-            ? parsed.medicalDisclaimer
-            : getDefaultDisclaimer(input.lang, true),
+        focusHighlights,
+        medicalDisclaimer,
         source: 'gemini',
+        lang: input.lang,
+        translations: {
+          [input.lang]: { summary, focusHighlights, medicalDisclaimer },
+        },
         updatedAt: new Date().toISOString(),
       })
       if (clean) return clean
@@ -556,6 +689,153 @@ async function analyzeWithGemini(
   }
 
   return null
+}
+
+/**
+ * Translates an existing HealthCustomizationProfile's localized copy into `targetLang`
+ * without altering any numeric targets, macros, kcalDelta, or overrides.
+ */
+export async function translateHealthProfile(
+  profile: HealthCustomizationProfile,
+  targetLang: AppLanguage,
+  apiKey?: string
+): Promise<HealthCustomizationProfile> {
+  const existing = profile.translations?.[targetLang]
+  if (existing) {
+    return (
+      sanitizeHealthProfile({
+        ...profile,
+        lang: targetLang,
+        summary: existing.summary,
+        focusHighlights: existing.focusHighlights,
+        medicalDisclaimer: existing.medicalDisclaimer,
+      }) ?? profile
+    )
+  }
+
+  if (profile.lang === targetLang) {
+    return (
+      sanitizeHealthProfile({
+        ...profile,
+        lang: targetLang,
+        translations: {
+          ...profile.translations,
+          [targetLang]: {
+            summary: profile.summary,
+            focusHighlights: profile.focusHighlights,
+            medicalDisclaimer: profile.medicalDisclaimer,
+          },
+        },
+      }) ?? profile
+    )
+  }
+
+  const key = apiKey?.trim()
+  if (key && profile.source === 'gemini') {
+    const langName = getLangDisplayName(targetLang)
+    const sourcePayload = {
+      summary: profile.summary,
+      focusHighlights: profile.focusHighlights,
+      medicalDisclaimer: profile.medicalDisclaimer,
+    }
+    for (const model of HEALTH_MODELS) {
+      const endpoint = `${GEMINI_API_BASE}/${model}:generateContent?key=${encodeURIComponent(key)}`
+      try {
+        const res = await fetch(endpoint, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            systemInstruction: {
+              parts: [
+                {
+                  text: `Translate the JSON fields ("summary", "focusHighlights", "medicalDisclaimer") accurately into natural ${langName}. Preserve all numbers, units, and meaning. Keep each string in "focusHighlights" concise (<= 35 chars). Return ONLY valid JSON with the same 3 keys.`,
+                },
+              ],
+            },
+            contents: [{ role: 'user', parts: [{ text: JSON.stringify(sourcePayload) }] }],
+            generationConfig: {
+              temperature: 0.1,
+              responseMimeType: 'application/json',
+            },
+          }),
+        })
+        if (!res.ok) {
+          if (res.status === 401 || res.status === 403) break
+          continue
+        }
+        const data = (await res.json()) as {
+          candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+        }
+        const rawText =
+          data.candidates?.[0]?.content?.parts
+            ?.map((p) => p.text ?? '')
+            .join('')
+            .trim() ?? ''
+        if (!rawText) continue
+        const jsonStr = rawText.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim()
+        const parsed = JSON.parse(jsonStr) as Record<string, unknown>
+        const nextSummary =
+          typeof parsed.summary === 'string' && parsed.summary.trim()
+            ? parsed.summary.trim()
+            : profile.summary
+        const nextHighlights = Array.isArray(parsed.focusHighlights)
+          ? (parsed.focusHighlights as string[]).filter((x) => typeof x === 'string' && x.trim())
+          : profile.focusHighlights
+        const nextDisclaimer =
+          typeof parsed.medicalDisclaimer === 'string' && parsed.medicalDisclaimer.trim()
+            ? parsed.medicalDisclaimer.trim()
+            : profile.medicalDisclaimer
+
+        const merged = sanitizeHealthProfile({
+          ...profile,
+          lang: targetLang,
+          summary: nextSummary,
+          focusHighlights: nextHighlights,
+          medicalDisclaimer: nextDisclaimer,
+          translations: {
+            ...profile.translations,
+            [targetLang]: {
+              summary: nextSummary,
+              focusHighlights: nextHighlights,
+              medicalDisclaimer: nextDisclaimer,
+            },
+          },
+        })
+        if (merged) return merged
+      } catch {
+        // try next model or fall back to built-in translation
+      }
+    }
+  }
+
+  // Deterministic built-in localization fallback preserving all existing numeric overrides
+  const builtin = buildBuiltinHealthProfile({
+    userMessage: profile.userNotes || 'General healthmaxxing',
+    age: 30,
+    sex: 'male',
+    weightKg: 75,
+    heightCm: 178,
+    goal: profile.recommendedGoal ?? 'maintenance',
+    lang: targetLang,
+  })
+
+  return (
+    sanitizeHealthProfile({
+      ...profile,
+      lang: targetLang,
+      summary: builtin.summary,
+      focusHighlights: builtin.focusHighlights,
+      medicalDisclaimer: builtin.medicalDisclaimer,
+      translations: {
+        ...profile.translations,
+        [targetLang]: {
+          summary: builtin.summary,
+          focusHighlights: builtin.focusHighlights,
+          medicalDisclaimer: builtin.medicalDisclaimer,
+        },
+      },
+    }) ?? profile
+  )
 }
 
 /**

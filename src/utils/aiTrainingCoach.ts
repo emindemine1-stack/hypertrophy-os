@@ -202,7 +202,7 @@ function normalizePlan(raw: unknown): GeneratedWorkoutPlan | null {
   }
 }
 
-function parseCoachJsonResponse(rawText: string): AiCoachResponse {
+function parseCoachJsonResponse(rawText: string, lang: AppLanguage): AiCoachResponse {
   const cleaned = rawText
     .replace(/^```(?:json)?\s*/i, '')
     .replace(/\s*```$/i, '')
@@ -243,8 +243,17 @@ function parseCoachJsonResponse(rawText: string): AiCoachResponse {
     if (sliced) return sliced
   }
 
+  const fallbackMsg =
+    lang === 'de'
+      ? 'Antwort konnte nicht geparst werden. Bitte versuche es erneut.'
+      : lang === 'ru'
+        ? 'Не удалось распознать ответ. Попробуй ещё раз.'
+        : lang === 'tr'
+          ? 'Yanıt işlenemedi. Lütfen tekrar dene.'
+          : 'Sorry, I could not parse the response. Please try again.'
+
   return {
-    reply: cleaned || 'Sorry, I could not parse the response. Please try again.',
+    reply: cleaned || fallbackMsg,
     quickReplies: [],
     plan: null,
   }
@@ -258,12 +267,12 @@ function buildSystemInstruction(
 ): string {
   const langRule =
     lang === 'de'
-      ? 'Respond in crisp, natural German (Du-Form). Exercise names may use clean standard gym names (English or German).'
+      ? 'Respond STRICTLY in crisp, natural German (Du-Form), even if the user writes in another language. Exercise names may use clean standard gym names (English or German).'
       : lang === 'ru'
-        ? 'Respond in crisp, natural Russian (ты-форма). Exercise names may use clean Russian or standard gym names.'
+        ? 'Respond STRICTLY in crisp, natural Russian (ты-форма), even if the user writes in another language. Every reply, plan summary, day name, and quickReply MUST be in Russian (standard gym exercise names allowed).'
         : lang === 'tr'
-          ? 'Respond in crisp, natural Turkish (sen dili). Exercise names may use clean Turkish or standard gym names.'
-          : 'Respond in crisp, natural English.'
+          ? 'Respond STRICTLY in crisp, natural Turkish (sen dili), even if the user writes in another language. Every reply, plan summary, day name, and quickReply MUST be in Turkish (standard gym exercise names allowed).'
+          : 'Respond STRICTLY in crisp, natural English, even if the user writes in another language.'
 
   const builtInKnowledge = getAllBuiltInKnowledgeText()
   const uploadedContext = buildUserDocsPromptContext(userDocs, queryText)
@@ -427,7 +436,7 @@ export async function askAiTrainingCoach(params: {
     }
 
     cachedCoachModel = model
-    return parseCoachJsonResponse(rawText)
+    return parseCoachJsonResponse(rawText, lang)
   }
 
   throw lastError ?? new Error('COACH_FAILED')

@@ -38,6 +38,7 @@ import type {
 } from '../types/personal'
 import { getGeminiApiKey, setGeminiApiKey } from '../utils/foodWaterfall'
 import {
+  getLocalizedHealthText,
   HEALTH_PROFILE_CHANGED_EVENT,
   readHealthProfile,
   type HealthCustomizationProfile,
@@ -290,8 +291,8 @@ export function PersonalTabView({
   )
 
   const pauseStatus = useMemo(
-    () => shouldPauseCheckIn(np.context_flags, today),
-    [np.context_flags, today]
+    () => shouldPauseCheckIn(np.context_flags, today, lang),
+    [np.context_flags, today, lang]
   )
 
   const handleStepRate = (delta: number) => {
@@ -1419,7 +1420,9 @@ export function PersonalTabView({
                       </div>
                       <div className="text-xs text-[#8E8E8E] truncate">
                         {healthProfile
-                          ? healthProfile.focusHighlights.slice(0, 2).join(' · ') ||
+                          ? getLocalizedHealthText(healthProfile, lang)
+                              .focusHighlights.slice(0, 2)
+                              .join(' · ') ||
                             tr('Angepasste Kalorien & Mikros', 'Tailored calories & micros')
                           : tr(
                               'Krankheiten, Verletzungen & Mikros anpassen',

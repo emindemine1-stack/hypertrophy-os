@@ -4,6 +4,7 @@
 // customizations from onboarding (or later edits) in localStorage.
 // ============================================================================
 
+import type { AppLanguage } from '../types/hypertrophy'
 import type { NutrientProfile } from '../types/nutrition'
 import type { PersonalNutritionGoal } from '../types/personal'
 
@@ -20,6 +21,12 @@ export type CoreMicroKey = keyof Pick<
   | 'vitamin_b12_ug'
   | 'vitamin_c_mg'
 >
+
+export interface LocalizedHealthCopy {
+  summary: string
+  focusHighlights: string[]
+  medicalDisclaimer: string
+}
 
 export interface HealthCustomizationProfile {
   /** Free-text health notes entered by the user */
@@ -42,6 +49,10 @@ export interface HealthCustomizationProfile {
   medicalDisclaimer: string
   /** Whether generated via live Gemini Flash or built-in evidence-based engine */
   source: 'gemini' | 'builtin'
+  /** Language of top-level summary/highlights/disclaimer */
+  lang?: AppLanguage
+  /** Cached translations keyed by AppLanguage for instant switching */
+  translations?: Partial<Record<AppLanguage, LocalizedHealthCopy>>
   updatedAt: string
 }
 
@@ -62,6 +73,20 @@ export const MICRO_SAFE_BOUNDS: Record<CoreMicroKey, { min: number; max: number 
 }
 
 export const CORE_MICRO_KEYS = Object.keys(MICRO_SAFE_BOUNDS) as CoreMicroKey[]
+const VALID_LANGS: readonly AppLanguage[] = ['en', 'de', 'ru', 'tr']
+
+function isValidLang(v: unknown): v is AppLanguage {
+  return typeof v === 'string' && (VALID_LANGS as readonly string[]).includes(v)
+}
+
+function sanitizeHighlights(raw: unknown): string[] {
+  return Array.isArray(raw)
+    ? raw
+        .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
+        .map((x) => x.trim().slice(0, 40))
+        .slice(0, 5)
+    : []
+}
 
 export function clampMicroOverride(key: CoreMicroKey, rawValue: number): number | null {
   if (!Number.isFinite(rawValue)) return null
@@ -111,17 +136,42 @@ export function sanitizeHealthProfile(
       ? Math.max(1500, Math.min(5000, Math.round(raw.waterTargetMl / 250) * 250))
       : undefined
 
-  const focusHighlights = Array.isArray(raw.focusHighlights)
-    ? raw.focusHighlights
-        .filter((x): x is string => typeof x === 'string' && x.trim().length > 0)
-        .map((x) => x.trim().slice(0, 40))
-        .slice(0, 5)
-    : []
+  const focusHighlights = sanitizeHighlights(raw.focusHighlights)
 
   const medicalDisclaimer =
     typeof raw.medicalDisclaimer === 'string' && raw.medicalDisclaimer.trim().length > 0
       ? raw.medicalDisclaimer.trim().slice(0, 450)
       : ''
+
+  const lang = isValidLang(raw.lang) ? raw.lang : undefined
+
+  const translations: Partial<Record<AppLanguage, LocalizedHealthCopy>> = {}
+  if (raw.translations && typeof raw.translations === 'object') {
+    for (const code of VALID_LANGS) {
+      const entry = (raw.translations as Record<string, unknown>)[code]
+      if (!entry || typeof entry !== 'object') continue
+      const obj = entry as Partial<LocalizedHealthCopy>
+      const tSummary = typeof obj.summary === 'string' ? obj.summary.trim().slice(0, 800) : ''
+      const tHighlights = sanitizeHighlights(obj.focusHighlights)
+      const tDisclaimer =
+        typeof obj.medicalDisclaimer === 'string' ? obj.medicalDisclaimer.trim().slice(0, 450) : ''
+      if (tSummary || tHighlights.length > 0) {
+        translations[code] = {
+          summary: tSummary || summary,
+          focusHighlights: tHighlights,
+          medicalDisclaimer: tDisclaimer || medicalDisclaimer,
+        }
+      }
+    }
+  }
+
+  if (lang && !translations[lang] && (summary || focusHighlights.length > 0)) {
+    translations[lang] = {
+      summary,
+      focusHighlights,
+      medicalDisclaimer,
+    }
+  }
 
   return {
     userNotes,
@@ -134,7 +184,33 @@ export function sanitizeHealthProfile(
     focusHighlights,
     medicalDisclaimer,
     source: raw.source === 'gemini' ? 'gemini' : 'builtin',
+    ...(lang ? { lang } : {}),
+    ...(Object.keys(translations).length > 0 ? { translations } : {}),
     updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
+  }
+}
+
+export function getLocalizedHealthText(
+  profile: HealthCustomizationProfile,
+  lang: AppLanguage
+): LocalizedHealthCopy & { needsTranslation: boolean } {
+  const cached = profile.translations?.[lang]
+  if (cached) {
+    return { ...cached, needsTranslation: false }
+  }
+  if (profile.lang === lang) {
+    return {
+      summary: profile.summary,
+      focusHighlights: profile.focusHighlights,
+      medicalDisclaimer: profile.medicalDisclaimer,
+      needsTranslation: false,
+    }
+  }
+  return {
+    summary: profile.summary,
+    focusHighlights: profile.focusHighlights,
+    medicalDisclaimer: profile.medicalDisclaimer,
+    needsTranslation: true,
   }
 }
 

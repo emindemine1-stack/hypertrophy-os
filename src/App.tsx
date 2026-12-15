@@ -65,9 +65,13 @@ import { getBuddySyncAdapter, mockAdapter, readBuddyConfig } from './utils/buddy
 import { getLocalDateKey, recordCompletedGymPactDate } from './utils/gymPactStore'
 import {
   clearHealthProfile,
+  getLocalizedHealthText,
+  readHealthProfile,
   writeHealthProfile,
   type HealthCustomizationProfile,
 } from './utils/healthProfileStore'
+import { translateHealthProfile } from './utils/aiHealthProfiler'
+import { getGeminiApiKey } from './utils/foodWaterfall'
 import { readWaterState, writeWaterState } from './utils/waterStore'
 import {
   playDeleteOrError,
@@ -120,6 +124,23 @@ export function App() {
 
   useEffect(() => {
     document.documentElement.lang = lang
+  }, [lang])
+
+  // Keep persisted Healthmaxxing profile translated into the active language
+  useEffect(() => {
+    const existing = readHealthProfile()
+    if (!existing) return
+    const loc = getLocalizedHealthText(existing, lang)
+    if (!loc.needsTranslation) return
+    let cancelled = false
+    void translateHealthProfile(existing, lang, getGeminiApiKey()).then((updated) => {
+      if (!cancelled) {
+        writeHealthProfile(updated)
+      }
+    })
+    return () => {
+      cancelled = true
+    }
   }, [lang])
 
   const langContextValue = useMemo(
@@ -983,8 +1004,8 @@ export function App() {
   )
 
   const checkInPause = useMemo(
-    () => shouldPauseCheckIn(userProfile.nutrition_profile.context_flags, getTodayIso()),
-    [userProfile.nutrition_profile.context_flags]
+    () => shouldPauseCheckIn(userProfile.nutrition_profile.context_flags, getTodayIso(), lang),
+    [userProfile.nutrition_profile.context_flags, lang]
   )
 
   const handleUpdateBodySettings = useCallback(
@@ -1207,7 +1228,7 @@ export function App() {
     setStore((prev) => {
       const cur = prev.nutrition ?? createInitialNutritionState()
       const curProf = prev.user_profile ?? createInitialUserProfile(cur.weight_logs)
-      const pause = shouldPauseCheckIn(curProf.nutrition_profile.context_flags, getTodayIso())
+      const pause = shouldPauseCheckIn(curProf.nutrition_profile.context_flags, getTodayIso(), lang)
       if (pause.paused) return prev
       const nextState = createWeeklyCheckIn(cur.expenditure, cur.weight_logs, getTodayIso())
       const macros = computeProfileMacros(
@@ -1231,7 +1252,7 @@ export function App() {
       }
     })
     showToast(tr('Wochen-Check-in aktualisiert', 'Weekly check-in updated'))
-  }, [showToast, tr])
+  }, [showToast, tr, lang])
 
   const handleChangeExpenditureGoal = useCallback(
     (goal: ExpenditureGoal, ratePct: number) => {

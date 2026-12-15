@@ -28,7 +28,7 @@ import {
   writeFriendsState,
 } from '../utils/friendsSync'
 import { ACCESSORY_THEME_RGB } from '../utils/lemurminAccessories'
-import { formatRelativeSyncAge } from '../utils/lemurminLiveEngine'
+import { formatRelativeSyncAge, translateLemurminStatusTag } from '../utils/lemurminLiveEngine'
 import { playDeleteOrError, playSetComplete, playUiTick } from '../utils/soundEngine'
 
 interface FriendsSheetModalProps {
@@ -54,7 +54,7 @@ export function FriendsSheetModal({
   onNotify,
   onClose,
 }: FriendsSheetModalProps) {
-  const { tr } = useLanguage()
+  const { lang, tr } = useLanguage()
   const cloudEnabled = isFriendsCloudEnabled()
 
   const [nameDraft, setNameDraft] = useState(displayName)
@@ -428,12 +428,12 @@ export function FriendsSheetModal({
                         <div className="flex items-center justify-between gap-2 mt-0.5">
                           <span className="font-tech text-[10px] text-[#B8B8B8] truncate">
                             {snap
-                              ? snap.statusTag
+                              ? translateLemurminStatusTag(snap.statusTag, snap.level, lang)
                               : tr('Wartet auf ersten Sync…', 'Waiting for first sync…')}
                           </span>
                           {snap && (
                             <span className="font-tech text-[9px] text-[#6E6E6E] shrink-0">
-                              {formatRelativeSyncAge(snap.updatedAt, nowMs)}
+                              {formatRelativeSyncAge(snap.updatedAt, nowMs, lang)}
                             </span>
                           )}
                         </div>

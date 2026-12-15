@@ -3,7 +3,7 @@
 // calculateTrendWeight, estimate1RM, shouldPauseCheckIn, evaluateRecoveryDeloadFlag
 // ============================================================================
 
-import type { ReadinessCheck } from '../types/hypertrophy'
+import type { AppLanguage, ReadinessCheck } from '../types/hypertrophy'
 import type { ExpenditureGoal, FoodItem, FoodLogEntry, WeightLog } from '../types/nutrition'
 import type {
   DailyNeatLevel,
@@ -110,12 +110,20 @@ function addDaysIso(iso: string, days: number): string {
 
 export function shouldPauseCheckIn(
   flags: NutritionContextFlags,
-  todayIso: string
+  todayIso: string,
+  lang: AppLanguage = 'en'
 ): CheckInPauseStatus {
   if (flags.is_paused) {
     return {
       paused: true,
-      reason: 'Urlaub / Krankheit aktiv — Check-ins neutral pausiert, kein Datenverlust.',
+      reason:
+        lang === 'de'
+          ? 'Urlaub / Krankheit aktiv — Check-ins neutral pausiert, kein Datenverlust.'
+          : lang === 'ru'
+            ? 'Отпуск / болезнь активны — чекины нейтрально приостановлены без потери данных.'
+            : lang === 'tr'
+              ? 'Tatil / hastalık aktif — kontroller veri kaybı olmadan nötr olarak duraklatıldı.'
+              : 'Vacation / illness active — check-ins paused neutrally with zero data loss.',
       days_remaining: null,
       resume_date: null,
     }
@@ -124,7 +132,14 @@ export function shouldPauseCheckIn(
   if (flags.is_diet_break) {
     return {
       paused: true,
-      reason: 'Diet Break aktiv — Ziel vorübergehend auf Erhalt, Check-ins pausiert.',
+      reason:
+        lang === 'de'
+          ? 'Diet Break aktiv — Ziel vorübergehend auf Erhalt, Check-ins pausiert.'
+          : lang === 'ru'
+            ? 'Перерыв в диете активен — временное поддержание, чекины на паузе.'
+            : lang === 'tr'
+              ? 'Diyet molası aktif — geçici koruma modu, kontroller duraklatıldı.'
+              : 'Diet break active — target temporarily at maintenance, check-ins paused.',
       days_remaining: null,
       resume_date: null,
     }
@@ -138,7 +153,14 @@ export function shouldPauseCheckIn(
       const rem = PAUSE_WINDOW_DAYS - elapsed
       return {
         paused: true,
-        reason: `Kreatin-Start (${flags.creatine_started_at}): Check-in für ${rem} Tage pausiert, damit intrazelluläres Wasser den TDEE nicht verzerrt.`,
+        reason:
+          lang === 'de'
+            ? `Kreatin-Start (${flags.creatine_started_at}): Check-in für ${rem} Tage pausiert, damit intrazelluläres Wasser den TDEE nicht verzerrt.`
+            : lang === 'ru'
+              ? `Старт креатина (${flags.creatine_started_at}): чекин на паузе на ${rem} дн., чтобы задержка воды не искажала TDEE.`
+              : lang === 'tr'
+                ? `Kreatin başlangıcı (${flags.creatine_started_at}): su tutulumunun TDEE’yi bozmaması için kontrol ${rem} gün duraklatıldı.`
+                : `Creatine start (${flags.creatine_started_at}): check-in paused for ${rem} days so intracellular water does not skew TDEE.`,
         days_remaining: rem,
         resume_date: addDaysIso(flags.creatine_started_at, PAUSE_WINDOW_DAYS),
       }
@@ -151,7 +173,14 @@ export function shouldPauseCheckIn(
       const rem = PAUSE_WINDOW_DAYS - elapsed
       return {
         paused: true,
-        reason: `Carb-/Diätwechsel (${flags.carb_shift_at}): Check-in für ${rem} Tage pausiert (Glykogen- & Wasser-Stabilisierung).`,
+        reason:
+          lang === 'de'
+            ? `Carb-/Diätwechsel (${flags.carb_shift_at}): Check-in für ${rem} Tage pausiert (Glykogen- & Wasser-Stabilisierung).`
+            : lang === 'ru'
+              ? `Смена углеводов / диеты (${flags.carb_shift_at}): чекин на паузе на ${rem} дн. (стабилизация гликогена и воды).`
+              : lang === 'tr'
+                ? `Karbonhidrat / diyet değişimi (${flags.carb_shift_at}): glikojen ve su dengesi için kontrol ${rem} gün duraklatıldı.`
+                : `Carb / diet shift (${flags.carb_shift_at}): check-in paused for ${rem} days (glycogen & water stabilization).`,
         days_remaining: rem,
         resume_date: addDaysIso(flags.carb_shift_at, PAUSE_WINDOW_DAYS),
       }

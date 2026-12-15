@@ -5,6 +5,15 @@
 // ============================================================================
 
 export const RU_DICT: Record<string, string> = {
+  'Translating…': 'Перевод…',
+  'LEVEL UP': 'НОВЫЙ УРОВЕНЬ',
+  'HOLD': 'УДЕРЖИВАЙ',
+  'WEEKLY SYNC SCORE': 'НЕДЕЛЬНЫЙ СЧЁТ',
+  'STREAK': 'СЕРИЯ',
+  'Gym?': 'Зал?',
+  '"Yay! Let\'s grow." / "Hehe, that tickles."': '«Ура! Давай расти.» / «Хи-хи, щекотно.»',
+  '"Hey. That\'s enough." / "Leave me alone."': '«Эй. Хватит.» / «Оставь меня.»',
+  '"Enough!" / "Move your ass to the gym."': '«Хватит!» / «Марш в зал.»',
   // Navigation & Global
   'Main navigation': 'Главная навигация',
   Volume: 'Объём',
@@ -827,6 +836,15 @@ export const RU_DICT: Record<string, string> = {
 }
 
 export const TR_DICT: Record<string, string> = {
+  'Translating…': 'Çevriliyor…',
+  'LEVEL UP': 'SEVİYE ATLADI',
+  'HOLD': 'BASILI TUT',
+  'WEEKLY SYNC SCORE': 'HAFTALIK SKOR',
+  'STREAK': 'SERİ',
+  'Gym?': 'Salon?',
+  '"Yay! Let\'s grow." / "Hehe, that tickles."': '"Yaşasın! Büyüyelim." / "Hehe, gıdıklıyor."',
+  '"Hey. That\'s enough." / "Leave me alone."': '"Hey. Yeter." / "Beni rahat bırak."',
+  '"Enough!" / "Move your ass to the gym."': '"Yeter!" / "Hadi salona."',
   // Navigation & Global
   'Main navigation': 'Ana navigasyon',
   Volume: 'Hacim',

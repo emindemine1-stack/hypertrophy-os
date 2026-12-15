@@ -23,7 +23,7 @@ import {
   type AvatarPhysiqueLevel,
   type AvatarState,
 } from '../types/avatar'
-import type { Exercise, WorkoutLog } from '../types/hypertrophy'
+import type { AppLanguage, Exercise, WorkoutLog } from '../types/hypertrophy'
 import type {
   BuddyPairConfig,
   BuddySlot,
@@ -75,6 +75,7 @@ import {
 import {
   buildLiveSnapshotFromStores,
   readStoredAccessory,
+  translateLemurminStatusTag,
   writeStoredAccessory,
 } from '../utils/lemurminLiveEngine'
 import {
@@ -97,18 +98,56 @@ import { LemurminAccessoryIcon } from './LemurminAccessoryOverlay'
 import { LemurminScene } from './LemurminScene'
 import { LemurVoiceModal } from './LemurVoiceModal'
 
-const TAP_ESCALATION_STAGES: readonly [string, string][] = [
-  ["Yay! Let's grow.", "Let's grow!"],
-  ['Yo! Ready to lift?', 'Feeling pumped today?'],
-  ['Hehe, that tickles.', 'Hehe, okay, that tickles.'],
-  ['Eep! Watch the pixels.', 'Alright, alright, hands off.'],
-  ['Haha, okay—go train.', "Tapping me doesn't count as cardio."],
-  ["Hey. That's enough.", "Bro, I'm trying to recover here."],
-  ['Seriously, leave me alone.', 'Leave me alone, man.'],
-  ['Enough, enough, enough!', 'Enough! Enough! Enough!'],
-  ['Move your ass to the gym.', 'Close the app and move your ass to the gym.'],
-  ['*silent judgment*', "I'm deducting 10 points."],
-]
+const TAP_ESCALATION_STAGES: Record<AppLanguage, readonly [string, string][]> = {
+  en: [
+    ["Yay! Let's grow.", "Let's grow!"],
+    ['Yo! Ready to lift?', 'Feeling pumped today?'],
+    ['Hehe, that tickles.', 'Hehe, okay, that tickles.'],
+    ['Eep! Watch the pixels.', 'Alright, alright, hands off.'],
+    ['Haha, okay—go train.', "Tapping me doesn't count as cardio."],
+    ["Hey. That's enough.", "Bro, I'm trying to recover here."],
+    ['Seriously, leave me alone.', 'Leave me alone, man.'],
+    ['Enough, enough, enough!', 'Enough! Enough! Enough!'],
+    ['Move your ass to the gym.', 'Close the app and move your ass to the gym.'],
+    ['*silent judgment*', "I'm deducting 10 points."],
+  ],
+  de: [
+    ['Yay! Lass uns wachsen.', 'Auf geht’s, wachsen!'],
+    ['Yo! Bereit zum Heben?', 'Heute gut im Pump?'],
+    ['Hehe, das kitzelt.', 'Hehe, okay, das kitzelt.'],
+    ['Uff! Pass auf die Pixel auf.', 'Schon gut, Hände weg.'],
+    ['Haha, okay – ab ins Gym.', 'Tippen zählt nicht als Cardio.'],
+    ['Hey. Jetzt reicht’s.', 'Bro, ich regeneriere hier gerade.'],
+    ['Im Ernst, lass mich in Ruhe.', 'Lass mich in Ruhe, Mann.'],
+    ['Genug, genug, genug!', 'Genug! Genug! Genug!'],
+    ['Beweg deinen Hintern ins Gym.', 'App schließen und ab ins Gym mit dir.'],
+    ['*stiller Blick*', 'Ich ziehe dir 10 Punkte ab.'],
+  ],
+  ru: [
+    ['Ура! Погнали расти.', 'Растём!'],
+    ['Йо! Готов тягать?', 'Есть памп сегодня?'],
+    ['Хехе, щекотно.', 'Хехе, ладно, щекотно.'],
+    ['Ой! Осторожно с пикселями.', 'Всё-всё, руки прочь.'],
+    ['Хаха, иди уже качайся.', 'Тапы по мне — не кардио.'],
+    ['Эй. Хватит уже.', 'Бро, я вообще-то восстанавливаюсь.'],
+    ['Серьёзно, оставь меня в покое.', 'Отстань уже, а.'],
+    ['Хватит, хватит, хватит!', 'Хватит! Хватит! Хватит!'],
+    ['Тащи себя в зал.', 'Закрой приложение и иди в зал.'],
+    ['*молчаливый осуждающий взгляд*', 'Я снимаю 10 очков.'],
+  ],
+  tr: [
+    ['Yaşasın! Büyüyelim.', 'Haydi büyüyelim!'],
+    ['Selam! Kaldırmaya hazır mısın?', 'Bugün pump nasıl?'],
+    ['Hehe, gıdıklıyor.', 'Hehe, tamam, gıdıklanıyorum.'],
+    ['Hop! Piksellere dikkat et.', 'Tamam tamam, ellerini çek.'],
+    ['Haha, tamam — antrenmana git.', 'Bana dokunmak kardiyo sayılmaz.'],
+    ['Hey. Bu kadar yeter.', 'Kanka, burada toparlanmaya çalışıyorum.'],
+    ['Cidden rahat bırak beni.', 'Rahat bırak beni artık.'],
+    ['Yeter, yeter, yeter!', 'Yeter! Yeter! Yeter!'],
+    ['Kalk doğru salona git.', 'Uygulamayı kapat ve doğru salona git.'],
+    ['*sessiz yargılama*', '10 puan düşüyorum.'],
+  ],
+}
 
 interface LevelSceneFx {
   sun?: { x: string; y: string; size: number }
@@ -334,7 +373,8 @@ export function AvatarView({
     }
 
     // Pick a random quote from the current escalation stage (0..9)
-    const stageOptions = TAP_ESCALATION_STAGES[currentStage] ?? TAP_ESCALATION_STAGES[0]
+    const langStages = TAP_ESCALATION_STAGES[lang] ?? TAP_ESCALATION_STAGES.en
+    const stageOptions = langStages[currentStage] ?? langStages[0]
     const quote = stageOptions[Math.floor(Math.random() * stageOptions.length)]
     setReactionText(quote)
 
@@ -574,17 +614,41 @@ export function AvatarView({
             'GEH TRAINIEREN! 💢',
             '*starrt böse* 💢',
           ]
-        : [
-            `+1 (${updated.todayCount}×)`,
-            'Hehe, stop!',
-            'Hey, hands off!',
-            'Yo, enough!',
-            'Leave me alone!',
-            'Bro, stop!!',
-            'ENOUGH!! 💢',
-            'GO LIFT!! 💢',
-            '*angry glare* 💢',
-          ]
+        : lang === 'ru'
+          ? [
+              `+1 (${updated.todayCount}×)`,
+              'Хехе, хватит!',
+              'Эй, руки прочь!',
+              'Слышь, хватит!',
+              'Оставь меня в покое!',
+              'Бро, прекрати!!',
+              'ХВАТИТ!! 💢',
+              'ИДИ КАЧАЙСЯ! 💢',
+              '*злобно смотрит* 💢',
+            ]
+          : lang === 'tr'
+            ? [
+                `+1 (${updated.todayCount}×)`,
+                'Hehe, dur!',
+                'Hey, ellerini çek!',
+                'Yeter artık!',
+                'Beni rahat bırak!',
+                'Kanka, kes şunu!!',
+                'YETER!! 💢',
+                'SALONA GİT! 💢',
+                '*ters bakış* 💢',
+              ]
+            : [
+                `+1 (${updated.todayCount}×)`,
+                'Hehe, stop!',
+                'Hey, hands off!',
+                'Yo, enough!',
+                'Leave me alone!',
+                'Bro, stop!!',
+                'ENOUGH!! 💢',
+                'GO LIFT!! 💢',
+                '*angry glare* 💢',
+              ]
 
     if (streak >= 6) {
       playTapPissed()
@@ -974,7 +1038,7 @@ export function AvatarView({
       ctx.fillText(`LVL ${avatar.physiqueLevel}`, imgX + 58, imgY + imgH - 104)
 
       // Streak pill on top-right of stage
-      const streakLabel = `${avatar.streakWeeks}W STREAK`
+      const streakLabel = `${avatar.streakWeeks}W ${tr('STREAK', 'STREAK').toUpperCase()}`
       drawRoundedRect(ctx, imgX + imgW - 224, imgY + 24, 196, 46, 23)
       ctx.fillStyle = avatar.streakWeeks > 0 ? '#D71921' : 'rgba(20,20,20,0.88)'
       ctx.fill()
@@ -1000,7 +1064,7 @@ export function AvatarView({
       const scoreY = 894
       ctx.fillStyle = '#8E8E8E'
       ctx.font = '600 22px "Space Mono", monospace'
-      ctx.fillText('WEEKLY SYNC SCORE', 96, scoreY)
+      ctx.fillText(tr('WOCHEN-SYNC-SCORE', 'WEEKLY SYNC SCORE'), 96, scoreY)
 
       ctx.fillStyle = '#FFFFFF'
       ctx.font = '700 72px "Space Mono", monospace'
@@ -1033,7 +1097,7 @@ export function AvatarView({
       ctx.fill()
       ctx.fillStyle = '#8E8E8E'
       ctx.font = '600 20px "Space Mono", monospace'
-      ctx.fillText('VOLUME SYNC', 124, tileY + 42)
+      ctx.fillText(tr('VOLUMEN-SYNC', 'VOLUME SYNC'), 124, tileY + 42)
       ctx.fillStyle = '#FFFFFF'
       ctx.font = '700 40px "Space Mono", monospace'
       ctx.fillText(`${metrics.workoutsCompleted} / ${avatar.weeklyGymGoal}`, 124, tileY + 98)
@@ -1049,7 +1113,7 @@ export function AvatarView({
       ctx.fill()
       ctx.fillStyle = '#8E8E8E'
       ctx.font = '600 20px "Space Mono", monospace'
-      ctx.fillText('FOOD SYNC', tile2X + 28, tileY + 42)
+      ctx.fillText(tr('FOOD-SYNC', 'FOOD SYNC'), tile2X + 28, tileY + 42)
       ctx.fillStyle = '#FFFFFF'
       ctx.font = '700 40px "Space Mono", monospace'
       ctx.fillText(`${metrics.foodDaysHit} / ${avatar.weeklyFoodGoal}`, tile2X + 28, tileY + 98)
@@ -1709,7 +1773,7 @@ export function AvatarView({
                         }}
                         className="touch-btn px-2 py-0.5 rounded-full bg-[#161616] border border-white/[0.14] font-tech text-[10px] text-[#CCCCCC] truncate max-w-[165px]"
                       >
-                        {userSnapshot.statusTag}
+                        {translateLemurminStatusTag(userSnapshot.statusTag, avatar.physiqueLevel, lang)}
                       </button>
                     )}
                   </div>
@@ -1774,11 +1838,11 @@ export function AvatarView({
                 }`}
               >
                 {metrics.projectedOutcome === 'level_up'
-                  ? 'LEVEL UP'
+                  ? tr('LEVEL UP', 'LEVEL UP')
                   : metrics.projectedOutcome === 'protected'
                     ? tr('GESCHÜTZT', 'PROTECTED')
                     : metrics.projectedOutcome === 'hold'
-                      ? 'HOLD'
+                      ? tr('HALTEN', 'HOLD')
                       : tr('AUFBAU', 'BUILDING')}
               </span>
             </div>
@@ -1894,7 +1958,7 @@ export function AvatarView({
             <div className="relative h-4 font-tech text-[10px] text-[#7D7D7D]">
               <span className="absolute left-0">0</span>
               <span className="absolute left-1/2 -translate-x-1/2 text-[#A3A3A3]">
-                50 ({tr('Hold', 'Hold')})
+                50 ({tr('Halten', 'Hold')})
               </span>
               <span className="absolute left-[80%] -translate-x-1/2 text-[#FFFFFF]">
                 80 ({tr('Up', 'Up')})
@@ -1935,7 +1999,7 @@ export function AvatarView({
               <div className="flex items-center justify-between gap-1">
                 <span className="inline-flex items-center gap-1 font-tech text-[10px] text-[#8E8E8E]">
                   <Dumbbell className="w-3 h-3 text-[#FFFFFF]" />
-                  <span>VOLUME SYNC</span>
+                  <span>{tr('VOLUMEN-SYNC', 'VOLUME SYNC')}</span>
                 </span>
                 <span className="font-tech text-[10px] text-[#CCCCCC]">
                   {metrics.gymScore}/60
@@ -1960,7 +2024,7 @@ export function AvatarView({
               <div className="flex items-center justify-between gap-1">
                 <span className="inline-flex items-center gap-1 font-tech text-[10px] text-[#8E8E8E]">
                   <Utensils className="w-3 h-3 text-[#FFFFFF]" />
-                  <span>FOOD SYNC</span>
+                  <span>{tr('FOOD-SYNC', 'FOOD SYNC')}</span>
                 </span>
                 <span className="font-tech text-[10px] text-[#CCCCCC]">
                   {metrics.foodScore}/40

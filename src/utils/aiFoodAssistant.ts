@@ -223,6 +223,25 @@ export function scaleAiItemMacros(per100g: AiFoodMacrosPer100g, grams: number): 
  * Formats the top detected micronutrients for an AI food/supplement item at the given gram amount
  * so users immediately see Magnesium, Vitamin D, Zinc, EPA/DHA, etc. before logging.
  */
+function microBadgeName(
+  key: 'zinc' | 'iron' | 'k' | 'na' | 'caf' | 'fiber' | 'se' | 'iodine' | 'glycine' | 'taurine',
+  lang: AppLanguage
+): string {
+  const map: Record<typeof key, Record<AppLanguage, string>> = {
+    zinc: { de: 'Zink', en: 'Zinc', ru: 'Цинк', tr: 'Çinko' },
+    iron: { de: 'Eisen', en: 'Iron', ru: 'Железо', tr: 'Demir' },
+    k: { de: 'Kalium', en: 'K', ru: 'Калий', tr: 'K' },
+    na: { de: 'Natrium', en: 'Na', ru: 'Натрий', tr: 'Na' },
+    caf: { de: 'Koffein', en: 'Caffeine', ru: 'Кофеин', tr: 'Kafein' },
+    fiber: { de: 'Ballastst.', en: 'Fiber', ru: 'Клетчатка', tr: 'Lif' },
+    se: { de: 'Selen', en: 'Se', ru: 'Селен', tr: 'Se' },
+    iodine: { de: 'Jod', en: 'Iodine', ru: 'Йод', tr: 'İyot' },
+    glycine: { de: 'Glycin', en: 'Glycine', ru: 'Глицин', tr: 'Glisin' },
+    taurine: { de: 'Taurin', en: 'Taurine', ru: 'Таурин', tr: 'Taurin' },
+  }
+  return map[key][lang]
+}
+
 export function formatAiItemMicroHighlights(
   item: Pick<AiFoodItem, 'microsPer100g' | 'extendedMicrosPer100g'>,
   grams: number,
@@ -242,10 +261,10 @@ export function formatAiItemMicroHighlights(
       badges.push(`Vit D ${Math.round((m.vitamin_d_ug ?? 0) * factor * 10) / 10} µg`)
     }
     if ((m.zinc_mg ?? 0) * factor >= 0.3) {
-      badges.push(`${lang === 'de' ? 'Zink' : 'Zinc'} ${Math.round((m.zinc_mg ?? 0) * factor * 10) / 10} mg`)
+      badges.push(`${microBadgeName('zinc', lang)} ${Math.round((m.zinc_mg ?? 0) * factor * 10) / 10} mg`)
     }
     if ((m.iron_mg ?? 0) * factor >= 0.3) {
-      badges.push(`${lang === 'de' ? 'Eisen' : 'Iron'} ${Math.round((m.iron_mg ?? 0) * factor * 10) / 10} mg`)
+      badges.push(`${microBadgeName('iron', lang)} ${Math.round((m.iron_mg ?? 0) * factor * 10) / 10} mg`)
     }
     if ((m.vitamin_c_mg ?? 0) * factor >= 2) {
       badges.push(`Vit C ${Math.round((m.vitamin_c_mg ?? 0) * factor)} mg`)
@@ -254,16 +273,16 @@ export function formatAiItemMicroHighlights(
       badges.push(`B12 ${Math.round((m.vitamin_b12_ug ?? 0) * factor * 10) / 10} µg`)
     }
     if ((m.potassium_mg ?? 0) * factor >= 50) {
-      badges.push(`${lang === 'de' ? 'Kalium' : 'K'} ${Math.round((m.potassium_mg ?? 0) * factor)} mg`)
+      badges.push(`${microBadgeName('k', lang)} ${Math.round((m.potassium_mg ?? 0) * factor)} mg`)
     }
     if ((m.sodium_mg ?? 0) * factor >= 50) {
-      badges.push(`${lang === 'de' ? 'Natrium' : 'Na'} ${Math.round((m.sodium_mg ?? 0) * factor)} mg`)
+      badges.push(`${microBadgeName('na', lang)} ${Math.round((m.sodium_mg ?? 0) * factor)} mg`)
     }
     if ((m.caffeine_mg ?? 0) * factor >= 5) {
-      badges.push(`${lang === 'de' ? 'Koffein' : 'Caffeine'} ${Math.round((m.caffeine_mg ?? 0) * factor)} mg`)
+      badges.push(`${microBadgeName('caf', lang)} ${Math.round((m.caffeine_mg ?? 0) * factor)} mg`)
     }
     if ((m.fiber_g ?? 0) * factor >= 1) {
-      badges.push(`${lang === 'de' ? 'Ballastst.' : 'Fiber'} ${Math.round((m.fiber_g ?? 0) * factor * 10) / 10} g`)
+      badges.push(`${microBadgeName('fiber', lang)} ${Math.round((m.fiber_g ?? 0) * factor * 10) / 10} g`)
     }
   }
 
@@ -278,16 +297,16 @@ export function formatAiItemMicroHighlights(
       badges.push(`Vit K ${Math.round((ext.vitamin_k_ug ?? 0) * factor)} µg`)
     }
     if ((ext.selenium_ug ?? 0) * factor >= 5) {
-      badges.push(`${lang === 'de' ? 'Selen' : 'Se'} ${Math.round((ext.selenium_ug ?? 0) * factor)} µg`)
+      badges.push(`${microBadgeName('se', lang)} ${Math.round((ext.selenium_ug ?? 0) * factor)} µg`)
     }
     if ((ext.iodine_ug ?? 0) * factor >= 10) {
-      badges.push(`${lang === 'de' ? 'Jod' : 'Iodine'} ${Math.round((ext.iodine_ug ?? 0) * factor)} µg`)
+      badges.push(`${microBadgeName('iodine', lang)} ${Math.round((ext.iodine_ug ?? 0) * factor)} µg`)
     }
     if ((ext.glycine_g ?? 0) * factor >= 0.3) {
-      badges.push(`${lang === 'de' ? 'Glycin' : 'Glycine'} ${Math.round((ext.glycine_g ?? 0) * factor * 10) / 10} g`)
+      badges.push(`${microBadgeName('glycine', lang)} ${Math.round((ext.glycine_g ?? 0) * factor * 10) / 10} g`)
     }
     if ((ext.taurine_mg ?? 0) * factor >= 100) {
-      badges.push(`${lang === 'de' ? 'Taurin' : 'Taurine'} ${Math.round((ext.taurine_mg ?? 0) * factor)} mg`)
+      badges.push(`${microBadgeName('taurine', lang)} ${Math.round((ext.taurine_mg ?? 0) * factor)} mg`)
     }
     if ((ext.vitamin_b6_mg ?? 0) * factor >= 0.3) {
       badges.push(`B6 ${Math.round((ext.vitamin_b6_mg ?? 0) * factor * 10) / 10} mg`)
@@ -354,9 +373,9 @@ function buildSystemPrompt(lang: AppLanguage): string {
     '1. Return ONLY a single valid JSON object. No markdown code fences, no text before or after the JSON.',
     '2. Exact JSON schema:',
     '{',
-    '  "reply": "concise 1-2 sentence confirmation or explanation in the user\'s language (default ' +
+    '  "reply": "concise 1-2 sentence confirmation or explanation STRICTLY in ' +
       (lang === 'de' ? 'German' : lang === 'ru' ? 'Russian' : lang === 'tr' ? 'Turkish' : 'English') +
-      ')",',
+      ' (even if the user spoke or wrote a different language)",',
     '  "items": [',
     '    {',
     '      "name": "Product or food name (include flavor if relevant)",',
@@ -591,7 +610,11 @@ function sanitizeAiResponse(raw: unknown, lang: AppLanguage): AiFoodResponse {
       ? obj.reply.trim()
       : lang === 'de'
         ? 'Lebensmittel erkannt. Prüfe die Grammzahlen und logge sie mit einem Tipp.'
-        : 'Items detected. Review the gram amounts and log them in one tap.'
+        : lang === 'ru'
+          ? 'Продукты распознаны. Проверь граммы и запиши одним касанием.'
+          : lang === 'tr'
+            ? 'Besinler algılandı. Gramajı kontrol et ve tek dokunuşla kaydet.'
+            : 'Items detected. Review the gram amounts and log them in one tap.'
 
   const rawItems = Array.isArray(obj.items) ? obj.items : []
   const items: AiFoodItem[] = []

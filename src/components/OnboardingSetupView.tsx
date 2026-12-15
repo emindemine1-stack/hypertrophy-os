@@ -15,7 +15,7 @@ import {
   Upload,
   User,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { MICRONUTRIENT_TARGETS } from '../data/nutritionSeed'
 import type { OnboardingPayload } from '../data/tabulaRasa'
 import { useLanguage } from '../i18n/LanguageContext'
@@ -27,10 +27,15 @@ import type {
   MacroPreference,
   PersonalNutritionGoal,
 } from '../types/personal'
-import { analyzeHealthProfile } from '../utils/aiHealthProfiler'
+import {
+  analyzeHealthProfile,
+  getHealthQuickChips,
+  translateHealthProfile,
+} from '../utils/aiHealthProfiler'
 import { getGeminiApiKey, setGeminiApiKey } from '../utils/foodWaterfall'
 import {
   clearHealthProfile,
+  getLocalizedHealthText,
   writeHealthProfile,
   type CoreMicroKey,
   type HealthCustomizationProfile,
@@ -64,6 +69,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
 
   // Step 3 — AI Health & Nutrition Check ("Healthmaxxing")
   const [healthInput, setHealthInput] = useState('')
+  const [selectedChipId, setSelectedChipId] = useState<string | null>(null)
   const [healthLoading, setHealthLoading] = useState(false)
   const [healthProfile, setHealthProfile] = useState<HealthCustomizationProfile | null>(null)
   const [showKeyInput, setShowKeyInput] = useState(false)
@@ -71,8 +77,32 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
   const [keySavedToast, setKeySavedToast] = useState(false)
 
   const stt = useSpeechStt(geminiKey, (transcript) => {
+    setSelectedChipId(null)
     setHealthInput(transcript)
   })
+
+  const healthQuickChips = useMemo(() => getHealthQuickChips(lang), [lang])
+  const effectiveHealthInput = useMemo(() => {
+    if (!selectedChipId) return healthInput
+    return healthQuickChips.find((c) => c.id === selectedChipId)?.text ?? healthInput
+  }, [selectedChipId, healthQuickChips, healthInput])
+
+  const localizedHealth = useMemo(
+    () => (healthProfile ? getLocalizedHealthText(healthProfile, lang) : null),
+    [healthProfile, lang]
+  )
+  const isTranslatingHealth = Boolean(healthProfile && localizedHealth?.needsTranslation)
+
+  useEffect(() => {
+    if (!healthProfile || !localizedHealth?.needsTranslation) return
+    let cancelled = false
+    void translateHealthProfile(healthProfile, lang, geminiKey).then((translated) => {
+      if (!cancelled) setHealthProfile(translated)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [healthProfile, localizedHealth?.needsTranslation, lang, geminiKey])
 
   const parsedAge = Math.max(14, Math.min(90, Number(age) || 25))
   const parsedHeight = Math.max(130, Math.min(230, Number(heightCm) || 180))
@@ -101,7 +131,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
   }, [sex, parsedWeight, parsedHeight, parsedAge, neat, weeklyRatePct])
 
   const handleAnalyzeHealth = async (overrideText?: string) => {
-    const query = (overrideText ?? healthInput).trim()
+    const query = (overrideText ?? effectiveHealthInput).trim()
     if (!query || healthLoading) return
     stt.stop()
     setHealthLoading(true)
@@ -162,44 +192,6 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
       water_target_ml: activeHealth?.waterTargetMl,
     })
   }
-
-  const healthQuickChips = [
-    {
-      label: tr('Krebs / Therapie', 'Cancer / Therapy'),
-      text: tr(
-        'Ich bin in einer Krebstherapie und möchte mein Gewicht und meine Muskulatur gesund schützen.',
-        'I am undergoing cancer therapy and want to protect my weight and muscle mass safely.'
-      ),
-    },
-    {
-      label: tr('Verletzung / Reha', 'Injury / Rehab'),
-      text: tr(
-        'Ich habe eine Verletzung (Knie/Schulter) und bin in der Regeneration.',
-        'I have an injury (knee/shoulder) and am currently recovering.'
-      ),
-    },
-    {
-      label: tr('Eisen / Vit-D Mangel', 'Iron / Vit-D low'),
-      text: tr(
-        'Ich habe niedrige Eisen- und Vitamin-D-Werte und fühle mich oft müde.',
-        'I have low iron and vitamin D levels and often feel fatigued.'
-      ),
-    },
-    {
-      label: tr('Stress / Schlaf', 'Stress / Sleep'),
-      text: tr(
-        'Ich habe viel Stress im Alltag und schlafe schlecht.',
-        'I have high daily stress and poor sleep quality.'
-      ),
-    },
-    {
-      label: tr('Vegan / Pflanzlich', 'Vegan / Plant-based'),
-      text: tr(
-        'Ich ernähre mich vegan / pflanzlich und möchte alle wichtigen Mikros abdecken.',
-        'I follow a vegan / plant-based diet and want to cover all key micronutrients.'
-      ),
-    },
-  ]
 
   const changedMicros = useMemo(() => {
     if (!healthProfile) return []
@@ -667,9 +659,10 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                 <div className="flex flex-wrap gap-1.5">
                   {healthQuickChips.map((chip) => (
                     <button
-                      key={chip.label}
+                      key={chip.id}
                       type="button"
                       onClick={() => {
+                        setSelectedChipId(chip.id)
                         setHealthInput(chip.text)
                         void handleAnalyzeHealth(chip.text)
                       }}
@@ -685,8 +678,11 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                   <div className="relative">
                     <textarea
                       rows={3}
-                      value={healthInput}
-                      onChange={(e) => setHealthInput(e.target.value)}
+                      value={effectiveHealthInput}
+                      onChange={(e) => {
+                        setSelectedChipId(null)
+                        setHealthInput(e.target.value)
+                      }}
                       placeholder={tr(
                         'z. B. "Ich bin in Krebstherapie" oder "Knieverletzung & Eisenmangel, will gesund bleiben"...',
                         'e.g. "Undergoing cancer therapy" or "Knee injury & low iron, want to optimize health"...'
@@ -696,7 +692,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                     {stt.supported && (
                       <button
                         type="button"
-                        onClick={() => stt.toggle(healthInput)}
+                        onClick={() => stt.toggle(effectiveHealthInput)}
                         disabled={stt.transcribing}
                         aria-label={tr('Spracheingabe', 'Voice input')}
                         className={`touch-btn absolute right-2.5 bottom-2.5 w-9 h-9 rounded-full flex items-center justify-center border transition-colors ${
@@ -718,7 +714,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
 
                   <button
                     type="button"
-                    disabled={!healthInput.trim() || healthLoading}
+                    disabled={!effectiveHealthInput.trim() || healthLoading}
                     onClick={() => void handleAnalyzeHealth()}
                     className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold flex items-center justify-center gap-2"
                   >
@@ -739,7 +735,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                 </div>
               </section>
 
-              {healthProfile && (
+              {healthProfile && localizedHealth && (
                 <section className="n-card p-4 space-y-3.5 border border-white/[0.2] animate-pop">
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
@@ -747,6 +743,11 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                       <span className="text-xs font-bold text-[#FFFFFF]">
                         {tr('Deine Anpassungen', 'Your tailored targets')}
                       </span>
+                      {isTranslatingHealth && (
+                        <span className="font-tech text-[10px] text-[#8E8E8E]">
+                          · {tr('Übersetze…', 'Translating…')}
+                        </span>
+                      )}
                     </div>
                     <button
                       type="button"
@@ -758,9 +759,9 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                     </button>
                   </div>
 
-                  {healthProfile.focusHighlights.length > 0 && (
+                  {localizedHealth.focusHighlights.length > 0 && (
                     <div className="flex flex-wrap gap-1.5">
-                      {healthProfile.focusHighlights.map((tag) => (
+                      {localizedHealth.focusHighlights.map((tag) => (
                         <span
                           key={tag}
                           className="px-2.5 py-1 rounded-full bg-white/[0.1] border border-white/[0.14] text-[10px] font-semibold text-[#FFFFFF]"
@@ -771,7 +772,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                     </div>
                   )}
 
-                  <p className="text-xs text-[#CCCCCC] leading-relaxed">{healthProfile.summary}</p>
+                  <p className="text-xs text-[#CCCCCC] leading-relaxed">{localizedHealth.summary}</p>
 
                   {/* Calorie / Goal / Water Adjustments */}
                   {(healthProfile.kcalDelta !== 0 ||
@@ -840,11 +841,11 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
                   )}
 
                   {/* Medical Disclaimer */}
-                  {healthProfile.medicalDisclaimer && (
+                  {localizedHealth.medicalDisclaimer && (
                     <div className="p-3 rounded-2xl bg-[#1A1510] border border-amber-500/30 flex items-start gap-2.5">
                       <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
                       <p className="text-[11px] text-amber-100/90 leading-relaxed">
-                        {healthProfile.medicalDisclaimer}
+                        {localizedHealth.medicalDisclaimer}
                       </p>
                     </div>
                   )}

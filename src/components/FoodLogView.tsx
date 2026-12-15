@@ -46,6 +46,7 @@ import {
 import { ensureSeedLoaded } from '../utils/foodWaterfall'
 import {
   clearHealthProfile,
+  getLocalizedHealthText,
   HEALTH_PROFILE_CHANGED_EVENT,
   readHealthProfile,
   type CoreMicroKey,
@@ -812,7 +813,9 @@ export function FoodLogView({
                 </button>
               </div>
 
-              {healthProfile ? (
+              {healthProfile ? (() => {
+                const localizedHealth = getLocalizedHealthText(healthProfile, lang)
+                return (
                 <div className="n-card-soft p-3 space-y-2 border border-white/[0.12]">
                   <div className="flex items-center justify-between gap-2">
                     <button
@@ -862,9 +865,9 @@ export function FoodLogView({
                     </div>
                   </div>
 
-                  {healthProfile.focusHighlights.length > 0 && (
+                  {localizedHealth.focusHighlights.length > 0 && (
                     <div className="flex flex-wrap gap-1">
-                      {healthProfile.focusHighlights.map((tag) => (
+                      {localizedHealth.focusHighlights.map((tag) => (
                         <span
                           key={tag}
                           className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[10px] font-medium text-[#CCCCCC]"
@@ -878,20 +881,21 @@ export function FoodLogView({
                   {healthDetailsOpen && (
                     <div className="space-y-2 pt-1.5 border-t border-white/[0.08] animate-pop">
                       <p className="text-[11px] text-[#CCCCCC] leading-relaxed">
-                        {healthProfile.summary}
+                        {localizedHealth.summary}
                       </p>
-                      {healthProfile.medicalDisclaimer && (
+                      {localizedHealth.medicalDisclaimer && (
                         <div className="p-2.5 rounded-xl bg-[#1A1510] border border-amber-500/25 flex items-start gap-2">
                           <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
                           <p className="text-[10px] text-amber-100/90 leading-relaxed">
-                            {healthProfile.medicalDisclaimer}
+                            {localizedHealth.medicalDisclaimer}
                           </p>
                         </div>
                       )}
                     </div>
                   )}
                 </div>
-              ) : (
+                )
+              })() : (
                 onOpenHealthCheck && (
                   <button
                     type="button"
