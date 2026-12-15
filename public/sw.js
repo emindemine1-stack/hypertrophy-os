@@ -2,7 +2,7 @@
 // Ensures every friend's installed iPhone/Android PWA receives updates automatically
 // while remaining usable offline inside basement gyms. Never touches IndexedDB data.
 
-const CACHE_NAME = 'hypertrophy-os-shell-v42'
+const CACHE_NAME = 'hypertrophy-os-shell-v43'
 
 self.addEventListener('install', (event) => {
   event.waitUntil(

@@ -170,6 +170,7 @@ export function AiTrainingCoachModal({
   }
 
   const handleSend = async (overrideText?: string) => {
+    stt.stop()
     const text = (overrideText ?? inputText).trim()
     if (!text || busy) return
     if (!savedKey) {

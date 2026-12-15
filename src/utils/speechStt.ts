@@ -85,10 +85,18 @@ export function useSpeechStt(
     const rec = recognitionRef.current
     if (rec) {
       recognitionRef.current = null
+      rec.onstart = null
+      rec.onresult = null
+      rec.onerror = null
+      rec.onend = null
       try {
-        rec.stop()
+        rec.abort()
       } catch {
-        // ignore
+        try {
+          rec.stop()
+        } catch {
+          // ignore
+        }
       }
     }
     setListening(false)

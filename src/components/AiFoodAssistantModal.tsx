@@ -313,6 +313,7 @@ export function AiFoodAssistantModal({
   }
 
   const handleResetChat = () => {
+    stt.stop()
     playUiTick()
     setMessages([])
     setApiHistory([])
@@ -323,6 +324,7 @@ export function AiFoodAssistantModal({
   }
 
   const handleSend = async (overrideText?: string) => {
+    stt.stop()
     const text = (overrideText ?? inputText).trim()
     const currentAttachment = attachment
     if ((!text && !currentAttachment) || busy) return
@@ -464,6 +466,7 @@ export function AiFoodAssistantModal({
   }
 
   const handleLogSelected = () => {
+    stt.stop()
     const selectedItems = items.filter((it) => it.selected && parseGramsInput(it.gramsText) > 0)
     if (selectedItems.length === 0) {
       playDeleteOrError()
