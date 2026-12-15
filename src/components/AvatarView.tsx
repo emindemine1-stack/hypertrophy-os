@@ -22,7 +22,7 @@ import {
   type AvatarState,
 } from '../types/avatar'
 import type { Exercise, WorkoutLog } from '../types/hypertrophy'
-import type { BuddyPairConfig, LemurminAccessory } from '../types/lemurmin'
+import type { BuddyPairConfig, FriendsState, LemurminAccessory } from '../types/lemurmin'
 import type { FoodLogEntry } from '../types/nutrition'
 import type { NutritionContextFlags, PersonalNutritionGoal } from '../types/personal'
 import {
@@ -37,6 +37,12 @@ import {
   readBuddyConfig,
   writeBuddyConfig,
 } from '../utils/buddySync'
+import {
+  fetchAllFriendProfiles,
+  publishMyFriendProfile,
+  readFriendsState,
+  writeFriendsState,
+} from '../utils/friendsSync'
 import {
   getCachedLemurClips,
   playCustomLemurVoice,
@@ -59,6 +65,7 @@ import {
 } from '../utils/soundEngine'
 import { LEMURMIN_ACCESSORY_OPTIONS } from '../utils/lemurminAccessories'
 import { BuddyPairingModal } from './BuddyPairingModal'
+import { FriendsSheetModal } from './FriendsSheetModal'
 import { LemurminAccessoryIcon } from './LemurminAccessoryOverlay'
 import { LemurminScene } from './LemurminScene'
 import { LemurVoiceModal } from './LemurVoiceModal'
@@ -221,11 +228,13 @@ export function AvatarView({
   const { lang, tr } = useLanguage()
   const [soundEnabled, setSoundEnabledState] = useSoundEnabled()
   const [voiceModalOpen, setVoiceModalOpen] = useState(false)
+  const [friendsSheetOpen, setFriendsSheetOpen] = useState(false)
   const [buddyModalOpen, setBuddyModalOpen] = useState(false)
   const [editingGoals, setEditingGoals] = useState(false)
   const [accessory, setAccessory] = useState<LemurminAccessory>(() => readStoredAccessory())
   const [styleTrayOpen, setStyleTrayOpen] = useState(false)
   const [buddyConfig, setBuddyConfig] = useState<BuddyPairConfig>(() => readBuddyConfig())
+  const [friendsState, setFriendsState] = useState<FriendsState>(() => readFriendsState())
   const [inspectedTarget, setInspectedTarget] = useState<'user' | 'buddy' | null>(null)
   const [customVoiceCount, setCustomVoiceCount] = useState(() => getCachedLemurClips().length)
   const [sharing, setSharing] = useState(false)
@@ -390,6 +399,12 @@ export function AvatarView({
   )
 
   const rawBuddySnapshot = useMemo(() => {
+    if (friendsState.selectedStageFriendCode) {
+      const match = friendsState.friends.find(
+        (f) => f.friendCode === friendsState.selectedStageFriendCode
+      )
+      if (match?.snapshot) return match.snapshot
+    }
     if (buddyConfig.mockEnabled) {
       return buildMockBuddySnapshot(buddyConfig.mockPreset, nowMs, accessory)
     }
@@ -397,7 +412,7 @@ export function AvatarView({
       return buddyConfig.cachedBuddySnapshot
     }
     return null
-  }, [buddyConfig, nowMs, accessory])
+  }, [friendsState.selectedStageFriendCode, friendsState.friends, buddyConfig, nowMs, accessory])
 
   const handleSelectAccessory = (next: LemurminAccessory) => {
     playUiTick()
@@ -406,7 +421,10 @@ export function AvatarView({
   }
 
   const buddySnapshot = buddyConfig.showBuddyInScene ? rawBuddySnapshot : null
-  const buddyActive = rawBuddySnapshot !== null || Boolean(buddyConfig.pairCode && buddyConfig.slot)
+  const buddyActive =
+    friendsState.friends.length > 0 ||
+    rawBuddySnapshot !== null ||
+    Boolean(buddyConfig.pairCode && buddyConfig.slot)
 
   const handleSetShowBuddy = (show: boolean) => {
     playUiTick()
@@ -417,6 +435,42 @@ export function AvatarView({
       return next
     })
   }
+
+  // Auto-publish own permanent friend profile (debounced 1s) so all friends see live status
+  useEffect(() => {
+    const myCode = friendsState.myFriendCode
+    const timer = window.setTimeout(() => {
+      void publishMyFriendProfile(myCode, userSnapshot)
+    }, 1000)
+    return () => window.clearTimeout(timer)
+  }, [friendsState.myFriendCode, userSnapshot])
+
+  // Refresh all added friends in one batch request on mount
+  useEffect(() => {
+    const codes = friendsState.friends.map((f) => f.friendCode)
+    if (codes.length === 0) return
+    let active = true
+    void fetchAllFriendProfiles(codes)
+      .then((fetched) => {
+        if (!active || Object.keys(fetched).length === 0) return
+        setFriendsState((prev) => {
+          const next: FriendsState = {
+            ...prev,
+            friends: prev.friends.map((entry) => ({
+              ...entry,
+              snapshot: fetched[entry.friendCode] ?? entry.snapshot,
+            })),
+          }
+          writeFriendsState(next)
+          return next
+        })
+      })
+      .catch(() => undefined)
+    return () => {
+      active = false
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [friendsState.friends.length])
 
   // Fetch buddy snapshot on Lemurmin tab mount / focus
   useEffect(() => {
@@ -775,19 +829,26 @@ export function AvatarView({
             <button
               id="avatar-buddy-btn"
               type="button"
-              aria-label={tr('1v1 Buddy Modus', '1v1 Buddy Mode')}
-              title={tr('1v1 Buddy Modus', '1v1 Buddy Mode')}
+              aria-label={tr('Freunde', 'Friends')}
+              title={tr('Freunde', 'Friends')}
               onClick={() => {
                 playUiTick()
-                setBuddyModalOpen(true)
+                setFriendsSheetOpen(true)
               }}
-              className={`relative touch-btn w-7 h-7 rounded-full border flex items-center justify-center transition-colors ${
+              className={`relative touch-btn h-7 rounded-full border flex items-center justify-center gap-1 transition-colors ${
+                friendsState.friends.length > 0 ? 'px-2' : 'w-7'
+              } ${
                 buddyActive
                   ? 'bg-[#FFFFFF] border-[#FFFFFF] text-[#000000]'
                   : 'bg-[#161616] border-white/[0.12] text-[#CCCCCC] hover:text-[#FFFFFF]'
               }`}
             >
-              <Users className="w-3.5 h-3.5" />
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              {friendsState.friends.length > 0 && (
+                <span className="font-tech text-[10px] font-bold">
+                  {friendsState.friends.length}
+                </span>
+              )}
               {buddyActive && (
                 <span
                   aria-hidden="true"
@@ -1615,6 +1676,49 @@ export function AvatarView({
         <LemurVoiceModal
           onClose={() => setVoiceModalOpen(false)}
           onNotify={onNotify}
+        />
+      )}
+
+      {friendsSheetOpen && (
+        <FriendsSheetModal
+          friendsState={friendsState}
+          displayName={buddyConfig.customDisplayName || displayName || ''}
+          mySnapshot={userSnapshot}
+          onUpdateFriends={(next) => {
+            setFriendsState(next)
+            setInspectedTarget(null)
+          }}
+          onUpdateDisplayName={(cleanName) => {
+            setBuddyConfig((prev) => {
+              const next = { ...prev, customDisplayName: cleanName }
+              writeBuddyConfig(next)
+              return next
+            })
+          }}
+          onSelectStageFriend={(friendCode) => {
+            setFriendsState((prev) => {
+              const next: FriendsState = {
+                ...prev,
+                selectedStageFriendCode: friendCode,
+              }
+              writeFriendsState(next)
+              return next
+            })
+            if (friendCode) {
+              setBuddyConfig((prev) => {
+                const next = { ...prev, showBuddyInScene: true }
+                writeBuddyConfig(next)
+                return next
+              })
+            }
+            setInspectedTarget(null)
+          }}
+          onOpenLegacyPair={() => {
+            setFriendsSheetOpen(false)
+            setBuddyModalOpen(true)
+          }}
+          onNotify={onNotify}
+          onClose={() => setFriendsSheetOpen(false)}
         />
       )}
 

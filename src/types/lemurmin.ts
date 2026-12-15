@@ -76,3 +76,15 @@ export interface BuddySyncAdapter {
   fetchBuddySnapshot(pairCode: string, slot: BuddySlot): Promise<LemurminLiveSnapshot | null>
   unlinkPair(pairCode: string, slot: BuddySlot): Promise<void>
 }
+
+export interface FriendEntry {
+  friendCode: string
+  addedAt: string
+  snapshot: LemurminLiveSnapshot | null
+}
+
+export interface FriendsState {
+  myFriendCode: string
+  friends: FriendEntry[]
+  selectedStageFriendCode: string | null
+}

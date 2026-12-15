@@ -711,6 +711,32 @@ export const RU_DICT: Record<string, string> = {
   Beanie: 'Шапка',
   Headphones: 'Наушники',
   Crown: 'Корона',
+  Friends: 'Друзья',
+  'Cloud live status active': 'Облачный статус активен',
+  'Local demo mode': 'Локальный демо-режим',
+  'Refresh friends': 'Обновить друзей',
+  'Your friend code': 'Твой код друга',
+  'Friend code copied': 'Код друга скопирован',
+  'Add friend by code': 'Добавить друга по коду',
+  'That is your own code.': 'Это твой собственный код.',
+  'Friend is already in your list.': 'Друг уже в твоём списке.',
+  'Supabase table lemur_profiles not set up yet (run SQL once).':
+    'Таблица lemur_profiles ещё не создана в Supabase.',
+  'Code not found — your friend needs to open the app once.':
+    'Код не найден — друг должен открыть приложение хотя бы раз.',
+  'Could not look up friend.': 'Не удалось найти друга.',
+  'Friends refreshed': 'Друзья обновлены',
+  'Friends live status': 'Живой статус друзей',
+  'Tap for 1v1 stage': 'Нажми для 1v1 сцены',
+  'No friends added yet': 'Друзей пока нет',
+  'Share your friend code with your gym crew and enter their codes above.':
+    'Поделись кодом с друзьями по залу и введи их коды выше.',
+  'Waiting for first sync…': 'Ожидание первой синхронизации…',
+  'On 1v1 stage ✓': 'На 1v1 сцене ✓',
+  'Show in 1v1': 'Показать в 1v1',
+  'Remove friend': 'Удалить друга',
+  'Status & level only · 0 body data': 'Только статус и уровень · 0 личных данных',
+  'Mock / 1v1 code': 'Mock / 1v1 код',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1420,6 +1446,32 @@ export const TR_DICT: Record<string, string> = {
   Beanie: 'Bere',
   Headphones: 'Kulaklık',
   Crown: 'Taç',
+  Friends: 'Arkadaşlar',
+  'Cloud live status active': 'Bulut canlı durum aktif',
+  'Local demo mode': 'Yerel demo modu',
+  'Refresh friends': 'Arkadaşları yenile',
+  'Your friend code': 'Arkadaş kodun',
+  'Friend code copied': 'Arkadaş kodu kopyalandı',
+  'Add friend by code': 'Kod ile arkadaş ekle',
+  'That is your own code.': 'Bu senin kendi kodun.',
+  'Friend is already in your list.': 'Bu arkadaş zaten listende.',
+  'Supabase table lemur_profiles not set up yet (run SQL once).':
+    'Supabase lemur_profiles tablosu henüz oluşturulmadı.',
+  'Code not found — your friend needs to open the app once.':
+    'Kod bulunamadı — arkadaşının uygulamayı bir kez açması gerekiyor.',
+  'Could not look up friend.': 'Arkadaş bulunamadı.',
+  'Friends refreshed': 'Arkadaşlar güncellendi',
+  'Friends live status': 'Arkadaşların canlı durumu',
+  'Tap for 1v1 stage': '1v1 sahne için dokun',
+  'No friends added yet': 'Henüz arkadaş eklenmedi',
+  'Share your friend code with your gym crew and enter their codes above.':
+    'Arkadaş kodunu spor arkadaşlarınla paylaş ve kodlarını yukarıya gir.',
+  'Waiting for first sync…': 'İlk senkron bekleniyor…',
+  'On 1v1 stage ✓': '1v1 sahnede ✓',
+  'Show in 1v1': '1v1’de göster',
+  'Remove friend': 'Arkadaşı sil',
+  'Status & level only · 0 body data': 'Sadece durum & seviye · 0 vücut verisi',
+  'Mock / 1v1 code': 'Mock / 1v1 kodu',
 }
 
 /**
