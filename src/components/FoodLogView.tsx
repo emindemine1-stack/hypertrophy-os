@@ -46,6 +46,7 @@ import {
 import { ensureSeedLoaded } from '../utils/foodWaterfall'
 import {
   clearHealthProfile,
+  HEALTH_PROFILE_CHANGED_EVENT,
   readHealthProfile,
   type CoreMicroKey,
   type HealthCustomizationProfile,
@@ -80,6 +81,7 @@ interface FoodLogViewProps {
   onRunWeeklyCheckIn: () => void
   onChangeGoal: (goal: ExpenditureGoal, ratePct: number) => void
   onQueueOffContribution: (job: OfflineContributionJob) => void
+  onOpenHealthCheck?: () => void
   onNotify: (msg: string) => void
 }
 
@@ -93,6 +95,7 @@ export function FoodLogView({
   onLogDailyWeight,
   onRunWeeklyCheckIn,
   onChangeGoal,
+  onOpenHealthCheck,
   onNotify,
 }: FoodLogViewProps) {
   const { lang, tr, locale } = useLanguage()
@@ -115,6 +118,16 @@ export function FoodLogView({
   // Preload local DE food seed once in memory for instant 0-ms barcode lookup inside AI Log
   useEffect(() => {
     void ensureSeedLoaded()
+  }, [])
+
+  // Sync health profile & water target when updated via HealthCheckModal
+  useEffect(() => {
+    const sync = () => {
+      setHealthProfile(readHealthProfile())
+      setWaterState(readWaterState())
+    }
+    window.addEventListener(HEALTH_PROFILE_CHANGED_EVENT, sync)
+    return () => window.removeEventListener(HEALTH_PROFILE_CHANGED_EVENT, sync)
   }, [])
 
   const latestWeight = nutrition.weight_logs[nutrition.weight_logs.length - 1]
@@ -799,7 +812,7 @@ export function FoodLogView({
                 </button>
               </div>
 
-              {healthProfile && (
+              {healthProfile ? (
                 <div className="n-card-soft p-3 space-y-2 border border-white/[0.12]">
                   <div className="flex items-center justify-between gap-2">
                     <button
@@ -820,19 +833,33 @@ export function FoodLogView({
                         }`}
                       />
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playUiTick()
-                        clearHealthProfile()
-                        setHealthProfile(null)
-                        setHealthDetailsOpen(false)
-                      }}
-                      className="touch-btn text-[10px] text-[#8E8E8E] hover:text-[#FFFFFF] flex items-center gap-1 shrink-0"
-                    >
-                      <RotateCcw className="w-3 h-3" />
-                      <span>{tr('Standard', 'Default')}</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {onOpenHealthCheck && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            playUiTick()
+                            onOpenHealthCheck()
+                          }}
+                          className="touch-btn px-2 py-0.5 rounded-full bg-white/[0.1] text-[10px] font-semibold text-[#FFFFFF]"
+                        >
+                          {tr('Bearbeiten', 'Edit')}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          playUiTick()
+                          clearHealthProfile()
+                          setHealthProfile(null)
+                          setHealthDetailsOpen(false)
+                        }}
+                        className="touch-btn text-[10px] text-[#8E8E8E] hover:text-[#FFFFFF] flex items-center gap-1"
+                      >
+                        <RotateCcw className="w-3 h-3" />
+                        <span>{tr('Standard', 'Default')}</span>
+                      </button>
+                    </div>
                   </div>
 
                   {healthProfile.focusHighlights.length > 0 && (
@@ -864,6 +891,35 @@ export function FoodLogView({
                     </div>
                   )}
                 </div>
+              ) : (
+                onOpenHealthCheck && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiTick()
+                      onOpenHealthCheck()
+                    }}
+                    className="touch-btn w-full p-3 rounded-2xl bg-[#141414] border border-white/[0.1] hover:border-white/[0.22] flex items-center justify-between gap-2 text-left transition-colors"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-7 h-7 rounded-full bg-[#1E1E1E] flex items-center justify-center shrink-0">
+                        <HeartPulse className="w-3.5 h-3.5 text-[#D71921]" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold text-[#FFFFFF] truncate">
+                          {tr('AI Gesundheits-Check', 'AI Health Check')}
+                        </div>
+                        <div className="text-[10px] text-[#8E8E8E] truncate">
+                          {tr(
+                            'Krankheiten, Verletzungen oder Mängel berücksichtigen',
+                            'Tailor targets for conditions, injuries or deficiencies'
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <Sparkles className="w-3.5 h-3.5 text-[#8E8E8E] shrink-0" />
+                  </button>
+                )
               )}
 
               <div className="space-y-3">

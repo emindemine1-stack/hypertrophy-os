@@ -8,6 +8,7 @@ import {
   Copy,
   Download,
   Globe,
+  HeartPulse,
   Info,
   KeyRound,
   RefreshCw,
@@ -22,7 +23,7 @@ import {
   X,
   Zap,
 } from 'lucide-react'
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { getTodayIso } from '../data/nutritionSeed'
 import { useLanguage } from '../i18n/LanguageContext'
 import type { MacroProfile } from '../types/hypertrophy'
@@ -36,6 +37,11 @@ import type {
   UserProfile,
 } from '../types/personal'
 import { getGeminiApiKey, setGeminiApiKey } from '../utils/foodWaterfall'
+import {
+  HEALTH_PROFILE_CHANGED_EVENT,
+  readHealthProfile,
+  type HealthCustomizationProfile,
+} from '../utils/healthProfileStore'
 import { calculateTrendWeight, shouldPauseCheckIn } from '../utils/personalEngine'
 import { playUiTick, useSoundEnabled } from '../utils/soundEngine'
 import { WeightTrendChart } from './WeightTrendChart'
@@ -79,6 +85,7 @@ interface PersonalTabViewProps {
   onUpdateContextFlags: (patch: Partial<NutritionContextFlags>) => void
   onApplyHabitsBackfill: (days: number, startKg: number, endKg: number, avgKcal: number) => void
   onStartAppTour: () => void
+  onOpenHealthCheck?: () => void
   onCopyAiSummary: () => void
   onExportBackup: () => void
   onImportBackup: (rawJson: string) => void
@@ -98,6 +105,7 @@ export function PersonalTabView({
   onUpdateContextFlags,
   onApplyHabitsBackfill,
   onStartAppTour,
+  onOpenHealthCheck,
   onCopyAiSummary,
   onExportBackup,
   onImportBackup,
@@ -116,7 +124,16 @@ export function PersonalTabView({
   const [lastBackupAt, setLastBackupAt] = useState<number | null>(() => readLastBackupAt())
   const [geminiKey, setGeminiKeyState] = useState(() => getGeminiApiKey())
   const [geminiSaved, setGeminiSaved] = useState(false)
+  const [healthProfile, setHealthProfile] = useState<HealthCustomizationProfile | null>(() =>
+    readHealthProfile()
+  )
   const importFileRef = useRef<HTMLInputElement | null>(null)
+
+  useEffect(() => {
+    const sync = () => setHealthProfile(readHealthProfile())
+    window.addEventListener(HEALTH_PROFILE_CHANGED_EVENT, sync)
+    return () => window.removeEventListener(HEALTH_PROFILE_CHANGED_EVENT, sync)
+  }, [])
 
   const backupWarningNeeded =
     loggedDaysCount >= 3 && (!lastBackupAt || todayBaseMs - lastBackupAt > BACKUP_WARN_MS)
@@ -1381,6 +1398,49 @@ export function PersonalTabView({
                   />
                 </button>
               </section>
+
+              {/* AI Health Check (Healthmaxxing) */}
+              {onOpenHealthCheck && (
+                <section className="n-card p-4 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-[#1C1C1C] flex items-center justify-center text-[#D71921] shrink-0">
+                      <HeartPulse className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-sm font-bold text-[#FFFFFF] flex items-center gap-1.5">
+                        <span className="truncate">
+                          {tr('AI Gesundheits-Check', 'AI Health Check')}
+                        </span>
+                        {healthProfile && (
+                          <span className="font-tech text-[10px] px-2 py-0.5 rounded-full bg-white/[0.12] text-[#FFFFFF] shrink-0">
+                            {tr('Aktiv', 'Active')}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-xs text-[#8E8E8E] truncate">
+                        {healthProfile
+                          ? healthProfile.focusHighlights.slice(0, 2).join(' · ') ||
+                            tr('Angepasste Kalorien & Mikros', 'Tailored calories & micros')
+                          : tr(
+                              'Krankheiten, Verletzungen & Mikros anpassen',
+                              'Tailor for conditions, injuries & micros'
+                            )}
+                      </div>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      playUiTick()
+                      setSettingsOpen(false)
+                      onOpenHealthCheck()
+                    }}
+                    className="touch-btn h-9 px-3.5 rounded-full bg-[#FFFFFF] text-[#000000] text-xs font-bold shrink-0"
+                  >
+                    {healthProfile ? tr('Bearbeiten', 'Edit') : tr('Öffnen', 'Open')}
+                  </button>
+                </section>
+              )}
 
               {/* Optional Gemini API Key */}
               <section className="n-card p-4 space-y-2.5">

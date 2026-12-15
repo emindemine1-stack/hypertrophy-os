@@ -814,6 +814,16 @@ export const RU_DICT: Record<string, string> = {
   'Apply & start': 'Применить и начать',
   'Skip & start': 'Пропустить и начать',
   'Healthmaxxing profile active': 'Профиль Healthmaxxing активен',
+  'Healthmaxxing · Calories & Micros': 'Healthmaxxing · Калории и микро',
+  'Built-in': 'Встроенный',
+  'Apply targets': 'Применить цели',
+  'Tailor targets for conditions, injuries or deficiencies':
+    'Учет заболеваний, травм или дефицитов',
+  'Tailor for conditions, injuries & micros': 'Учет заболеваний, травм и микро',
+  'Tailored calories & micros': 'Персональные калории и микро',
+  Open: 'Открыть',
+  'Healthmaxxing profile reset': 'Профиль Healthmaxxing сброшен',
+  'Health profile applied': 'Профиль здоровья применен',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1626,6 +1636,16 @@ export const TR_DICT: Record<string, string> = {
   'Apply & start': 'Uygula ve başla',
   'Skip & start': 'Atla ve başla',
   'Healthmaxxing profile active': 'Healthmaxxing profili aktif',
+  'Healthmaxxing · Calories & Micros': 'Healthmaxxing · Kalori ve Mikrolar',
+  'Built-in': 'Yerleşik',
+  'Apply targets': 'Hedefleri uygula',
+  'Tailor targets for conditions, injuries or deficiencies':
+    'Hastalık, sakatlık veya eksikliklere göre uyarla',
+  'Tailor for conditions, injuries & micros': 'Hastalık, sakatlık ve mikroları uyarla',
+  'Tailored calories & micros': 'Kişiselleştirilmiş kalori ve mikrolar',
+  Open: 'Aç',
+  'Healthmaxxing profile reset': 'Healthmaxxing profili sıfırlandı',
+  'Health profile applied': 'Sağlık profili uygulandı',
 }
 
 /**

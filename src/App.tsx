@@ -5,6 +5,7 @@ import { AppWalkthroughModal } from './components/AppWalkthroughModal'
 import { AvatarView } from './components/AvatarView'
 import { FloatingRestTimer, type ActiveRestState } from './components/FloatingRestTimer'
 import { FoodLogView } from './components/FoodLogView'
+import { HealthCheckModal } from './components/HealthCheckModal'
 import { OnboardingSetupView } from './components/OnboardingSetupView'
 import { PersonalTabView } from './components/PersonalTabView'
 import { VolumeOverviewView } from './components/VolumeOverviewView'
@@ -63,6 +64,12 @@ import { createInitialAvatarState, evaluateAvatarWeekRollover } from './utils/av
 import { getBuddySyncAdapter, mockAdapter, readBuddyConfig } from './utils/buddySync'
 import { getLocalDateKey, recordCompletedGymPactDate } from './utils/gymPactStore'
 import {
+  clearHealthProfile,
+  writeHealthProfile,
+  type HealthCustomizationProfile,
+} from './utils/healthProfileStore'
+import { readWaterState, writeWaterState } from './utils/waterStore'
+import {
   playDeleteOrError,
   playNavTick,
   playSetComplete,
@@ -101,6 +108,7 @@ export function App() {
   const [toast, setToast] = useState<string | null>(null)
   const [appTourOpen, setAppTourOpen] = useState(false)
   const [coachOpen, setCoachOpen] = useState(false)
+  const [healthCheckOpen, setHealthCheckOpen] = useState(false)
 
   const lang: AppLanguage = store.language ?? 'en'
   const tr = useCallback((de: string, en: string) => pickText(lang, de, en), [lang])
@@ -1277,6 +1285,83 @@ export function App() {
     [handleChangeExpenditureGoal]
   )
 
+  const handleApplyHealthProfile = useCallback(
+    (profile: HealthCustomizationProfile | null) => {
+      if (!profile) {
+        clearHealthProfile()
+        showToast(tr('Healthmaxxing-Profil zurückgesetzt', 'Healthmaxxing profile reset'))
+        return
+      }
+
+      if (profile.waterTargetMl && profile.waterTargetMl >= 1500) {
+        const curWater = readWaterState()
+        writeWaterState({ ...curWater, customTargetMl: Math.round(profile.waterTargetMl) })
+      }
+
+      writeHealthProfile(profile)
+
+      if (profile.recommendedGoal || profile.kcalDelta !== 0 || profile.proteinPerKg) {
+        setStore((prev) => {
+          const cur = prev.nutrition ?? createInitialNutritionState()
+          const curProf = prev.user_profile ?? createInitialUserProfile(cur.weight_logs)
+          const nextGoal: PersonalNutritionGoal =
+            profile.recommendedGoal ?? curProf.nutrition_profile.goal
+          const nextRate =
+            nextGoal === 'maintenance'
+              ? 0
+              : nextGoal === 'surplus' && curProf.nutrition_profile.weekly_rate_pct <= 0
+                ? 0.25
+                : curProf.nutrition_profile.weekly_rate_pct
+          const nextExpGoal = personalGoalToExpenditureGoal(nextGoal)
+          const dailyRateDelta = Math.round(
+            (cur.expenditure.trend_weight_kg * (nextRate / 100) * 7700) / 7
+          )
+          const nextTargetKcal = Math.max(
+            1350,
+            Math.round((cur.expenditure.current_tdee_kcal + dailyRateDelta + profile.kcalDelta) / 5) *
+              5
+          )
+          const nextNp = {
+            ...curProf.nutrition_profile,
+            goal: nextGoal,
+            weekly_rate_pct: nextRate,
+          }
+          const macros = computeProfileMacros(
+            nextNp,
+            nextTargetKcal,
+            cur.expenditure.trend_weight_kg
+          )
+          return {
+            ...prev,
+            user_profile: { ...curProf, nutrition_profile: nextNp },
+            macro_profile: {
+              ...prev.macro_profile,
+              goal: nextExpGoal,
+              protein_per_kg: profile.proteinPerKg ?? prev.macro_profile.protein_per_kg,
+            },
+            nutrition: {
+              ...cur,
+              expenditure: {
+                ...cur.expenditure,
+                target_goal: nextExpGoal,
+                target_rate_pct_per_week: nextRate,
+                target_kcal: nextTargetKcal,
+                target_protein_g: macros.protein_g,
+                target_fat_g: macros.fat_g,
+                target_carbs_g: macros.carbs_g,
+                fat_floor_protected: macros.fat_floor_protected,
+                protein_protected: macros.protein_protected,
+              },
+            },
+          }
+        })
+      }
+
+      showToast(tr('Gesundheits-Profil angewendet', 'Health profile applied'))
+    },
+    [showToast, tr]
+  )
+
   const handleUpdateCoachingMode = useCallback(
     (
       mode: CoachingMode,
@@ -1720,6 +1805,7 @@ export function App() {
               onRunWeeklyCheckIn={handleRunWeeklyCheckIn}
               onChangeGoal={handleChangeExpenditureGoal}
               onQueueOffContribution={handleQueueOffContribution}
+              onOpenHealthCheck={() => setHealthCheckOpen(true)}
               onNotify={showToast}
             />
           )}
@@ -1803,6 +1889,7 @@ export function App() {
                 }
               }}
               onStartAppTour={() => setAppTourOpen(true)}
+              onOpenHealthCheck={() => setHealthCheckOpen(true)}
               onExportBackup={() => {
                 exportStateJson(store)
                 showToast(tr('Backup exportiert', 'Backup exported'))
@@ -1834,6 +1921,19 @@ export function App() {
               }}
               onImportPlan={handleImportCoachPlan}
               onClose={() => setCoachOpen(false)}
+            />
+          )}
+
+          {/* AI Health Check / Healthmaxxing Modal (for existing users via Food -> Micros or Profile -> Settings) */}
+          {healthCheckOpen && (
+            <HealthCheckModal
+              age={store.macro_profile.age}
+              sex={store.macro_profile.sex}
+              weightKg={nutritionState.expenditure.trend_weight_kg || store.macro_profile.bodyweight_kg}
+              heightCm={store.macro_profile.height_cm}
+              goal={userProfile.nutrition_profile.goal}
+              onApply={handleApplyHealthProfile}
+              onClose={() => setHealthCheckOpen(false)}
             />
           )}
 

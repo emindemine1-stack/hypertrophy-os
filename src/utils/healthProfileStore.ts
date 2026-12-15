@@ -148,11 +148,14 @@ export function readHealthProfile(): HealthCustomizationProfile | null {
   }
 }
 
+export const HEALTH_PROFILE_CHANGED_EVENT = 'hypertrophy-health-profile-changed'
+
 export function writeHealthProfile(profile: HealthCustomizationProfile): void {
   try {
     const clean = sanitizeHealthProfile(profile)
     if (!clean) return
     window.localStorage.setItem(HEALTH_PROFILE_STORAGE_KEY, JSON.stringify(clean))
+    window.dispatchEvent(new Event(HEALTH_PROFILE_CHANGED_EVENT))
   } catch {
     // ignore storage quota errors
   }
@@ -161,6 +164,7 @@ export function writeHealthProfile(profile: HealthCustomizationProfile): void {
 export function clearHealthProfile(): void {
   try {
     window.localStorage.removeItem(HEALTH_PROFILE_STORAGE_KEY)
+    window.dispatchEvent(new Event(HEALTH_PROFILE_CHANGED_EVENT))
   } catch {
     // ignore
   }
