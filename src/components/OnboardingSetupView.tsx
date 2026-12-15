@@ -1,7 +1,25 @@
-import { ArrowLeft, ArrowRight, Check, Flame, ShieldCheck, Upload, User } from 'lucide-react'
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Check,
+  Flame,
+  HeartPulse,
+  KeyRound,
+  Loader2,
+  Mic,
+  MicOff,
+  RotateCcw,
+  ShieldCheck,
+  Sparkles,
+  Upload,
+  User,
+} from 'lucide-react'
 import { useMemo, useRef, useState } from 'react'
+import { MICRONUTRIENT_TARGETS } from '../data/nutritionSeed'
 import type { OnboardingPayload } from '../data/tabulaRasa'
 import { useLanguage } from '../i18n/LanguageContext'
+import { translateMicroLabel } from '../i18n/translations'
 import type { BiologicalSex } from '../types/hypertrophy'
 import type {
   CoachingMode,
@@ -9,8 +27,18 @@ import type {
   MacroPreference,
   PersonalNutritionGoal,
 } from '../types/personal'
+import { analyzeHealthProfile } from '../utils/aiHealthProfiler'
+import { getGeminiApiKey, setGeminiApiKey } from '../utils/foodWaterfall'
+import {
+  clearHealthProfile,
+  writeHealthProfile,
+  type CoreMicroKey,
+  type HealthCustomizationProfile,
+} from '../utils/healthProfileStore'
 import { allocateProtectedMacros } from '../utils/nutritionEngine'
 import { neatLevelToFactor, trainingFreqToFactor } from '../utils/personalEngine'
+import { useSpeechStt } from '../utils/speechStt'
+import { formatLiters } from '../utils/waterStore'
 
 interface OnboardingSetupViewProps {
   onComplete: (payload: OnboardingPayload) => void
@@ -19,7 +47,7 @@ interface OnboardingSetupViewProps {
 
 export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSetupViewProps) {
   const { lang, setLang, tr, locale } = useLanguage()
-  const [step, setStep] = useState<1 | 2>(1)
+  const [step, setStep] = useState<1 | 2 | 3>(1)
   const fileRef = useRef<HTMLInputElement | null>(null)
 
   const [name, setName] = useState('')
@@ -33,6 +61,18 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
   const [weeklyRatePct, setWeeklyRatePct] = useState(0)
   const [coachingMode, setCoachingMode] = useState<CoachingMode>('coached')
   const [macroPref, setMacroPref] = useState<MacroPreference>('balanced')
+
+  // Step 3 — AI Health & Nutrition Check ("Healthmaxxing")
+  const [healthInput, setHealthInput] = useState('')
+  const [healthLoading, setHealthLoading] = useState(false)
+  const [healthProfile, setHealthProfile] = useState<HealthCustomizationProfile | null>(null)
+  const [showKeyInput, setShowKeyInput] = useState(false)
+  const [geminiKey, setGeminiKey] = useState(() => getGeminiApiKey())
+  const [keySavedToast, setKeySavedToast] = useState(false)
+
+  const stt = useSpeechStt(geminiKey, (transcript) => {
+    setHealthInput(transcript)
+  })
 
   const parsedAge = Math.max(14, Math.min(90, Number(age) || 25))
   const parsedHeight = Math.max(130, Math.min(230, Number(heightCm) || 180))
@@ -60,7 +100,52 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
     return { bmr, tdee, targetKcal, macros }
   }, [sex, parsedWeight, parsedHeight, parsedAge, neat, weeklyRatePct])
 
-  const handleFinish = () => {
+  const handleAnalyzeHealth = async (overrideText?: string) => {
+    const query = (overrideText ?? healthInput).trim()
+    if (!query || healthLoading) return
+    stt.stop()
+    setHealthLoading(true)
+    try {
+      const result = await analyzeHealthProfile({
+        userMessage: query,
+        age: parsedAge,
+        sex,
+        weightKg: parsedWeight,
+        heightCm: parsedHeight,
+        goal,
+        lang,
+        apiKey: geminiKey.trim() || undefined,
+      })
+      setHealthProfile(result)
+    } finally {
+      setHealthLoading(false)
+    }
+  }
+
+  const handleSaveInlineKey = () => {
+    const trimmed = geminiKey.trim()
+    setGeminiApiKey(trimmed)
+    setKeySavedToast(true)
+    setTimeout(() => setKeySavedToast(false), 1800)
+  }
+
+  const handleFinish = (applyHealth: boolean) => {
+    stt.stop()
+    const activeHealth = applyHealth ? healthProfile : null
+    if (activeHealth) {
+      writeHealthProfile(activeHealth)
+    } else {
+      clearHealthProfile()
+    }
+
+    const finalGoal = activeHealth?.recommendedGoal ?? goal
+    const finalRate =
+      finalGoal === 'maintenance'
+        ? 0
+        : finalGoal === 'surplus' && weeklyRatePct <= 0
+          ? 0.25
+          : weeklyRatePct
+
     onComplete({
       display_name: name.trim(),
       sex,
@@ -68,12 +153,63 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
       height_cm: parsedHeight,
       weight_kg: parsedWeight,
       daily_neat_level: neat,
-      goal,
-      weekly_rate_pct: weeklyRatePct,
+      goal: finalGoal,
+      weekly_rate_pct: finalRate,
       coaching_mode: coachingMode,
       macro_preference: macroPref,
+      kcal_delta: activeHealth?.kcalDelta,
+      protein_per_kg: activeHealth?.proteinPerKg,
+      water_target_ml: activeHealth?.waterTargetMl,
     })
   }
+
+  const healthQuickChips = [
+    {
+      label: tr('Krebs / Therapie', 'Cancer / Therapy'),
+      text: tr(
+        'Ich bin in einer Krebstherapie und möchte mein Gewicht und meine Muskulatur gesund schützen.',
+        'I am undergoing cancer therapy and want to protect my weight and muscle mass safely.'
+      ),
+    },
+    {
+      label: tr('Verletzung / Reha', 'Injury / Rehab'),
+      text: tr(
+        'Ich habe eine Verletzung (Knie/Schulter) und bin in der Regeneration.',
+        'I have an injury (knee/shoulder) and am currently recovering.'
+      ),
+    },
+    {
+      label: tr('Eisen / Vit-D Mangel', 'Iron / Vit-D low'),
+      text: tr(
+        'Ich habe niedrige Eisen- und Vitamin-D-Werte und fühle mich oft müde.',
+        'I have low iron and vitamin D levels and often feel fatigued.'
+      ),
+    },
+    {
+      label: tr('Stress / Schlaf', 'Stress / Sleep'),
+      text: tr(
+        'Ich habe viel Stress im Alltag und schlafe schlecht.',
+        'I have high daily stress and poor sleep quality.'
+      ),
+    },
+    {
+      label: tr('Vegan / Pflanzlich', 'Vegan / Plant-based'),
+      text: tr(
+        'Ich ernähre mich vegan / pflanzlich und möchte alle wichtigen Mikros abdecken.',
+        'I follow a vegan / plant-based diet and want to cover all key micronutrients.'
+      ),
+    },
+  ]
+
+  const changedMicros = useMemo(() => {
+    if (!healthProfile) return []
+    return MICRONUTRIENT_TARGETS.filter(
+      (m) => healthProfile.microTargetOverrides[m.key as CoreMicroKey] !== undefined
+    ).map((m) => ({
+      ...m,
+      nextTarget: healthProfile.microTargetOverrides[m.key as CoreMicroKey] as number,
+    }))
+  }, [healthProfile])
 
   return (
     <div className="min-h-screen bg-[#000000] text-[#FFFFFF] flex justify-center">
@@ -82,7 +218,7 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
         className="fixed top-0 inset-x-0 z-40 bg-[#000000] pointer-events-none notch-shield"
       />
       <div className="w-full max-w-md min-h-screen flex flex-col sm:border-x sm:border-white/[0.1]">
-        {/* Safe-Area Sticky Header with DE / EN Language Toggle */}
+        {/* Safe-Area Sticky Header with Language Toggle */}
         <header className="sticky top-0 z-30 bg-[#000000]/92 backdrop-blur-md border-b border-white/[0.08] px-4 pb-3 pt-safe-header space-y-3">
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -114,8 +250,8 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
           </div>
 
           <div className="space-y-1.5">
-            <div className="grid grid-cols-2 gap-1.5">
-              {[1, 2].map((n) => (
+            <div className="grid grid-cols-3 gap-1.5">
+              {[1, 2, 3].map((n) => (
                 <div
                   key={n}
                   className={`h-1 rounded-full transition-colors ${
@@ -130,6 +266,9 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
               </span>
               <span className={step === 2 ? 'text-[#FFFFFF] font-semibold' : ''}>
                 2. {tr('Ziel', 'Goal')}
+              </span>
+              <span className={step === 3 ? 'text-[#FFFFFF] font-semibold' : ''}>
+                3. {tr('Gesundheit', 'Health')}
               </span>
             </div>
           </div>
@@ -458,36 +597,303 @@ export function OnboardingSetupView({ onComplete, onImportBackup }: OnboardingSe
               </section>
             </div>
           )}
+
+          {step === 3 && (
+            <div className="space-y-4 animate-pop">
+              <div className="space-y-1">
+                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-white/[0.06] border border-white/[0.1] text-[10px] font-tech uppercase tracking-wider text-[#CCCCCC]">
+                  <Sparkles className="w-3 h-3 text-[#FFFFFF]" />
+                  <span>{tr('Optional · Healthmaxxing AI', 'Optional · Healthmaxxing AI')}</span>
+                </div>
+                <h1 className="text-2xl font-extrabold tracking-tight text-[#FFFFFF]">
+                  {tr('Besonderheiten & Gesundheit.', 'Health & special needs.')}
+                </h1>
+                <p className="text-sm text-[#9E9E9E] leading-relaxed">
+                  {tr(
+                    'Hast du Krankheiten, Verletzungen, Mängel oder besondere Ziele (z. B. Krebstherapie, Knie-Reha, Eisenmangel)? Unsere AI passt Kalorien, Vitamine & Mineralstoffe passend an.',
+                    'Any medical conditions, injuries, deficiencies, or health goals (e.g. cancer therapy, knee rehab, iron deficiency)? Our AI tailors calories, vitamins & minerals accordingly.'
+                  )}
+                </p>
+              </div>
+
+              <section className="n-card p-4 space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-[#FFFFFF]">
+                    <HeartPulse className="w-4 h-4 text-[#D71921]" />
+                    <span>{tr('AI Gesundheits-Check', 'AI Health Check')}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowKeyInput((prev) => !prev)}
+                    className="touch-btn px-2.5 py-1 rounded-full bg-[#181818] border border-white/[0.12] text-[10px] font-tech text-[#9E9E9E] flex items-center gap-1"
+                  >
+                    <KeyRound className="w-3 h-3" />
+                    <span>
+                      {geminiKey.trim()
+                        ? tr('Gemini aktiv', 'Gemini active')
+                        : tr('API Key (opt.)', 'API Key (opt.)')}
+                    </span>
+                  </button>
+                </div>
+
+                {showKeyInput && (
+                  <div className="n-card-soft p-3 space-y-2 animate-pop">
+                    <div className="text-[11px] text-[#9E9E9E]">
+                      {tr(
+                        'Optional: Mit eigenem Gemini API Key analysiert Gemini Flash frei. Ohne Key nutzt die App die integrierte Gesundheits-Engine.',
+                        'Optional: With your own Gemini API key, Gemini Flash analyzes freely. Without a key, the built-in health engine runs locally.'
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="password"
+                        value={geminiKey}
+                        onChange={(e) => setGeminiKey(e.target.value)}
+                        placeholder="AIza..."
+                        className="flex-1 h-9 px-3 rounded-xl bg-[#000000] border border-white/[0.14] text-xs font-tech text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none focus:border-[#FFFFFF]"
+                      />
+                      <button
+                        type="button"
+                        onClick={handleSaveInlineKey}
+                        className="touch-btn h-9 px-3 rounded-xl bg-[#FFFFFF] text-[#000000] text-xs font-bold shrink-0"
+                      >
+                        {keySavedToast ? tr('Gespeichert', 'Saved') : tr('Speichern', 'Save')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Quick example chips */}
+                <div className="flex flex-wrap gap-1.5">
+                  {healthQuickChips.map((chip) => (
+                    <button
+                      key={chip.label}
+                      type="button"
+                      onClick={() => {
+                        setHealthInput(chip.text)
+                        void handleAnalyzeHealth(chip.text)
+                      }}
+                      className="touch-btn px-2.5 py-1.5 rounded-full bg-[#161616] border border-white/[0.1] text-[11px] font-medium text-[#CCCCCC] hover:border-white/30"
+                    >
+                      {chip.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* Free-text chat input + Mic */}
+                <div className="space-y-2">
+                  <div className="relative">
+                    <textarea
+                      rows={3}
+                      value={healthInput}
+                      onChange={(e) => setHealthInput(e.target.value)}
+                      placeholder={tr(
+                        'z. B. "Ich bin in Krebstherapie" oder "Knieverletzung & Eisenmangel, will gesund bleiben"...',
+                        'e.g. "Undergoing cancer therapy" or "Knee injury & low iron, want to optimize health"...'
+                      )}
+                      className="w-full p-3.5 pr-12 rounded-2xl bg-[#000000] border border-white/[0.15] text-sm text-[#FFFFFF] placeholder:text-[#555555] focus:outline-none focus:border-[#FFFFFF] resize-none"
+                    />
+                    {stt.supported && (
+                      <button
+                        type="button"
+                        onClick={() => stt.toggle(healthInput)}
+                        disabled={stt.transcribing}
+                        aria-label={tr('Spracheingabe', 'Voice input')}
+                        className={`touch-btn absolute right-2.5 bottom-2.5 w-9 h-9 rounded-full flex items-center justify-center border transition-colors ${
+                          stt.listening
+                            ? 'bg-[#D71921] border-[#D71921] text-[#FFFFFF] animate-pulse'
+                            : 'bg-[#1A1A1A] border-white/[0.14] text-[#CCCCCC]'
+                        }`}
+                      >
+                        {stt.transcribing ? (
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                        ) : stt.listening ? (
+                          <MicOff className="w-4 h-4" />
+                        ) : (
+                          <Mic className="w-4 h-4" />
+                        )}
+                      </button>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    disabled={!healthInput.trim() || healthLoading}
+                    onClick={() => void handleAnalyzeHealth()}
+                    className="touch-btn w-full h-11 rounded-full bg-[#FFFFFF] disabled:opacity-35 text-[#000000] text-xs font-bold flex items-center justify-center gap-2"
+                  >
+                    {healthLoading ? (
+                      <>
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>{tr('Analysiere...', 'Analyzing...')}</span>
+                      </>
+                    ) : (
+                      <>
+                        <Sparkles className="w-4 h-4" />
+                        <span>
+                          {tr('Kalorien & Mikros anpassen', 'Tailor calories & micros')}
+                        </span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              </section>
+
+              {healthProfile && (
+                <section className="n-card p-4 space-y-3.5 border border-white/[0.2] animate-pop">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span className="w-2 h-2 rounded-full bg-[#FFFFFF]" />
+                      <span className="text-xs font-bold text-[#FFFFFF]">
+                        {tr('Deine Anpassungen', 'Your tailored targets')}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setHealthProfile(null)}
+                      className="touch-btn text-[11px] text-[#8E8E8E] flex items-center gap-1"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{tr('Zurücksetzen', 'Reset')}</span>
+                    </button>
+                  </div>
+
+                  {healthProfile.focusHighlights.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {healthProfile.focusHighlights.map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-2.5 py-1 rounded-full bg-white/[0.1] border border-white/[0.14] text-[10px] font-semibold text-[#FFFFFF]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <p className="text-xs text-[#CCCCCC] leading-relaxed">{healthProfile.summary}</p>
+
+                  {/* Calorie / Goal / Water Adjustments */}
+                  {(healthProfile.kcalDelta !== 0 ||
+                    healthProfile.recommendedGoal ||
+                    healthProfile.waterTargetMl) && (
+                    <div className="grid grid-cols-2 gap-2 font-tech">
+                      {(healthProfile.kcalDelta !== 0 || healthProfile.recommendedGoal) && (
+                        <div className="n-card-soft p-2.5 space-y-0.5">
+                          <div className="text-[10px] text-[#8E8E8E]">
+                            {tr('Kalorien / Ziel', 'Calories / Goal')}
+                          </div>
+                          <div className="text-xs font-bold text-[#FFFFFF]">
+                            {healthProfile.kcalDelta > 0
+                              ? `+${healthProfile.kcalDelta} kcal`
+                              : healthProfile.kcalDelta < 0
+                                ? `${healthProfile.kcalDelta} kcal`
+                                : tr('Basis', 'Baseline')}
+                            {healthProfile.recommendedGoal && (
+                              <span className="text-[#9E9E9E] font-normal">
+                                {' · '}
+                                {healthProfile.recommendedGoal === 'maintenance'
+                                  ? tr('Erhalt', 'Maintain')
+                                  : healthProfile.recommendedGoal === 'surplus'
+                                    ? tr('Aufbau', 'Bulk')
+                                    : tr('Defizit', 'Cut')}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                      {healthProfile.waterTargetMl && (
+                        <div className="n-card-soft p-2.5 space-y-0.5">
+                          <div className="text-[10px] text-[#8E8E8E]">
+                            {tr('Wasser-Ziel', 'Water target')}
+                          </div>
+                          <div className="text-xs font-bold text-[#FFFFFF]">
+                            {formatLiters(healthProfile.waterTargetMl)} / {tr('Tag', 'day')}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Customized Micronutrient Targets */}
+                  {changedMicros.length > 0 && (
+                    <div className="space-y-2 pt-2 n-divider">
+                      <div className="text-[11px] font-semibold text-[#8E8E8E]">
+                        {tr('Angepasste Vitamine & Mineralstoffe', 'Adjusted vitamins & minerals')}
+                      </div>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        {changedMicros.map((m) => (
+                          <div
+                            key={m.key}
+                            className="n-card-soft px-2.5 py-2 flex items-center justify-between gap-1 text-[11px]"
+                          >
+                            <span className="text-[#CCCCCC] truncate">
+                              {translateMicroLabel(m.key, m.label, lang)}
+                            </span>
+                            <span className="font-tech font-bold text-[#FFFFFF] shrink-0">
+                              {m.nextTarget} {m.unit}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Medical Disclaimer */}
+                  {healthProfile.medicalDisclaimer && (
+                    <div className="p-3 rounded-2xl bg-[#1A1510] border border-amber-500/30 flex items-start gap-2.5">
+                      <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                      <p className="text-[11px] text-amber-100/90 leading-relaxed">
+                        {healthProfile.medicalDisclaimer}
+                      </p>
+                    </div>
+                  )}
+                </section>
+              )}
+            </div>
+          )}
         </main>
 
         <footer className="px-4 pb-safe pt-2 flex items-center gap-2">
-          {step === 2 && (
+          {step > 1 && (
             <button
               type="button"
-              onClick={() => setStep(1)}
+              onClick={() => {
+                stt.stop()
+                setStep(step === 3 ? 2 : 1)
+              }}
               className="touch-btn h-12 px-4 rounded-full bg-[#181818] border border-white/[0.14] text-sm font-semibold text-[#FFFFFF] flex items-center gap-1.5"
             >
               <ArrowLeft className="w-4 h-4" />
               <span>{tr('Zurück', 'Back')}</span>
             </button>
           )}
-          {step === 1 ? (
+          {step < 3 ? (
             <button
               type="button"
-              onClick={() => setStep(2)}
+              onClick={() => setStep(step === 1 ? 2 : 3)}
               className="touch-btn flex-1 h-12 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold flex items-center justify-center gap-2"
             >
               <span>{tr('Weiter', 'Next')}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
-          ) : (
+          ) : healthProfile ? (
             <button
               type="button"
-              onClick={handleFinish}
+              onClick={() => handleFinish(true)}
               className="touch-btn flex-1 h-12 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold flex items-center justify-center gap-2"
             >
               <Check className="w-4 h-4 stroke-[2.5]" />
-              <span>{tr('Loslegen', 'Get started')}</span>
+              <span>{tr('Übernehmen & starten', 'Apply & start')}</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => handleFinish(false)}
+              className="touch-btn flex-1 h-12 rounded-full bg-[#FFFFFF] text-[#000000] text-sm font-bold flex items-center justify-center gap-2"
+            >
+              <Check className="w-4 h-4 stroke-[2.5]" />
+              <span>{tr('Überspringen & starten', 'Skip & start')}</span>
             </button>
           )}
         </footer>

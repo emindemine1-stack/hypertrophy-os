@@ -1,14 +1,17 @@
 import {
+  AlertTriangle,
   Check,
   CheckCircle2,
   ChevronDown,
   Copy,
   Database,
   Droplets,
+  HeartPulse,
   Minus,
   Pill,
   Plus,
   RefreshCw,
+  RotateCcw,
   Scale,
   Settings,
   ShieldCheck,
@@ -41,6 +44,12 @@ import {
   type SuppStackItem,
 } from '../utils/dailySuppStack'
 import { ensureSeedLoaded } from '../utils/foodWaterfall'
+import {
+  clearHealthProfile,
+  readHealthProfile,
+  type CoreMicroKey,
+  type HealthCustomizationProfile,
+} from '../utils/healthProfileStore'
 import { sumDailyNutrients } from '../utils/nutritionEngine'
 import { playSetComplete, playUiTick } from '../utils/soundEngine'
 import {
@@ -98,6 +107,10 @@ export function FoodLogView({
   const [aiAssistantOpen, setAiAssistantOpen] = useState(false)
   const [waterState, setWaterState] = useState<WaterTrackerState>(() => readWaterState())
   const [editingWaterTarget, setEditingWaterTarget] = useState(false)
+  const [healthProfile, setHealthProfile] = useState<HealthCustomizationProfile | null>(() =>
+    readHealthProfile()
+  )
+  const [healthDetailsOpen, setHealthDetailsOpen] = useState(false)
 
   // Preload local DE food seed once in memory for instant 0-ms barcode lookup inside AI Log
   useEffect(() => {
@@ -786,20 +799,96 @@ export function FoodLogView({
                 </button>
               </div>
 
+              {healthProfile && (
+                <div className="n-card-soft p-3 space-y-2 border border-white/[0.12]">
+                  <div className="flex items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiTick()
+                        setHealthDetailsOpen((prev) => !prev)
+                      }}
+                      className="flex items-center gap-2 text-left min-w-0 flex-1"
+                    >
+                      <HeartPulse className="w-3.5 h-3.5 text-[#D71921] shrink-0" />
+                      <span className="text-[11px] font-bold text-[#FFFFFF] truncate">
+                        {tr('Healthmaxxing-Profil aktiv', 'Healthmaxxing profile active')}
+                      </span>
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-[#8E8E8E] shrink-0 transition-transform ${
+                          healthDetailsOpen ? 'rotate-180' : ''
+                        }`}
+                      />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playUiTick()
+                        clearHealthProfile()
+                        setHealthProfile(null)
+                        setHealthDetailsOpen(false)
+                      }}
+                      className="touch-btn text-[10px] text-[#8E8E8E] hover:text-[#FFFFFF] flex items-center gap-1 shrink-0"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{tr('Standard', 'Default')}</span>
+                    </button>
+                  </div>
+
+                  {healthProfile.focusHighlights.length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {healthProfile.focusHighlights.map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-2 py-0.5 rounded-full bg-white/[0.08] text-[10px] font-medium text-[#CCCCCC]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {healthDetailsOpen && (
+                    <div className="space-y-2 pt-1.5 border-t border-white/[0.08] animate-pop">
+                      <p className="text-[11px] text-[#CCCCCC] leading-relaxed">
+                        {healthProfile.summary}
+                      </p>
+                      {healthProfile.medicalDisclaimer && (
+                        <div className="p-2.5 rounded-xl bg-[#1A1510] border border-amber-500/25 flex items-start gap-2">
+                          <AlertTriangle className="w-3.5 h-3.5 text-amber-400 shrink-0 mt-0.5" />
+                          <p className="text-[10px] text-amber-100/90 leading-relaxed">
+                            {healthProfile.medicalDisclaimer}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              )}
+
               <div className="space-y-3">
                 {MICRONUTRIENT_TARGETS.map((m) => {
                   const currentVal = dailyTotals[m.key] ?? 0
-                  const pct = Math.min(100, Math.round((currentVal / m.target) * 100))
+                  const customTarget = healthProfile?.microTargetOverrides[m.key as CoreMicroKey]
+                  const effectiveTarget = customTarget ?? m.target
+                  const pct = Math.min(100, Math.round((currentVal / effectiveTarget) * 100))
                   return (
                     <div key={m.key} className="space-y-1">
-                      <div className="flex items-baseline justify-between text-xs">
-                        <span className="font-medium text-[#FFFFFF]">
-                          {translateMicroLabel(m.key, m.label, lang)}
+                      <div className="flex items-baseline justify-between text-xs gap-2">
+                        <span className="font-medium text-[#FFFFFF] flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">
+                            {translateMicroLabel(m.key, m.label, lang)}
+                          </span>
+                          {customTarget !== undefined && (
+                            <span className="px-1.5 py-0.2 rounded-full bg-white/[0.12] font-tech text-[9px] font-bold text-[#FFFFFF] shrink-0">
+                              AI
+                            </span>
+                          )}
                         </span>
-                        <span className="font-tech text-[11px] text-[#CCCCCC]">
-                          {currentVal} / {m.target} {m.unit}{' '}
+                        <span className="font-tech text-[11px] text-[#CCCCCC] shrink-0">
+                          {currentVal} / {effectiveTarget} {m.unit}{' '}
                           <span className="text-[#7D7D7D]">
-                            ({Math.round((currentVal / m.target) * 100)} %)
+                            ({Math.round((currentVal / effectiveTarget) * 100)} %)
                           </span>
                         </span>
                       </div>

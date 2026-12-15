@@ -29,6 +29,7 @@ import {
 } from '../utils/personalEngine'
 import { getTodayIso, SEED_FOOD_ITEMS } from './nutritionSeed'
 import { SEED_EXERCISES, SEED_PROGRAM } from './seedData'
+import { readWaterState, writeWaterState } from '../utils/waterStore'
 
 export interface OnboardingPayload {
   display_name: string
@@ -41,6 +42,9 @@ export interface OnboardingPayload {
   weekly_rate_pct: number
   coaching_mode: CoachingMode
   macro_preference: MacroPreference
+  kcal_delta?: number
+  protein_per_kg?: number
+  water_target_ml?: number
 }
 
 /**
@@ -291,11 +295,29 @@ export function buildUserStateFromOnboarding(payload: OnboardingPayload): Hypert
     ],
   }
 
+  const kcalDelta =
+    typeof payload.kcal_delta === 'number' && Number.isFinite(payload.kcal_delta)
+      ? Math.max(-400, Math.min(600, Math.round(payload.kcal_delta)))
+      : 0
+  const adjustedTargetKcal = Math.max(1350, Math.round((expBase.target_kcal + kcalDelta) / 5) * 5)
+
   const protectedMacros = computeProfileMacros(
     nextNutritionProfile,
-    expBase.target_kcal,
+    adjustedTargetKcal,
     payload.weight_kg
   )
+
+  if (
+    typeof payload.water_target_ml === 'number' &&
+    Number.isFinite(payload.water_target_ml) &&
+    payload.water_target_ml >= 1500
+  ) {
+    const currentWater = readWaterState()
+    writeWaterState({
+      ...currentWater,
+      customTargetMl: Math.round(payload.water_target_ml),
+    })
+  }
 
   const nutrition: NutritionState = {
     ...base.nutrition!,
@@ -303,6 +325,7 @@ export function buildUserStateFromOnboarding(payload: OnboardingPayload): Hypert
     weight_logs: [initialWeightLog],
     expenditure: {
       ...expBase,
+      target_kcal: adjustedTargetKcal,
       target_protein_g: protectedMacros.protein_g,
       target_fat_g: protectedMacros.fat_g,
       target_carbs_g: protectedMacros.carbs_g,
@@ -336,7 +359,7 @@ export function buildUserStateFromOnboarding(payload: OnboardingPayload): Hypert
       activity_factor: Math.min(1.75, Math.max(1.35, neatFactor + trainingFactor)),
       goal: expGoal,
       plateau_active: false,
-      protein_per_kg: 2.1,
+      protein_per_kg: payload.protein_per_kg ?? 2.1,
       fat_per_kg: 0.8,
     },
     nutrition,

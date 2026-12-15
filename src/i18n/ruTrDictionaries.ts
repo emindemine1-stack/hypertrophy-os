@@ -777,6 +777,43 @@ export const RU_DICT: Record<string, string> = {
   'Gym req.': 'Нужен зал',
   'Meet weekly gym goal for +5 pts': 'Выполни недельную цель тренировок для +5 очков',
   'Exclusive to Jamiro (User #1) 👑': 'Эксклюзивно для Jamiro (User #1) 👑',
+  Health: 'Здоровье',
+  'Optional · Healthmaxxing AI': 'Опционально · Healthmaxxing AI',
+  'Health & special needs.': 'Здоровье и особенности.',
+  'Any medical conditions, injuries, deficiencies, or health goals (e.g. cancer therapy, knee rehab, iron deficiency)? Our AI tailors calories, vitamins & minerals accordingly.':
+    'Есть заболевания, травмы, дефициты или особые цели (например, терапия, колено, железо)? Наш AI адаптирует калории, витамины и минералы.',
+  'AI Health Check': 'AI-проверка здоровья',
+  'Gemini active': 'Gemini активен',
+  'API Key (opt.)': 'API-ключ (опц.)',
+  'Optional: With your own Gemini API key, Gemini Flash analyzes freely. Without a key, the built-in health engine runs locally.':
+    'Опционально: с ключом Gemini Flash анализирует свободно. Без ключа работает встроенный локальный движок.',
+  'Cancer / Therapy': 'Онкология / Терапия',
+  'I am undergoing cancer therapy and want to protect my weight and muscle mass safely.':
+    'Я прохожу онкотерапию и хочу безопасно сохранить вес и мышцы.',
+  'Injury / Rehab': 'Травма / Реабилитация',
+  'I have an injury (knee/shoulder) and am currently recovering.':
+    'У меня травма (колено/плечо), сейчас восстанавливаюсь.',
+  'Iron / Vit-D low': 'Низкое железо / Вит-D',
+  'I have low iron and vitamin D levels and often feel fatigued.':
+    'У меня низкий уровень железа и витамина D, часто чувствую усталость.',
+  'Stress / Sleep': 'Стресс / Сон',
+  'I have high daily stress and poor sleep quality.':
+    'У меня высокий уровень стресса и плохой сон.',
+  'Vegan / Plant-based': 'Веган / Растительное',
+  'I follow a vegan / plant-based diet and want to cover all key micronutrients.':
+    'Я на растительном питании и хочу закрыть все важные микронутриенты.',
+  'e.g. "Undergoing cancer therapy" or "Knee injury & low iron, want to optimize health"...':
+    'напр. «Прохожу терапию» или «Травма колена и низкое железо»...',
+  'Analyzing...': 'Анализ...',
+  'Tailor calories & micros': 'Подобрать калории и микро',
+  'Your tailored targets': 'Твои персональные цели',
+  'Calories / Goal': 'Калории / Цель',
+  Baseline: 'База',
+  'Water target': 'Цель по воде',
+  'Adjusted vitamins & minerals': 'Скорректированные витамины и минералы',
+  'Apply & start': 'Применить и начать',
+  'Skip & start': 'Пропустить и начать',
+  'Healthmaxxing profile active': 'Профиль Healthmaxxing активен',
 }
 
 export const TR_DICT: Record<string, string> = {
@@ -1552,6 +1589,43 @@ export const TR_DICT: Record<string, string> = {
   'Gym req.': 'Salon şart',
   'Meet weekly gym goal for +5 pts': '+5 puan için haftalık salon hedefini tamamla',
   'Exclusive to Jamiro (User #1) 👑': 'Sadece Jamiro (User #1) için özel 👑',
+  Health: 'Sağlık',
+  'Optional · Healthmaxxing AI': 'İsteğe bağlı · Healthmaxxing AI',
+  'Health & special needs.': 'Sağlık ve özel durumlar.',
+  'Any medical conditions, injuries, deficiencies, or health goals (e.g. cancer therapy, knee rehab, iron deficiency)? Our AI tailors calories, vitamins & minerals accordingly.':
+    'Hastalık, sakatlık, eksiklik veya özel sağlık hedeflerin var mı (ör. kanser tedavisi, diz sakatlığı, demir eksikliği)? AI kalori, vitamin ve mineralleri buna göre uyarlar.',
+  'AI Health Check': 'AI Sağlık Kontrolü',
+  'Gemini active': 'Gemini aktif',
+  'API Key (opt.)': 'API Anahtarı (ops.)',
+  'Optional: With your own Gemini API key, Gemini Flash analyzes freely. Without a key, the built-in health engine runs locally.':
+    'İsteğe bağlı: Kendi Gemini API anahtarınla Gemini Flash serbest analiz yapar. Anahtar olmadan yerleşik sağlık motoru çalışır.',
+  'Cancer / Therapy': 'Kanser / Tedavi',
+  'I am undergoing cancer therapy and want to protect my weight and muscle mass safely.':
+    'Kanser tedavisi görüyorum ve kilom ile kas kütlemi güvenli şekilde korumak istiyorum.',
+  'Injury / Rehab': 'Sakatlık / İyileşme',
+  'I have an injury (knee/shoulder) and am currently recovering.':
+    'Bir sakatlığım var (diz/omuz) ve şu an iyileşme sürecindeyim.',
+  'Iron / Vit-D low': 'Düşük Demir / D Vit.',
+  'I have low iron and vitamin D levels and often feel fatigued.':
+    'Demir ve D vitamini seviyelerim düşük, sık sık yorgun hissediyorum.',
+  'Stress / Sleep': 'Stres / Uyku',
+  'I have high daily stress and poor sleep quality.':
+    'Günlük stresim yüksek ve uyku kalitem düşük.',
+  'Vegan / Plant-based': 'Vegan / Bitkisel',
+  'I follow a vegan / plant-based diet and want to cover all key micronutrients.':
+    'Vegan / bitkisel besleniyorum ve tüm önemli mikro besinleri karşılamak istiyorum.',
+  'e.g. "Undergoing cancer therapy" or "Knee injury & low iron, want to optimize health"...':
+    'ör. "Kanser tedavisi görüyorum" veya "Diz sakatlığı & düşük demir"...',
+  'Analyzing...': 'Analiz ediliyor...',
+  'Tailor calories & micros': 'Kalori ve mikroları uyarla',
+  'Your tailored targets': 'Kişisel hedeflerin',
+  'Calories / Goal': 'Kalori / Hedef',
+  Baseline: 'Temel',
+  'Water target': 'Su hedefi',
+  'Adjusted vitamins & minerals': 'Uyarlanan vitamin ve mineraller',
+  'Apply & start': 'Uygula ve başla',
+  'Skip & start': 'Atla ve başla',
+  'Healthmaxxing profile active': 'Healthmaxxing profili aktif',
 }
 
 /**
